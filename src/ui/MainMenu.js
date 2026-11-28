@@ -1,4 +1,5 @@
 import { OPERATORS } from "../data/operators.js";
+import { MAPS, MAP_SIZES } from "../data/maps.js";
 import { OperatorSheet } from "./OperatorSheet.js";
 
 export class MainMenu {
@@ -6,6 +7,8 @@ export class MainMenu {
   #game;
   #profile;
   #operatorSheet;
+  #selectedMapId = "containment";
+  #selectedMapSizeId = "medium";
 
   constructor(screenManager, game, profile) {
     this.#screenManager = screenManager;
@@ -29,6 +32,20 @@ export class MainMenu {
   }
 
   #handleClick = (event) => {
+    const mapButton = event.target.closest("[data-map-id]");
+    if (mapButton) {
+      this.#selectedMapId = mapButton.dataset.mapId;
+      this.#renderMapSelection();
+      return;
+    }
+
+    const mapSizeButton = event.target.closest("[data-map-size-id]");
+    if (mapSizeButton) {
+      this.#selectedMapSizeId = mapSizeButton.dataset.mapSizeId;
+      this.#renderMapSizeSelection();
+      return;
+    }
+
     const characterButton = event.target.closest("[data-character-id]");
     if (characterButton) {
       this.#profile.selectCharacter(characterButton.dataset.characterId);
@@ -55,10 +72,36 @@ export class MainMenu {
         this.#renderCharacterSelection();
         return;
       }
+      this.#renderMapSelection();
+      this.#screenManager.show("map-select-screen");
+      return;
+    }
 
+    if (actionButton?.dataset.action === "choose-random-map") {
+      const choices = MAPS.filter((map) => map.id !== this.#selectedMapId);
+      const pool = choices.length ? choices : MAPS;
+      this.#selectedMapId = pool[Math.floor(Math.random() * pool.length)].id;
+      this.#renderMapSelection();
+      this.#screenManager.show("map-size-screen");
+      return;
+    }
+
+    if (actionButton?.dataset.action === "continue-map-selection") {
+      this.#renderMapSizeSelection();
+      this.#screenManager.show("map-size-screen");
+      return;
+    }
+
+    if (actionButton?.dataset.action === "launch-selected-game") {
+      const profile = this.#profile.getProfile();
+      if (!profile.unlockedCharacters.includes(profile.selectedCharacter)) {
+        this.#screenManager.show("character-select-screen");
+        this.#renderCharacterSelection();
+        return;
+      }
       this.#screenManager.show("game-screen");
       try {
-        this.#game.start(profile.selectedCharacter);
+        this.#game.start(profile.selectedCharacter, this.#selectedMapId, this.#selectedMapSizeId);
       } catch (error) {
         this.#game.endSession();
         this.#screenManager.show("main-menu");
@@ -81,6 +124,8 @@ export class MainMenu {
       }
       if (screenButton.dataset.screen === "main-menu") this.#refreshArchives();
       if (screenButton.dataset.screen === "character-select-screen") this.#renderCharacterSelection();
+      if (screenButton.dataset.screen === "map-select-screen") this.#renderMapSelection();
+      if (screenButton.dataset.screen === "map-size-screen") this.#renderMapSizeSelection();
       this.#screenManager.show(screenButton.dataset.screen);
       return;
     }
@@ -147,6 +192,22 @@ export class MainMenu {
     const selectedOperator = OPERATORS.find((operator) => operator.id === profile.selectedCharacter);
     if (selectedOperator) this.#operatorSheet?.show(selectedOperator);
     else this.#operatorSheet?.clear();
+  }
+
+  #renderMapSelection() {
+    for (const button of document.querySelectorAll("[data-map-id]")) {
+      const selected = button.dataset.mapId === this.#selectedMapId;
+      button.classList.toggle("is-selected", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    }
+  }
+
+  #renderMapSizeSelection() {
+    for (const button of document.querySelectorAll("[data-map-size-id]")) {
+      const selected = button.dataset.mapSizeId === this.#selectedMapSizeId;
+      button.classList.toggle("is-selected", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    }
   }
 
   #refreshArchives() {
