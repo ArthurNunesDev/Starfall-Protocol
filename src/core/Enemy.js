@@ -198,7 +198,7 @@ export class Enemy {
   takeDamage(amount) {
     if (this.dead || this.exploding || !Number.isFinite(amount) || amount <= 0) return false;
     const previousHealth = this.health;
-    const effectiveDamage = amount * (this.damageTakenTimer > 0 ? this.damageTakenMultiplier : 1);
+    const effectiveDamage = amount * this.damageTakenMultiplier;
     this.health = Math.max(0, this.health - effectiveDamage);
     this.lastDamage = Math.ceil(previousHealth - this.health);
     this.damageTextTimer = 0.75;
