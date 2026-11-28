@@ -74,7 +74,11 @@ export class PlayerProfile {
   }
 
   recordEnemyDefeat(enemy) {
-    return this.#registerEntry("defeatedEnemies", enemy);
+    const saved = this.#registerEntry("defeatedEnemies", enemy);
+    const unlockByEnemy = { spitter: "operator-02", crawler: "operator-03", bloater: "operator-04" };
+    const characterId = unlockByEnemy[enemy?.id];
+    if (characterId) this.unlockCharacter(characterId);
+    return saved;
   }
 
   #registerEntry(collection, entry) {
