@@ -23,15 +23,22 @@ export class EnemyManager {
   #announcementTimer = 0;
   #kills = 0;
   #onEnemyDefeated;
+  #mapMultiplier;
+  #xpOrbs = [];
+  #experience = 0;
+  #level = 1;
+  #xpToNext = 10;
+  #lastBossWave = 0;
 
-  constructor(assets, onEnemyDefeated = null) {
+  constructor(assets, onEnemyDefeated = null, mapMultiplier = 1) {
     this.#assets = assets;
     this.#onEnemyDefeated = typeof onEnemyDefeated === "function" ? onEnemyDefeated : null;
+    this.#mapMultiplier = Number.isFinite(mapMultiplier) ? Math.max(1, mapMultiplier) : 1;
   }
 
   spawn(type, x, y) {
     if (!this.#assets?.[type]) return null;
-    const enemy = new Enemy(type, x, y, this.#assets, this.#wave);
+    const enemy = new Enemy(type, x, y, this.#assets, this.#wave, this.#mapMultiplier);
     this.#enemies.push(enemy);
     return enemy;
   }
@@ -50,6 +57,12 @@ export class EnemyManager {
     if (this.#wave !== previousWave) {
       this.#spawnTimer = 0;
       this.#announcementTimer = 3;
+      if (this.#wave >= 10 && this.#wave % 10 === 0 && this.#lastBossWave !== this.#wave) {
+        this.#lastBossWave = this.#wave;
+        const corners = [{ x: 100, y: 100 }, { x: world.width - 100, y: 100 }, { x: 100, y: world.height - 100 }, { x: world.width - 100, y: world.height - 100 }];
+        const spawnPoint = corners.sort((a, b) => Math.hypot(b.x - player.x, b.y - player.y) - Math.hypot(a.x - player.x, a.y - player.y))[0];
+        this.spawn("boss", spawnPoint.x, spawnPoint.y);
+      }
     }
     this.#announcementTimer = Math.max(0, this.#announcementTimer - deltaTime);
 
@@ -66,13 +79,12 @@ export class EnemyManager {
         enemy.allyTimer = Math.max(0, enemy.allyTimer - deltaTime);
         if (enemy.allyTimer <= 0) {
           if (enemy.type === "bloater") {
-            enemy.defeatReported = true;
-            this.#onEnemyDefeated?.(enemy);
+            this.#reportDefeat(enemy);
             for (const target of this.#enemies) {
               if (target === enemy || target.isAlly || target.dead) continue;
               if (Math.hypot(target.x - enemy.x, target.y - enemy.y) <= 145 + target.radius) {
                 const alive = !target.dead; target.takeDamage(enemy.damage);
-                if (alive && target.dead) this.#onEnemyDefeated?.(target);
+                if (alive && target.dead) this.#reportDefeat(target);
               }
             }
             enemy.isAlly = false; enemy.dead = true; enemy.removed = true;
@@ -123,9 +135,10 @@ export class EnemyManager {
     for (const enemy of this.#enemies) {
       if (enemy.dead && !enemy.defeatReported) {
         enemy.defeatReported = true;
-        this.#onEnemyDefeated?.(enemy);
+        this.#reportDefeat(enemy);
       }
     }
+    this.#updateExperienceOrbs(player, deltaTime);
     this.#updateProjectiles(player, deltaTime, worldEffects);
     this.#enemies = this.#enemies.filter((enemy) => {
       if (!enemy.removed) return true;
@@ -135,6 +148,30 @@ export class EnemyManager {
       }
       return false;
     });
+  }
+
+  #reportDefeat(enemy) {
+    if (!enemy || enemy.defeatReported) return;
+    enemy.defeatReported = true;
+    const values = { brute: 1, spitter: 3, crawler: 6, bloater: 10, boss: 50 };
+    this.#xpOrbs.push({ x: enemy.x, y: enemy.y, value: values[enemy.type] ?? 1, phase: Math.random() * Math.PI * 2, collected: false });
+    this.#onEnemyDefeated?.(enemy);
+  }
+
+  #updateExperienceOrbs(player, deltaTime) {
+    for (const orb of this.#xpOrbs) {
+      if (orb.collected) continue;
+      orb.phase += deltaTime * 3;
+      if (Math.hypot(player.x - orb.x, player.y - orb.y) > player.radius + 18) continue;
+      orb.collected = true;
+      this.#experience += orb.value * this.#mapMultiplier;
+      while (this.#experience >= this.#xpToNext) {
+        this.#experience -= this.#xpToNext;
+        this.#level += 1;
+        this.#xpToNext = 10 + this.#level * 5;
+      }
+    }
+    this.#xpOrbs = this.#xpOrbs.filter((orb) => !orb.collected);
   }
 
   #getAvailableTypes(wave) {
@@ -253,6 +290,17 @@ export class EnemyManager {
   }
 
   render(ctx) {
+    for (const orb of this.#xpOrbs) {
+      const pulse = Math.sin(orb.phase) * 2;
+      ctx.save();
+      ctx.translate(orb.x, orb.y);
+      ctx.rotate(Math.PI / 4);
+      ctx.shadowColor = "#65e8ff";
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = "#8cf3ff";
+      ctx.fillRect(-5 - pulse * 0.25, -5 - pulse * 0.25, 10 + pulse * 0.5, 10 + pulse * 0.5);
+      ctx.restore();
+    }
     for (const projectile of this.#projectiles) {
       ctx.save();
       ctx.shadowColor = "#ff7c82";
@@ -269,6 +317,7 @@ export class EnemyManager {
   get targets() { return this.#enemies.filter((enemy) => !enemy.dead && !enemy.removed && !enemy.isAlly); }
   get allTargets() { return this.#enemies.filter((enemy) => !enemy.dead && !enemy.removed); }
   get count() { return this.#enemies.length; }
+  get experienceState() { return { current: Math.floor(this.#experience), required: this.#xpToNext, level: this.#level, multiplier: this.#mapMultiplier, orbs: this.#xpOrbs.length }; }
   get kills() { return this.#kills; }
   get elapsed() { return this.#elapsed; }
   get wave() { return this.#wave; }
