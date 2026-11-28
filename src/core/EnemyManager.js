@@ -108,7 +108,7 @@ export class EnemyManager {
           }
           else {
             const alive = !target.dead; target.takeDamage(enemy.damage * deltaTime);
-            if (alive && target.dead) this.#onEnemyDefeated?.(target);
+            if (alive && target.dead) this.#reportDefeat(target);
           }
         }
         continue;
