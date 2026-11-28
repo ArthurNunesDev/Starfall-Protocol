@@ -40,7 +40,7 @@ export class EnemyManager {
     this.#announcementTimer = 3;
   }
 
-  update(player, deltaTime, world, elapsedTime = this.#elapsed + deltaTime) {
+  update(player, deltaTime, world, elapsedTime = this.#elapsed + deltaTime, worldEffects = []) {
     this.#elapsed = Math.max(0, elapsedTime);
     const previousWave = this.#wave;
     this.#wave = Math.min(MAX_WAVES, Math.floor(this.#elapsed / WAVE_DURATION) + 1);
@@ -60,12 +60,35 @@ export class EnemyManager {
     }
 
     for (const enemy of this.#enemies) {
-      for (const event of enemy.update(player, deltaTime, world)) {
-        this.#handleEnemyEvent(event, player);
+      if (enemy.isAlly && !enemy.dead) {
+        enemy.allyTimer = Math.max(0, enemy.allyTimer - deltaTime);
+        if (enemy.allyTimer <= 0) {
+          if (enemy.type === "bloater") {
+            for (const target of this.#enemies) {
+              if (target === enemy || target.isAlly || target.dead) continue;
+              if (Math.hypot(target.x - enemy.x, target.y - enemy.y) <= 145 + target.radius) target.takeDamage(enemy.damage);
+            }
+          }
+          enemy.isAlly = false; enemy.dead = true; enemy.removed = true;
+          continue;
+        }
+        let target = null;
+        for (const candidate of this.#enemies) {
+          if (candidate === enemy || candidate.isAlly || candidate.dead || candidate.removed) continue;
+          if (!target || Math.hypot(candidate.x - enemy.x, candidate.y - enemy.y) < Math.hypot(target.x - enemy.x, target.y - enemy.y)) target = candidate;
+        }
+        if (target) {
+          const dx = target.x - enemy.x; const dy = target.y - enemy.y; const d = Math.max(0.001, Math.hypot(dx, dy));
+          if (d > enemy.range) { enemy.x += dx / d * enemy.speed * deltaTime; enemy.y += dy / d * enemy.speed * deltaTime; }
+          else target.takeDamage(enemy.damage * deltaTime);
+        }
+        continue;
       }
+      const target = enemy.tauntTimer > 0 && enemy.tauntTarget ? enemy.tauntTarget : player;
+      for (const event of enemy.update(target, deltaTime, world)) this.#handleEnemyEvent(event, player);
     }
 
-    this.#updateProjectiles(player, deltaTime);
+    this.#updateProjectiles(player, deltaTime, worldEffects);
     this.#enemies = this.#enemies.filter((enemy) => {
       if (!enemy.removed) return true;
       if (enemy.dead && !enemy.killCounted) {
@@ -159,15 +182,32 @@ export class EnemyManager {
     }
   }
 
-  #updateProjectiles(player, deltaTime) {
+  #updateProjectiles(player, deltaTime, worldEffects = []) {
     for (const projectile of this.#projectiles) {
       projectile.x += projectile.vx * deltaTime;
       projectile.y += projectile.vy * deltaTime;
       projectile.life -= deltaTime;
-      if (projectile.life > 0
-        && Math.hypot(player.x - projectile.x, player.y - projectile.y) <= projectile.radius + player.radius) {
-        player.takeDamage(projectile.damage);
-        projectile.life = 0;
+      if (projectile.life <= 0) continue;
+      const blocked = worldEffects.some((wall) => {
+        const dx = projectile.x - wall.x; const dy = projectile.y - wall.y;
+        const localX = dx * Math.cos(wall.angle) + dy * Math.sin(wall.angle);
+        const localY = -dx * Math.sin(wall.angle) + dy * Math.cos(wall.angle);
+        return Math.abs(localX) <= wall.width / 2 && Math.abs(localY) <= 10;
+      });
+      if (blocked) { projectile.life = 0; continue; }
+      if (Math.hypot(player.x - projectile.x, player.y - projectile.y) <= projectile.radius + player.radius) {
+        if (player.reflectProjectiles) {
+          let target = null;
+          for (const enemy of this.#enemies) {
+            if (enemy.dead || enemy.isAlly || enemy.exploding) continue;
+            if (!target || Math.hypot(enemy.x - player.x, enemy.y - player.y) < Math.hypot(target.x - player.x, target.y - player.y)) target = enemy;
+          }
+          if (target) {
+            const angle = Math.atan2(target.y - projectile.y, target.x - projectile.x);
+            projectile.vx = Math.cos(angle) * 420; projectile.vy = Math.sin(angle) * 420;
+            projectile.damage *= 1.5; projectile.life = 1.5;
+          } else projectile.life = 0;
+        } else { player.takeDamage(projectile.damage); projectile.life = 0; }
       }
     }
     this.#projectiles = this.#projectiles.filter((projectile) => projectile.life > 0);
@@ -187,7 +227,8 @@ export class EnemyManager {
     for (const enemy of this.#enemies) enemy.render(ctx);
   }
 
-  get targets() { return this.#enemies.filter((enemy) => !enemy.dead && !enemy.removed); }
+  get targets() { return this.#enemies.filter((enemy) => !enemy.dead && !enemy.removed && !enemy.isAlly); }
+  get allTargets() { return this.#enemies.filter((enemy) => !enemy.dead && !enemy.removed); }
   get count() { return this.#enemies.length; }
   get kills() { return this.#kills; }
   get elapsed() { return this.#elapsed; }
