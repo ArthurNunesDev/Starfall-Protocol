@@ -37,6 +37,8 @@ export class GameSession {
         status: "running",
         elapsedTime: session.elapsedTime,
         characterId: session.characterId || "operator-01",
+        mapId: session.mapId || "containment",
+        mapSizeId: session.mapSizeId || "medium",
         player: {
           x: session.player.x,
           y: session.player.y,
