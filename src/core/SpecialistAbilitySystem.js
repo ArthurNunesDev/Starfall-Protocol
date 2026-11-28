@@ -72,7 +72,7 @@ export class SpecialistAbilitySystem {
     if (input.consumePressed("KeyC") && this.#cooldowns.c <= 0) this.#activateC(player, enemyManager);
     if (input.consumePressed("KeyV")
       && (this.#cooldowns.v <= 0 || (this.#operatorId === "operator-02" && this.#reservoirActive))
-      && (this.#operatorId !== "operator-03" || this.#history.length >= 50)) {
+      && (this.#operatorId !== "operator-03" || this.#history.length >= 51)) {
       this.#activateUltimate(player, enemyManager, world, mouseWorldPosition);
     }
 
@@ -307,6 +307,12 @@ export class SpecialistAbilitySystem {
   }
 
   #updateSpectre(player, enemyManager, dt) {
+    const decoy = this.#structures.find((item) => item.type === "decoy");
+    if (decoy) {
+      for (const enemy of enemyManager?.targets ?? []) {
+        if (enemy.type === "spitter") enemy.setTaunt?.(decoy, 0.2);
+      }
+    }
     if (this.#markedEnemy && this.#markedEnemy.dead) {
       this.#cooldowns.z = 0;
       this.#markedEnemy = null;
