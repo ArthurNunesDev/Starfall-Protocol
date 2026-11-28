@@ -32,7 +32,7 @@ export class WeaponSystem {
     const weapon = WEAPONS[this.#operatorId];
     let target = this.#selectTarget(player, targets, weapon.targetRange, mouseWorldPosition);
     if (modifiers.beacon) {
-      const beaconTargets = targets.filter((enemy) => Math.hypot(enemy.x - modifiers.beacon.x, enemy.y - modifiers.beacon.y) <= 150);
+      const beaconTargets = targets.filter((enemy) => Math.hypot(enemy.x - modifiers.beacon.x, enemy.y - modifiers.beacon.y) <= 150 && Math.hypot(enemy.x - player.x, enemy.y - player.y) <= weapon.targetRange);
       if (beaconTargets.length) target = beaconTargets.reduce((best, enemy) => !best || Math.hypot(enemy.x - player.x, enemy.y - player.y) < Math.hypot(best.x - player.x, best.y - player.y) ? enemy : best, null);
     }
     if (!target) {
