@@ -88,6 +88,7 @@ export class Enemy {
     }
 
     if (this.stunTimer > 0 || this.trappedTimer > 0) {
+      this.attackLocked = false;
       this.animator.play("idle");
       this.animator.update(deltaTime);
       return [];
