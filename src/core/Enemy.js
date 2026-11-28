@@ -66,6 +66,7 @@ export class Enemy {
     this.trappedTimer = Math.max(0, this.trappedTimer - deltaTime);
     this.tauntTimer = Math.max(0, this.tauntTimer - deltaTime);
     this.damageTakenTimer = Math.max(0, this.damageTakenTimer - deltaTime);
+    if (this.damageTakenTimer <= 0) this.damageTakenMultiplier = 1;
     this.rangedDisabledTimer = Math.max(0, this.rangedDisabledTimer - deltaTime);
     if (this.tauntTimer <= 0) this.tauntTarget = null;
     this.damageTextTimer = Math.max(0, this.damageTextTimer - deltaTime);
