@@ -88,6 +88,7 @@ export class SpecialistAbilitySystem {
     player.setDamageReduction?.(this.#operatorId === "operator-02" && this.#timers.anchor > 0 ? 0.5 : 1);
     player.setMovementLocked?.(this.#operatorId === "operator-02" && this.#timers.anchor > 0);
     player.setReflectProjectiles?.(this.#operatorId === "operator-02" && this.#timers.anchor > 0);
+    player.setKnockbackImmune?.(this.#operatorId === "operator-02");
     player.setInvulnerable?.(this.#operatorId === "operator-03" && this.#timers.rewindInvulnerability > 0);
     player.setDamageInterceptor?.(this.#operatorId === "operator-02" && this.#timers.reservoir > 0
       ? (amount) => { this.#reservoirDamage = Math.min(100, this.#reservoirDamage + amount); return amount; }
