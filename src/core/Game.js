@@ -4,7 +4,7 @@ import { Input } from "./Input.js";
 import { Player } from "./Player.js";
 import { Renderer } from "./Renderer.js";
 import { GameSession } from "./GameSession.js";
-import { WORLD } from "./World.js";
+import { createWorld, DEFAULT_MAP, DEFAULT_MAP_SIZE, resolveMap, resolveMapSize } from "../data/maps.js";
 import { loadSoldierAssets } from "./SoldierSprite.js";
 import { loadEnemyAssets } from "./EnemySprite.js";
 import { EnemyManager } from "./EnemyManager.js";
@@ -23,7 +23,10 @@ export class Game {
   #spriteAssets = null;
   #enemyAssets = null;
   #enemies = null;
-  #player = new Player(WORLD.width / 2, WORLD.height / 2);
+  #world = createWorld(DEFAULT_MAP_SIZE);
+  #map = DEFAULT_MAP;
+  #mapSize = DEFAULT_MAP_SIZE;
+  #player = new Player(this.#world.width / 2, this.#world.height / 2);
   #camera = new Camera();
   #loop;
   #session = new GameSession();
@@ -74,8 +77,11 @@ export class Game {
   restoreSession() {
     const savedSession = this.#session.load();
     if (!savedSession) return false;
-    this.#player.x = Math.max(PLAYER_RADIUS, Math.min(WORLD.width - PLAYER_RADIUS, savedSession.player.x));
-    this.#player.y = Math.max(PLAYER_RADIUS, Math.min(WORLD.height - PLAYER_RADIUS, savedSession.player.y));
+    this.#map = resolveMap(savedSession.mapId);
+    this.#mapSize = resolveMapSize(savedSession.mapSizeId);
+    this.#world = createWorld(this.#mapSize);
+    this.#player.x = Math.max(PLAYER_RADIUS, Math.min(this.#world.width - PLAYER_RADIUS, savedSession.player.x));
+    this.#player.y = Math.max(PLAYER_RADIUS, Math.min(this.#world.height - PLAYER_RADIUS, savedSession.player.y));
     this.#elapsedTime = savedSession.elapsedTime;
     this.#characterId = savedSession.characterId || "operator-01";
     this.#configureCharacter(this.#characterId);
@@ -83,21 +89,29 @@ export class Game {
     return true;
   }
 
-  start(characterId = this.#characterId) {
+  start(characterId = this.#characterId, mapId = this.#map.id, mapSizeId = this.#mapSize.id) {
     if (this.#running) return;
     if (typeof characterId === "string" && characterId.trim()) this.#characterId = characterId;
+    this.#map = resolveMap(mapId);
+    this.#mapSize = resolveMapSize(mapSizeId);
+    this.#world = createWorld(this.#mapSize);
+    if (!this.#pendingCamera) {
+      this.#player.x = this.#world.width / 2;
+      this.#player.y = this.#world.height / 2;
+    }
     this.#configureCharacter(this.#characterId);
+    if (this.#enemyAssets) this.#enemies = new EnemyManager(this.#enemyAssets, (enemy) => this.#abilities.onEnemyDefeated(enemy, this.#enemies), this.#mapSize.multiplier);
     this.#renderer.resize();
 
     if (this.#pendingCamera) {
       this.#camera.restore(this.#pendingCamera.x, this.#pendingCamera.y,
-        this.#renderer.width, this.#renderer.height, WORLD);
+        this.#renderer.width, this.#renderer.height, this.#world);
       this.#pendingCamera = null;
     } else {
-      this.#camera.snapTo(this.#player, this.#renderer.width, this.#renderer.height, WORLD);
+      this.#camera.snapTo(this.#player, this.#renderer.width, this.#renderer.height, this.#world);
     }
 
-    this.#enemies?.spawnInitialWave(this.#player, WORLD);
+    this.#enemies?.spawnInitialWave(this.#player, this.#world);
     this.#input.attach(this.#canvas);
     this.#running = true;
     this.#loop.start();
@@ -106,7 +120,7 @@ export class Game {
   restart() {
     const selectedCharacter = this.#characterId;
     this.endSession();
-    this.start(selectedCharacter);
+    this.start(selectedCharacter, this.#map.id, this.#mapSize.id);
   }
 
   stop() {
@@ -125,7 +139,10 @@ export class Game {
     this.#saveAccumulator = 0;
     this.#pendingCamera = null;
     this.#characterId = "operator-01";
-    this.#player = new Player(WORLD.width / 2, WORLD.height / 2, this.#spriteAssets);
+    this.#map = DEFAULT_MAP;
+    this.#mapSize = DEFAULT_MAP_SIZE;
+    this.#world = createWorld(this.#mapSize);
+    this.#player = new Player(this.#world.width / 2, this.#world.height / 2, this.#spriteAssets);
     this.#configureCharacter(this.#characterId);
     this.#enemies = this.#enemyAssets ? new EnemyManager(this.#enemyAssets, (enemy) => this.#abilities.onEnemyDefeated(enemy, this.#enemies)) : null;
     this.#weapons.reset();
@@ -135,7 +152,7 @@ export class Game {
 
   update(deltaTime) {
     if (!this.#running) return;
-    this.#player.update(this.#input, deltaTime, WORLD);
+    this.#player.update(this.#input, deltaTime, this.#world);
     this.#elapsedTime += deltaTime;
     const mouse = this.#input.mousePosition;
     const mouseWorldPosition = mouse
@@ -147,10 +164,10 @@ export class Game {
         deltaTime,
       );
     }
-    this.#abilities.update(this.#input, this.#player, this.#enemies, deltaTime, WORLD, mouseWorldPosition);
-    this.#enemies?.update(this.#player, deltaTime, WORLD, this.#elapsedTime, this.#abilities.worldEffects ?? []);
+    this.#abilities.update(this.#input, this.#player, this.#enemies, deltaTime, this.#world, mouseWorldPosition);
+    this.#enemies?.update(this.#player, deltaTime, this.#world, this.#elapsedTime, this.#abilities.worldEffects ?? []);
     this.#weapons.update(this.#player, this.#enemies, deltaTime, mouseWorldPosition, this.#abilities.weaponModifiers);
-    this.#camera.follow(this.#player, this.#renderer.width, this.#renderer.height, WORLD, deltaTime);
+    this.#camera.follow(this.#player, this.#renderer.width, this.#renderer.height, this.#world, deltaTime);
     this.#saveAccumulator += deltaTime;
 
     if (this.#player.health <= 0) {
@@ -170,7 +187,8 @@ export class Game {
 
   render() {
     this.#renderer.render({
-      world: WORLD,
+      world: this.#world,
+      map: this.#map,
       player: this.#player,
       enemies: this.#enemies,
       weapons: this.#weapons,
@@ -182,6 +200,7 @@ export class Game {
       wave: this.#enemies?.wave ?? Math.min(100, Math.floor(this.#elapsedTime / 45) + 1),
       waveTimeRemaining: this.#enemies?.waveTimeRemaining ?? Math.max(0, 45 - (this.#elapsedTime % 45)),
       waveAnnouncementRemaining: this.#enemies?.announcementRemaining ?? 0,
+      experience: this.#enemies?.experienceState ?? null,
     });
   }
 
@@ -205,6 +224,8 @@ export class Game {
     this.#session.save({
       elapsedTime: this.#elapsedTime,
       characterId: this.#characterId,
+      mapId: this.#map.id,
+      mapSizeId: this.#mapSize.id,
       player: this.#player,
       camera: this.#camera,
     });
