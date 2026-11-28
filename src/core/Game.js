@@ -10,6 +10,8 @@ import { loadEnemyAssets } from "./EnemySprite.js";
 import { EnemyManager } from "./EnemyManager.js";
 import { WeaponSystem } from "./WeaponSystem.js";
 import { AbilitySystem } from "./AbilitySystem.js";
+import { SpecialistAbilitySystem } from "./SpecialistAbilitySystem.js";
+import { OPERATORS } from "../data/operators.js";
 
 const PLAYER_RADIUS = 15;
 const SAVE_INTERVAL = 1;
@@ -43,10 +45,7 @@ export class Game {
     this.#abilities = new AbilitySystem({
       onEnemyDefeated: (enemy) => this.#profile?.recordEnemyDefeat(enemy),
     });
-    this.#weapons = new WeaponSystem({
-      onWeaponUnlocked: (weapon) => this.#profile?.unlockWeapon(weapon),
-      onEnemyDefeated: (record) => this.#abilities.onEnemyDefeated(record.enemy, this.#enemies),
-    });
+    this.#configureCharacter(this.#characterId);
     this.#loop = new GameLoop({
       update: (deltaTime) => this.update(deltaTime),
       render: () => this.render(),
@@ -125,6 +124,7 @@ export class Game {
     this.#pendingCamera = null;
     this.#characterId = "operator-01";
     this.#player = new Player(WORLD.width / 2, WORLD.height / 2, this.#spriteAssets);
+    this.#configureCharacter(this.#characterId);
     this.#enemies = this.#enemyAssets ? new EnemyManager(this.#enemyAssets) : null;
     this.#weapons.reset();
     this.#abilities.reset();
@@ -135,12 +135,12 @@ export class Game {
     if (!this.#running) return;
     this.#player.update(this.#input, deltaTime, WORLD);
     this.#elapsedTime += deltaTime;
-    this.#enemies?.update(this.#player, deltaTime, WORLD, this.#elapsedTime);
     const mouse = this.#input.mousePosition;
     const mouseWorldPosition = mouse
       ? { x: mouse.x + this.#camera.x, y: mouse.y + this.#camera.y }
       : null;
     this.#abilities.update(this.#input, this.#player, this.#enemies, deltaTime, WORLD, mouseWorldPosition);
+    this.#enemies?.update(this.#player, deltaTime, WORLD, this.#elapsedTime, this.#abilities.worldEffects ?? []);
     this.#weapons.update(this.#player, this.#enemies, deltaTime, mouseWorldPosition, this.#abilities.weaponModifiers);
     this.#camera.follow(this.#player, this.#renderer.width, this.#renderer.height, WORLD, deltaTime);
     this.#saveAccumulator += deltaTime;
@@ -174,6 +174,21 @@ export class Game {
       wave: this.#enemies?.wave ?? Math.min(100, Math.floor(this.#elapsedTime / 45) + 1),
       waveTimeRemaining: this.#enemies?.waveTimeRemaining ?? Math.max(0, 45 - (this.#elapsedTime % 45)),
       waveAnnouncementRemaining: this.#enemies?.announcementRemaining ?? 0,
+    });
+  }
+
+  #configureCharacter(characterId) {
+    const operator = OPERATORS.find((entry) => entry.id === characterId) ?? OPERATORS[0];
+    this.#characterId = operator.id;
+    this.#player.setOperator(operator);
+    const onEnemyDefeated = (enemy) => this.#profile?.recordEnemyDefeat(enemy);
+    this.#abilities = operator.id === "operator-01"
+      ? new AbilitySystem({ onEnemyDefeated })
+      : new SpecialistAbilitySystem(operator.id, { onEnemyDefeated });
+    this.#weapons = new WeaponSystem({
+      operatorId: operator.id,
+      onWeaponUnlocked: (weapon) => this.#profile?.unlockWeapon(weapon),
+      onEnemyDefeated: (record) => this.#abilities.onEnemyDefeated(record.enemy, this.#enemies),
     });
   }
 
