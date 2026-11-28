@@ -66,6 +66,7 @@ export class EnemyManager {
         enemy.allyTimer = Math.max(0, enemy.allyTimer - deltaTime);
         if (enemy.allyTimer <= 0) {
           if (enemy.type === "bloater") {
+            this.#onEnemyDefeated?.(enemy);
             for (const target of this.#enemies) {
               if (target === enemy || target.isAlly || target.dead) continue;
               if (Math.hypot(target.x - enemy.x, target.y - enemy.y) <= 145 + target.radius) {
@@ -84,13 +85,27 @@ export class EnemyManager {
         }
         if (target) {
           const dx = target.x - enemy.x; const dy = target.y - enemy.y; const d = Math.max(0.001, Math.hypot(dx, dy));
-          if (d > enemy.range) { enemy.x += dx / d * enemy.speed * deltaTime; enemy.y += dy / d * enemy.speed * deltaTime; }
+          if (d > enemy.range) {
+            enemy.x = Math.max(enemy.radius, Math.min(world.width - enemy.radius, enemy.x + dx / d * enemy.speed * deltaTime));
+            enemy.y = Math.max(enemy.radius, Math.min(world.height - enemy.radius, enemy.y + dy / d * enemy.speed * deltaTime));
+          }
           else {
             const alive = !target.dead; target.takeDamage(enemy.damage * deltaTime);
             if (alive && target.dead) this.#onEnemyDefeated?.(target);
           }
         }
         continue;
+      }
+      if (enemy.type === "crawler") {
+        for (const wall of worldEffects) {
+          const dx = enemy.x - wall.x; const dy = enemy.y - wall.y;
+          const localX = dx * Math.cos(wall.angle) + dy * Math.sin(wall.angle);
+          const localY = -dx * Math.sin(wall.angle) + dy * Math.cos(wall.angle);
+          if (Math.abs(localX) <= wall.width / 2 + enemy.radius && Math.abs(localY) <= enemy.radius + 8) {
+            enemy.setTrapped(0.15);
+            break;
+          }
+        }
       }
       const target = enemy.tauntTimer > 0 && enemy.tauntTarget ? enemy.tauntTarget : player;
       for (const event of enemy.update(target, deltaTime, world)) this.#handleEnemyEvent(event, player);
