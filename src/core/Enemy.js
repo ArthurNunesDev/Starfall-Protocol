@@ -38,11 +38,36 @@ export class Enemy {
     this.lastDamage = 0;
     this.damageTextTimer = 0;
     this.damageTextOffset = 0;
+    this.stunTimer = 0;
+    this.trappedTimer = 0;
+    this.tauntTarget = null;
+    this.tauntTimer = 0;
+    this.damageTakenMultiplier = 1;
+    this.damageTakenTimer = 0;
+    this.rangedDisabledTimer = 0;
+    this.isAlly = false;
+    this.allyTimer = 0;
   }
+
+  applyStun(duration) { this.stunTimer = Math.max(this.stunTimer, duration); }
+  setTrapped(duration) { this.trappedTimer = Math.max(this.trappedTimer, duration); }
+  setTaunt(target, duration) { this.tauntTarget = target; this.tauntTimer = Math.max(this.tauntTimer, duration); }
+  disableRanged(duration) { this.rangedDisabledTimer = Math.max(this.rangedDisabledTimer, duration); }
+  applyDamageTakenMultiplier(multiplier, duration) {
+    this.damageTakenMultiplier = Math.max(this.damageTakenMultiplier, multiplier);
+    this.damageTakenTimer = Math.max(this.damageTakenTimer, duration);
+  }
+  convertToAlly(duration) { this.isAlly = true; this.allyTimer = duration; }
 
   update(target, deltaTime, world) {
     if (this.removed) return [];
     this.hitFlash = Math.max(0, this.hitFlash - deltaTime);
+    this.stunTimer = Math.max(0, this.stunTimer - deltaTime);
+    this.trappedTimer = Math.max(0, this.trappedTimer - deltaTime);
+    this.tauntTimer = Math.max(0, this.tauntTimer - deltaTime);
+    this.damageTakenTimer = Math.max(0, this.damageTakenTimer - deltaTime);
+    this.rangedDisabledTimer = Math.max(0, this.rangedDisabledTimer - deltaTime);
+    if (this.tauntTimer <= 0) this.tauntTarget = null;
     this.damageTextTimer = Math.max(0, this.damageTextTimer - deltaTime);
     if (this.damageTextTimer > 0) this.damageTextOffset += deltaTime * 24;
 
@@ -52,6 +77,11 @@ export class Enemy {
       return [];
     }
 
+    if (this.stunTimer > 0 || this.trappedTimer > 0) {
+      this.animator.play("idle");
+      this.animator.update(deltaTime);
+      return [];
+    }
     this.attackTimer = Math.max(0, this.attackTimer - deltaTime);
     const dx = target.x - this.x;
     const dy = target.y - this.y;
@@ -123,7 +153,8 @@ export class Enemy {
   }
 
   #updateSpitter(distance, nx, ny, deltaTime, world) {
-    if (distance < 220) {
+    if (this.rangedDisabledTimer > 0) { this.#move(-nx, -ny, deltaTime, world, this.speed * 1.15);
+    } else if (distance < 220) {
       this.#move(-nx, -ny, deltaTime, world, this.speed * 1.15);
     } else if (distance > 370) {
       this.#move(nx, ny, deltaTime, world);
