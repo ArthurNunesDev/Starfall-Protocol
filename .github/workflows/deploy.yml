@@ -53,6 +53,8 @@ jobs:
           test -f src/net/MultiplayerController.js
           test -f src/net/RemoteInput.js
           test -f src/net/wire.js
+          test -f src/net/RoomSignal.js
+          test -f src/net/signalCodec.js
 
       - name: Validar sintaxe dos módulos JavaScript
         run: |

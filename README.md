@@ -63,6 +63,8 @@ Acesse `http://localhost:8000`.
 │   │   ├── MultiplayerController.js
 │   │   ├── PeerLink.js
 │   │   ├── RemoteInput.js
+│   │   ├── RoomSignal.js
+│   │   ├── signalCodec.js
 │   │   └── wire.js
 │   └── ui/
 │       ├── MainMenu.js
@@ -109,10 +111,12 @@ Modo cooperativo para dois jogadores, cada um no seu computador, com teclado e m
 
 **Como jogar:**
 
-1. Os dois abrem o jogo e escolhem **Multijogador online** no menu.
-2. O anfitrião escolhe operador, mapa e tamanho, clica em **Criar sala** e envia o convite (um código `SFP1.…`) ao aliado, por qualquer chat.
-3. O convidado escolhe o operador, clica em **Entrar em uma sala**, cola o convite e envia de volta a resposta gerada.
-4. O anfitrião cola a resposta e clica em **Conectar**. Com o esquadrão conectado, ele inicia a missão.
+1. O anfitrião abre **Multijogador online**, escolhe operador, mapa e tamanho e clica em **Criar sala**.
+2. Ele passa ao aliado o **código de 5 letras** (ex.: `K7Q2X`) ou o **link da sala**.
+3. O aliado digita o código em **Entrar em uma sala**, ou só abre o link. A conexão acontece sozinha.
+4. Com o esquadrão conectado, o anfitrião clica em **Iniciar missão**.
+
+Se o servidor de salas estiver fora do ar, a tela abre a **conexão sem servidor**: o anfitrião envia um convite curto (`SFP2.…`, ~100 caracteres) ou o link dele, e o aliado devolve a resposta. Colar o código já dispara a próxima etapa.
 
 **Regras do co-op:**
 
@@ -123,7 +127,9 @@ Modo cooperativo para dois jogadores, cada um no seu computador, com teclado e m
 
 **Como funciona:**
 
-- Sem servidor: a conexão é ponto a ponto via WebRTC. O convite e a resposta são as descrições de sessão (SDP) compactadas com `CompressionStream`, trocadas manualmente.
+- A partida é ponto a ponto via WebRTC, sem servidor de jogo.
+- O código de conexão (formato SFP2) guarda só o que muda entre conexões: credenciais ICE, impressão digital do certificado DTLS, papel DTLS e endereços de rede, em binário. O outro navegador remonta a descrição de sessão (SDP) a partir disso.
+- O código de sala curto usa o [ntfy.sh](https://ntfy.sh), um serviço público e gratuito de mensagens, apenas para repassar o convite e a resposta, com `fetch` e `EventSource` nativos. Depois de conectados, o serviço não participa mais. A conexão manual funciona sem ele.
 - O anfitrião é a autoridade: simula inimigos, combate e habilidades dos dois operadores e envia o estado do jogo 30 vezes por segundo, num canal que aceita descartar pacotes atrasados.
 - O convidado envia suas teclas, a mira e a própria posição num canal confiável. Ele prevê o próprio movimento para o controle responder na hora; quando uma habilidade move o operador no anfitrião (teleporte, investida), um contador de "época" faz o convidado adotar a posição do anfitrião.
 - Para atravessar redes diferentes é usado um servidor STUN público. Em redes muito restritivas (algumas redes corporativas ou móveis) a conexão direta pode falhar, porque não há servidor de retransmissão (TURN).
