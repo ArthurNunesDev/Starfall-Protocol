@@ -438,8 +438,10 @@ export class SpecialistAbilitySystem {
       slots: ["q", "z", "x", "c", "v"].map((key, index) => ({
         key: key.toUpperCase(), label: labels[index],
         cooldown: key === "q" && this.#operatorId === "operator-03" && this.#spectreCharges === 0 ? Math.max(0, 6 - this.#spectreRechargeTimer) : this.#cooldowns[key],
-        status: key === "q" && this.#operatorId === "operator-03" ? this.#spectreCharges + "/2"
-          : key === "c" && this.#operatorId === "operator-04" ? this.#structures.filter((item) => item.type === "turret").length + "/2"
+        status: key === "q" && this.#operatorId === "operator-03"
+          ? this.#spectreCharges + "/2" + (this.#spectreCharges === 0 ? " · " + Math.max(0, 6 - this.#spectreRechargeTimer).toFixed(1) + "s" : "")
+          : key === "c" && this.#operatorId === "operator-04"
+            ? this.#structures.filter((item) => item.type === "turret").length + "/2" + (this.#cooldowns.c > 0 ? " · " + this.#cooldowns.c.toFixed(1) + "s" : "")
             : this.#cooldowns[key] <= 0 ? "PRONTO" : this.#cooldowns[key].toFixed(1) + "s",
         ready: key === "q" && this.#operatorId === "operator-03" ? this.#spectreCharges > 0 : this.#cooldowns[key] <= 0,
       })),
