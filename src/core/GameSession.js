@@ -39,6 +39,7 @@ export class GameSession {
         characterId: session.characterId || "operator-01",
         mapId: session.mapId || "containment",
         mapSizeId: session.mapSizeId || "medium",
+        experience: session.experience && typeof session.experience === "object" ? session.experience : null,
         player: {
           x: session.player.x,
           y: session.player.y,
