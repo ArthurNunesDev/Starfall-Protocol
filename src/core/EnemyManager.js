@@ -222,7 +222,7 @@ export class EnemyManager {
       projectile.y += projectile.vy * deltaTime;
       projectile.life -= deltaTime;
       if (projectile.life <= 0) continue;
-      const blocked = worldEffects.some((wall) => {
+      const blocked = projectile.sourceType === "spitter" && worldEffects.some((wall) => {
         const dx = projectile.x - wall.x; const dy = projectile.y - wall.y;
         const localX = dx * Math.cos(wall.angle) + dy * Math.sin(wall.angle);
         const localY = -dx * Math.sin(wall.angle) + dy * Math.cos(wall.angle);
@@ -239,7 +239,7 @@ export class EnemyManager {
           if (target) {
             const angle = Math.atan2(target.y - projectile.y, target.x - projectile.x);
             projectile.vx = Math.cos(angle) * 420; projectile.vy = Math.sin(angle) * 420;
-            projectile.damage *= 1.5; projectile.life = 1.5; projectile.reflected = true;
+            projectile.life = 1.5; projectile.reflected = true;
           } else projectile.life = 0;
         } else { player.takeDamage(projectile.damage); projectile.life = 0; }
       }
