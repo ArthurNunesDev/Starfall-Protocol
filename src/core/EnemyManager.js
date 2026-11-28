@@ -246,7 +246,7 @@ export class EnemyManager {
           y: enemy.y,
           vx: Math.cos(baseAngle + spread) * (name === "volley" ? 270 : 230),
           vy: Math.sin(baseAngle + spread) * (name === "volley" ? 270 : 230),
-          damage: name === "volley" ? 13 : enemy.damage,
+          damage: name === "volley" ? 13 * (enemy.damageMultiplier ?? 1) : enemy.damage,
           radius: name === "volley" ? 8 : 6,
           sourceType: enemy.type,
           life: 3.2,
