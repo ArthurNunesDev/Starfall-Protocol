@@ -80,6 +80,7 @@ export class Player {
     this.health = clamp(Number(health) || 0, 0, MAX_HEALTH);
     this.shield = Math.max(0, Number(shield) || 0);
     this.#emergencyShield = 0;
+    this.#emergencyShieldTimer = 0;
   }
   get emergencyShield() { return this.#emergencyShield; }
   get totalShield() { return this.shield + this.#emergencyShield; }
