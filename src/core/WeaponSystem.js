@@ -82,7 +82,7 @@ export class WeaponSystem {
   #fireChain(firstTarget, targets, weapon, enemyManager) {
     const hit = new Set(); const segments = [];
     let current = firstTarget;
-    for (let jump = 0; jump < 3 && current; jump += 1) {
+    for (let jump = 0; jump < 4 && current; jump += 1) {
       const previous = current;
       hit.add(current);
       this.#damageEnemy(current, weapon.damage * Math.pow(0.75, jump), enemyManager);
