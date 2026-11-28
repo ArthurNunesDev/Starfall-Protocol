@@ -24,8 +24,9 @@ export class EnemyManager {
   #kills = 0;
   #onEnemyDefeated;
 
-  constructor(assets) {
+  constructor(assets, onEnemyDefeated = null) {
     this.#assets = assets;
+    this.#onEnemyDefeated = typeof onEnemyDefeated === "function" ? onEnemyDefeated : null;
   }
 
   spawn(type, x, y) {
