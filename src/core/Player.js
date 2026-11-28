@@ -8,7 +8,7 @@ const DAMAGE_COOLDOWN = 0.55;
 const TURN_RESPONSE = 16;
 const SIXTEEN_WAY_STEP = Math.PI / 8;
 
-function normalizeAngle(angle) {
+function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }\n\nfunction normalizeAngle(angle) {
   return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
 
@@ -18,6 +18,15 @@ export class Player {
   #spriteAssets = null;
   #animator = null;
   #damageCooldown = 0;
+  #speed = SPEED;
+  #movementModifier = 1;
+  #movementLocked = false;
+  #damageReduction = 1;
+  #reflectProjectiles = false;
+  #invulnerable = false;
+  #damageInterceptor = null;
+  #shieldAbsorbCallback = null;
+  operatorId = "operator-01";
   #facingAngle = Math.PI / 2;
   #emergencyShield = 0;
   #emergencyShieldTimer = 0;
@@ -26,11 +35,12 @@ export class Player {
   radius = RADIUS;
   damageFlash = 0;
 
-  constructor(x, y, spriteAssets = null) {
+  constructor(x, y, spriteAssets = null, operatorConfig = null) {
     if (!Number.isFinite(x) || !Number.isFinite(y)) throw new TypeError("A posição inicial do jogador deve ser numérica.");
     this.x = x;
     this.y = y;
     this.setSpriteAssets(spriteAssets);
+    if (operatorConfig) this.setOperator(operatorConfig);
   }
 
   setSpriteAssets(assets) {
@@ -40,6 +50,25 @@ export class Player {
   }
 
   get facingAngle() { return this.#facingAngle; }
+  setOperator(config) {
+    this.operatorId = config.id;
+    this.#speed = Number.isFinite(config.speed) ? config.speed : SPEED;
+    this.shield = 0;
+    this.health = MAX_HEALTH;
+  }
+  setMovementModifier(value) { this.#movementModifier = Number.isFinite(value) ? Math.max(0, value) : 1; }
+  setMovementLocked(value) { this.#movementLocked = value === true; }
+  setDamageReduction(value) { this.#damageReduction = Number.isFinite(value) ? clamp(value, 0, 1) : 1; }
+  setReflectProjectiles(value) { this.#reflectProjectiles = value === true; }
+  setInvulnerable(value) { this.#invulnerable = value === true; }
+  setDamageInterceptor(callback) { this.#damageInterceptor = typeof callback === "function" ? callback : null; }
+  setShieldAbsorbCallback(callback) { this.#shieldAbsorbCallback = typeof callback === "function" ? callback : null; }
+  get reflectProjectiles() { return this.#reflectProjectiles; }
+  restoreVitals(health, shield) {
+    this.health = clamp(Number(health) || 0, 0, MAX_HEALTH);
+    this.shield = Math.max(0, Number(shield) || 0);
+    this.#emergencyShield = 0;
+  }
   get emergencyShield() { return this.#emergencyShield; }
   get totalShield() { return this.shield + this.#emergencyShield; }
 
@@ -94,12 +123,12 @@ export class Player {
     let dy = Number(input.isPressed("KeyS") || input.isPressed("ArrowDown"))
       - Number(input.isPressed("KeyW") || input.isPressed("ArrowUp"));
 
-    if (dx !== 0 || dy !== 0) {
+    if (this.#movementLocked) { dx = 0; dy = 0; }\n    if (dx !== 0 || dy !== 0) {
       const length = Math.hypot(dx, dy);
       dx /= length;
       dy /= length;
-      this.x = Math.max(RADIUS, Math.min(world.width - RADIUS, this.x + dx * SPEED * deltaTime));
-      this.y = Math.max(RADIUS, Math.min(world.height - RADIUS, this.y + dy * SPEED * deltaTime));
+      this.x = Math.max(RADIUS, Math.min(world.width - RADIUS, this.x + dx * this.#speed * this.#movementModifier * deltaTime));
+      this.y = Math.max(RADIUS, Math.min(world.height - RADIUS, this.y + dy * this.#speed * this.#movementModifier * deltaTime));
       if (this.#animator) {
         this.#animator.speed = 1.15;
         this.#animator.request("run");
