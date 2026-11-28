@@ -79,6 +79,7 @@ export class Player {
   setInvulnerable(value) { this.#invulnerable = value === true; }
   setDamageInterceptor(callback) { this.#damageInterceptor = typeof callback === "function" ? callback : null; }
   setShieldAbsorbCallback(callback) { this.#shieldAbsorbCallback = typeof callback === "function" ? callback : null; }
+  get movementLocked() { return this.#movementLocked; }
   get reflectProjectiles() { return this.#reflectProjectiles; }
   get knockbackImmune() { return this.#knockbackImmune; }
   restoreVitals(health, shield) {

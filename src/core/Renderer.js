@@ -1,5 +1,6 @@
 import { WORLD } from "./World.js";
 import { createMapStructures, renderMapStructures } from "./MapStructures.js";
+import { MAX_HEALTH } from "./Player.js";
 
 export class Renderer {
   #canvas;
@@ -45,7 +46,7 @@ export class Renderer {
     this.#context.setTransform(this.#pixelRatio, 0, 0, this.#pixelRatio, 0, 0);
   }
 
-  render({ world, map, player, enemies, weapons, abilities, camera, experience = null, elapsedTime = 0, enemyCount = 0, kills = 0, wave = 1, waveTimeRemaining = 45, waveAnnouncementRemaining = 0 }) {
+  render({ world, map, player, enemies, weapons, abilities, camera, experience = null, elapsedTime = 0, enemyCount = 0, kills = 0, wave = 1, waveTimeRemaining = 45, waveAnnouncementRemaining = 0, allies = [], squad = false }) {
     const ctx = this.#context;
     ctx.setTransform(this.#pixelRatio, 0, 0, this.#pixelRatio, 0, 0);
     ctx.clearRect(0, 0, this.#width, this.#height);
@@ -55,11 +56,101 @@ export class Renderer {
     ctx.translate(-camera.x, -camera.y);
     this.#renderWorld(world, camera, map);
     enemies?.render(ctx);
+    for (const ally of allies) {
+      ally.abilities?.render(ctx);
+      ally.weapons?.render(ctx);
+    }
     abilities?.render(ctx);
     weapons?.render(ctx);
-    player.render(ctx, abilities?.weaponVisualState ?? null);
+    for (const ally of allies) {
+      if (ally.player.health <= 0) continue;
+      ally.player.render(ctx, ally.abilities?.weaponVisualState ?? null);
+      this.#renderNameTag(ctx, ally.player, ally.label ?? "ALIADO", "#ffcf7a");
+    }
+    // No co-op, um operador abatido some do mapa até reviver.
+    if (!squad || player.health > 0) {
+      player.render(ctx, abilities?.weaponVisualState ?? null);
+      if (squad) this.#renderNameTag(ctx, player, "VOCÊ", "#8ceeff");
+    }
     ctx.restore();
     this.#renderHud({ elapsedTime, enemyCount, kills, wave, waveTimeRemaining, waveAnnouncementRemaining, player, experience, map, operatorId: player?.operatorId, weaponName: weapons?.weapon?.name, abilities: abilities?.hudState ?? null });
+    if (squad) this.#renderSquadHud(player, allies, camera);
+  }
+
+  #renderNameTag(ctx, player, label, color) {
+    ctx.save();
+    ctx.font = "700 10px Rajdhani, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = color;
+    ctx.shadowColor = "#050b16";
+    ctx.shadowBlur = 4;
+    ctx.fillText(label, player.x, player.y - 44);
+    ctx.restore();
+  }
+
+  #renderSquadHud(player, allies, camera) {
+    const ctx = this.#context;
+    ctx.save();
+    allies.forEach((ally, index) => {
+      const y = 86 + index * 26;
+      const ratio = Math.max(0, Math.min(1, ally.player.health / MAX_HEALTH));
+      ctx.textAlign = "left";
+      ctx.font = "700 11px Rajdhani, sans-serif";
+      ctx.fillStyle = ally.player.health > 0 ? "#ffcf7a" : "#f16e79";
+      const status = ally.player.health > 0
+        ? `${Math.ceil(ally.player.health)} / ${MAX_HEALTH}`
+        : "ABATIDO · VOLTA NA PRÓXIMA WAVE";
+      ctx.fillText(`${ally.label ?? "ALIADO"}  ·  ${status}`, 20, y);
+      ctx.fillStyle = "rgba(4, 13, 25, .9)";
+      ctx.fillRect(20, y + 6, 170, 5);
+      ctx.fillStyle = ratio > 0.35 ? "#ffcf7a" : "#f16e79";
+      ctx.fillRect(20, y + 6, 170 * ratio, 5);
+      if (ally.player.health > 0) this.#renderOffscreenArrow(ally.player, camera);
+    });
+    if (player.health <= 0) {
+      ctx.textAlign = "center";
+      ctx.font = "700 18px Rajdhani, sans-serif";
+      ctx.fillStyle = "#f16e79";
+      ctx.shadowColor = "#050b16";
+      ctx.shadowBlur = 8;
+      ctx.fillText("VOCÊ FOI ABATIDO", this.#width / 2, this.#height * 0.38);
+      ctx.font = "600 12px Rajdhani, sans-serif";
+      ctx.fillStyle = "#c3d7e5";
+      ctx.fillText("ACOMPANHANDO O ALIADO · VOCÊ VOLTA NA PRÓXIMA WAVE", this.#width / 2, this.#height * 0.38 + 22);
+    }
+    ctx.restore();
+  }
+
+  // Indica a direção do aliado quando ele está fora da área visível.
+  #renderOffscreenArrow(target, camera) {
+    const ctx = this.#context;
+    const screenX = target.x - camera.x;
+    const screenY = target.y - camera.y;
+    const margin = 28;
+    if (screenX >= 0 && screenX <= this.#width && screenY >= 0 && screenY <= this.#height) return;
+    const centerX = this.#width / 2;
+    const centerY = this.#height / 2;
+    const angle = Math.atan2(screenY - centerY, screenX - centerX);
+    const scale = Math.min(
+      Math.abs((centerX - margin) / (Math.cos(angle) || 0.0001)),
+      Math.abs((centerY - margin) / (Math.sin(angle) || 0.0001)),
+    );
+    const x = centerX + Math.cos(angle) * scale;
+    const y = centerY + Math.sin(angle) * scale;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.fillStyle = "#ffcf7a";
+    ctx.shadowColor = "#ffcf7a";
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.moveTo(12, 0);
+    ctx.lineTo(-8, -8);
+    ctx.lineTo(-4, 0);
+    ctx.lineTo(-8, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
 
   #renderMapFeatures(ctx, world, camera, theme, accent) {
