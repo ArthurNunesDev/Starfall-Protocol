@@ -20,6 +20,7 @@ Em um universo sci-fi original, sobreviva a hordas temporizadas em uma experiên
 - JavaScript ES Modules
 - Canvas 2D
 - LocalStorage para persistência do perfil e da sessão ativa
+- WebRTC (API nativa do navegador) para o multijogador online
 - GitHub Pages
 
 O projeto não utiliza bibliotecas, frameworks ou engines de jogos.
@@ -57,6 +58,12 @@ Acesse `http://localhost:8000`.
 │   │   ├── PlayerProfile.js
 │   │   ├── Renderer.js
 │   │   └── World.js
+│   ├── net/
+│   │   ├── GuestGame.js
+│   │   ├── MultiplayerController.js
+│   │   ├── PeerLink.js
+│   │   ├── RemoteInput.js
+│   │   └── wire.js
 │   └── ui/
 │       ├── MainMenu.js
 │       ├── ParallaxBackground.js
@@ -64,7 +71,8 @@ Acesse `http://localhost:8000`.
 │       └── StartupScreen.js
 └── styles/
     ├── main.css
-    └── menu.css
+    ├── menu.css
+    └── multiplayer.css
 ```
 
 ## Planejamento
@@ -94,6 +102,32 @@ Acesse `http://localhost:8000`.
 - **Arsenal:** fica bloqueado até que uma arma seja registrada como desbloqueada.
 - **Banco de dados:** fica bloqueado até que o jogador derrote e registre seu primeiro inimigo.
 - **Persistência:** perfil de progressão e sessão ativa usam registros separados no LocalStorage.
+
+## Multijogador online
+
+Modo cooperativo para dois jogadores, cada um no seu computador, com teclado e mouse, como no modo solo.
+
+**Como jogar:**
+
+1. Os dois abrem o jogo e escolhem **Multijogador online** no menu.
+2. O anfitrião escolhe operador, mapa e tamanho, clica em **Criar sala** e envia o convite (um código `SFP1.…`) ao aliado, por qualquer chat.
+3. O convidado escolhe o operador, clica em **Entrar em uma sala**, cola o convite e envia de volta a resposta gerada.
+4. O anfitrião cola a resposta e clica em **Conectar**. Com o esquadrão conectado, ele inicia a missão.
+
+**Regras do co-op:**
+
+- Os inimigos perseguem o operador mais próximo. A experiência e as eliminações são do esquadrão.
+- Quem é abatido acompanha o aliado e volta ao lado dele no início da wave seguinte.
+- A partida termina quando os dois operadores caem; qualquer um pode recomeçar sem recarregar a página.
+- Se o convidado sair, o anfitrião continua sozinho. Se o anfitrião sair, o convidado volta para a tela de multijogador.
+
+**Como funciona:**
+
+- Sem servidor: a conexão é ponto a ponto via WebRTC. O convite e a resposta são as descrições de sessão (SDP) compactadas com `CompressionStream`, trocadas manualmente.
+- O anfitrião é a autoridade: simula inimigos, combate e habilidades dos dois operadores e envia o estado do jogo 30 vezes por segundo, num canal que aceita descartar pacotes atrasados.
+- O convidado envia suas teclas, a mira e a própria posição num canal confiável. Ele prevê o próprio movimento para o controle responder na hora; quando uma habilidade move o operador no anfitrião (teleporte, investida), um contador de "época" faz o convidado adotar a posição do anfitrião.
+- Para atravessar redes diferentes é usado um servidor STUN público. Em redes muito restritivas (algumas redes corporativas ou móveis) a conexão direta pode falhar, porque não há servidor de retransmissão (TURN).
+- A simulação para quando a aba do anfitrião fica em segundo plano, porque o navegador pausa o `requestAnimationFrame`.
 
 ## Status
 
