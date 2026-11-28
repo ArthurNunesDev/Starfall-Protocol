@@ -78,6 +78,7 @@ export class Game {
     this.#player.y = Math.max(PLAYER_RADIUS, Math.min(WORLD.height - PLAYER_RADIUS, savedSession.player.y));
     this.#elapsedTime = savedSession.elapsedTime;
     this.#characterId = savedSession.characterId || "operator-01";
+    this.#configureCharacter(this.#characterId);
     this.#pendingCamera = savedSession.camera;
     return true;
   }
@@ -85,6 +86,7 @@ export class Game {
   start(characterId = this.#characterId) {
     if (this.#running) return;
     if (typeof characterId === "string" && characterId.trim()) this.#characterId = characterId;
+    this.#configureCharacter(this.#characterId);
     this.#renderer.resize();
 
     if (this.#pendingCamera) {
