@@ -103,7 +103,11 @@ export class EnemyManager {
           const localX = dx * Math.cos(wall.angle) + dy * Math.sin(wall.angle);
           const localY = -dx * Math.sin(wall.angle) + dy * Math.cos(wall.angle);
           if (Math.abs(localX) <= wall.width / 2 + enemy.radius && Math.abs(localY) <= enemy.radius + 8) {
-            enemy.setTrapped(0.15);
+            wall.trappedIds ??= new Set();
+            if (wall.trappedIds.has(enemy) || wall.trappedIds.size < 2) {
+              wall.trappedIds.add(enemy);
+              enemy.setTrapped(0.15);
+            }
             break;
           }
         }
