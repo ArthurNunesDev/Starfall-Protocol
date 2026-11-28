@@ -57,10 +57,10 @@ export class Renderer {
     weapons?.render(ctx);
     player.render(ctx, abilities?.weaponVisualState ?? null);
     ctx.restore();
-    this.#renderHud({ elapsedTime, enemyCount, kills, wave, waveTimeRemaining, waveAnnouncementRemaining, player, abilities: abilities?.hudState ?? null });
+    this.#renderHud({ elapsedTime, enemyCount, kills, wave, waveTimeRemaining, waveAnnouncementRemaining, player, operatorId: player?.operatorId, weaponName: weapons?.weapon?.name, abilities: abilities?.hudState ?? null });
   }
 
-  #renderHud({ enemyCount, kills, wave, waveTimeRemaining, waveAnnouncementRemaining, player, abilities }) {
+  #renderHud({ enemyCount, kills, wave, waveTimeRemaining, waveAnnouncementRemaining, player, operatorId, weaponName, abilities }) {
     const ctx = this.#context;
     const remaining = Math.max(0, Math.ceil(waveTimeRemaining));
     const minutes = Math.floor(remaining / 60).toString().padStart(2, "0");
@@ -69,7 +69,7 @@ export class Renderer {
     ctx.textAlign = "left";
     ctx.font = "600 11px Rajdhani, sans-serif";
     ctx.fillStyle = "rgba(121, 234, 255, 0.82)";
-    ctx.fillText("ARMAMENTO  ·  FUZIL DE PULSO", 20, this.#height - 18);
+    ctx.fillText("ARMAMENTO  ·  " + (weaponName ?? "DESCONHECIDO").toLocaleUpperCase("pt-BR"), 20, this.#height - 18);
     if (player?.totalShield > 0) {
       ctx.fillStyle = player.emergencyShield > 0 ? "#ffd170" : "#75eaff";
       ctx.fillText("ESCUDO  " + Math.ceil(player.totalShield), 20, 30);
@@ -114,6 +114,33 @@ export class Renderer {
   #renderAbilityHud(state) {
     if (!state) return;
     const ctx = this.#context;
+    if (Array.isArray(state.slots)) {
+      const width = 78; const height = 32; const gap = 4;
+      const totalWidth = state.slots.length * width + (state.slots.length - 1) * gap;
+      const startX = Math.max(6, (this.#width - totalWidth) / 2);
+      const y = this.#height - 50;
+      state.slots.forEach((slot, index) => {
+        const x = startX + index * (width + gap);
+        const status = slot.key === "V" && state.ultimateActive
+          ? "ARMAZ. " + Math.ceil(state.ultimateStoredDamage)
+          : slot.cooldown > 0 ? slot.cooldown.toFixed(1) + "s" : "PRONTO";
+        ctx.fillStyle = "rgba(4, 13, 25, 0.88)"; ctx.fillRect(x, y, width, height);
+        ctx.strokeStyle = slot.ready ? "rgba(86,210,235,.6)" : "rgba(122,143,164,.3)";
+        ctx.strokeRect(x, y, width, height);
+        ctx.textAlign = "left"; ctx.font = "700 9px Rajdhani, sans-serif";
+        ctx.fillStyle = slot.ready ? "#8ceeff" : "#91a2b2"; ctx.fillText(slot.key, x + 5, y + 11);
+        ctx.font = "600 8px Rajdhani, sans-serif"; ctx.fillStyle = "#d8e8f4";
+        ctx.fillText(slot.label, x + 18, y + 11);
+        ctx.textAlign = "center"; ctx.font = "600 9px Rajdhani, sans-serif";
+        ctx.fillStyle = slot.ready ? "#79e8c5" : "#b0bac5"; ctx.fillText(status, x + width / 2, y + 25);
+      });
+      if (state.focusRemaining > 0) {
+        ctx.textAlign = "center"; ctx.font = "700 10px Rajdhani, sans-serif";
+        ctx.fillStyle = "#bba8ff";
+        ctx.fillText("FOCO ABSOLUTO  " + state.focusRemaining.toFixed(1) + "s", this.#width / 2, y - 9);
+      }
+      return;
+    }
     const slots = [
       { key: "Q", label: "FENDA", status: state.riftCharges + "/2", ready: state.riftCharges > 0 },
       { key: "Z", label: "PULSO", status: state.pulseCooldown > 0 ? state.pulseCooldown.toFixed(1) + "s" : "PRONTO", ready: state.pulseCooldown <= 0 },
@@ -121,35 +148,19 @@ export class Renderer {
       { key: "C", label: "DRONES", status: state.droneCount + "/3" + (state.droneCooldown > 0 ? " · " + state.droneCooldown.toFixed(1) + "s" : ""), ready: state.droneCooldown <= 0 && state.droneCount < 3 },
       { key: "V", label: "LASER", status: state.ultimateCharging ? state.ultimateCharge.toFixed(1) + "/10s" : state.ultimateCooldown > 0 ? state.ultimateCooldown.toFixed(1) + "s" : state.ultimateBuffRemaining > 0 ? "BUFF " + state.ultimateBuffRemaining.toFixed(0) + "s" : "PRONTO", ready: state.ultimateCooldown <= 0 },
     ];
-    const width = 68;
-    const height = 30;
-    const gap = 4;
+    const width = 68; const height = 30; const gap = 4;
     const totalWidth = slots.length * width + (slots.length - 1) * gap;
-    const startX = Math.max(6, (this.#width - totalWidth) / 2);
-    const y = this.#height - 48;
-
+    const startX = Math.max(6, (this.#width - totalWidth) / 2); const y = this.#height - 48;
     slots.forEach((slot, index) => {
       const x = startX + index * (width + gap);
-      ctx.fillStyle = "rgba(4, 13, 25, 0.86)";
-      ctx.fillRect(x, y, width, height);
+      ctx.fillStyle = "rgba(4, 13, 25, 0.86)"; ctx.fillRect(x, y, width, height);
       ctx.strokeStyle = slot.ready ? "rgba(86, 210, 235, 0.55)" : "rgba(122, 143, 164, 0.3)";
-      ctx.lineWidth = 1;
       ctx.strokeRect(x, y, width, height);
-      ctx.textAlign = "left";
-      ctx.font = "700 9px Rajdhani, sans-serif";
-      ctx.fillStyle = slot.ready ? "#8ceeff" : "#91a2b2";
-      ctx.fillText(slot.key, x + 5, y + 11);
-      ctx.font = "600 8px Rajdhani, sans-serif";
-      ctx.fillStyle = "#d8e8f4";
-      ctx.fillText(slot.label, x + 17, y + 11);
-      ctx.textAlign = "center";
-      ctx.font = "600 9px Rajdhani, sans-serif";
-      ctx.fillStyle = slot.ready ? "#79e8c5" : "#b0bac5";
-      ctx.fillText(slot.status, x + width / 2, y + 24);
-      if (slot.key === "V" && state.ultimateCharging) {
-        ctx.fillStyle = state.ultimateCharge > 5 ? "#ff526b" : "#70eaff";
-        ctx.fillRect(x + 2, y + height - 2, (width - 4) * (state.ultimateCharge / 10), 2);
-      }
+      ctx.textAlign = "left"; ctx.font = "700 9px Rajdhani, sans-serif";
+      ctx.fillStyle = slot.ready ? "#8ceeff" : "#91a2b2"; ctx.fillText(slot.key, x + 5, y + 11);
+      ctx.font = "600 8px Rajdhani, sans-serif"; ctx.fillStyle = "#d8e8f4"; ctx.fillText(slot.label, x + 17, y + 11);
+      ctx.textAlign = "center"; ctx.font = "600 9px Rajdhani, sans-serif";
+      ctx.fillStyle = slot.ready ? "#79e8c5" : "#b0bac5"; ctx.fillText(slot.status, x + width / 2, y + 24);
     });
   }
 
