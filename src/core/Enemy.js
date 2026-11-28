@@ -44,7 +44,6 @@ export class Enemy {
     this.tauntTarget = null;
     this.tauntTimer = 0;
     this.damageTakenMultiplier = 1;
-    this.damageTakenTimer = 0;
     this.rangedDisabledTimer = 0;
     this.isAlly = false;
     this.allyTimer = 0;
