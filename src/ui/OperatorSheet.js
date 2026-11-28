@@ -3,6 +3,7 @@ const CATEGORY_LABELS = Object.freeze({
   defensiva: "Defensiva",
   mobilidade: "Mobilidade",
   passiva: "Passiva",
+  controle: "Controle",
 });
 
 function createElement(tag, className = "", text = null) {
