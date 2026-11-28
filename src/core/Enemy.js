@@ -25,6 +25,7 @@ export class Enemy {
     this.speed = config.speed;
     this.radius = config.radius;
     this.damage = (config.damage + (config.damagePerWave ?? 0) * (waveLevel - 1)) * bossScale;
+    this.damageMultiplier = bossScale;
     this.range = config.range;
     this.cooldown = config.cooldown;
     this.attackTimer = Math.random() * 0.4;
