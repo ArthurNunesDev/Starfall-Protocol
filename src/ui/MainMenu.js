@@ -130,20 +130,20 @@ export class MainMenu {
 
   #renderCharacterSelection() {
     const profile = this.#profile.getProfile();
-    const characterButton = document.querySelector('[data-character-id="operator-01"]');
     const startButton = document.querySelector('[data-action="start-selected-game"]');
-    const isUnlocked = profile.unlockedCharacters.includes("operator-01");
-    const isSelected = profile.selectedCharacter === "operator-01" && isUnlocked;
-
-    if (characterButton) {
-      characterButton.disabled = !isUnlocked;
-      characterButton.classList.toggle("is-selected", isSelected);
-      characterButton.setAttribute("aria-pressed", String(isSelected));
-      const selection = characterButton.querySelector(".character-card__selection");
-      if (selection) selection.textContent = isSelected ? "SELECIONADO" : "SELECIONAR";
+    for (const button of document.querySelectorAll("[data-character-id]")) {
+      const isUnlocked = profile.unlockedCharacters.includes(button.dataset.characterId);
+      const isSelected = profile.selectedCharacter === button.dataset.characterId && isUnlocked;
+      button.disabled = !isUnlocked;
+      button.classList.toggle("is-selected", isSelected);
+      button.classList.toggle("character-card--locked", !isUnlocked);
+      button.setAttribute("aria-pressed", String(isSelected));
+      const status = button.querySelector(".character-card__status");
+      const selection = button.querySelector(".character-card__selection");
+      if (status) status.textContent = isUnlocked ? "DESBLOQUEADO" : "ACESSO RESTRITO";
+      if (selection) selection.textContent = isSelected ? "SELECIONADO" : isUnlocked ? "SELECIONAR" : "CUMPRA OBJETIVOS PARA DESBLOQUEAR";
     }
     if (startButton) startButton.disabled = !profile.unlockedCharacters.includes(profile.selectedCharacter);
-
     const selectedOperator = OPERATORS.find((operator) => operator.id === profile.selectedCharacter);
     if (selectedOperator) this.#operatorSheet?.show(selectedOperator);
     else this.#operatorSheet?.clear();
