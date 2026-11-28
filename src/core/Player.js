@@ -112,22 +112,23 @@ export class Player {
   takeDamage(amount) {
     if (!Number.isFinite(amount) || amount <= 0 || this.health <= 0 || this.#invulnerable) return false;
     const intercepted = this.#damageInterceptor ? clamp(this.#damageInterceptor(amount) || 0, 0, amount) : 0;
-    let remainingDamage = Math.max(0, amount - intercepted);
-    if (remainingDamage <= 0) return true;
+    const incoming = Math.max(0, amount - intercepted);
+    if (incoming <= 0) return true;
     if (this.#damageCooldown > 0) return false;
+
     const shieldCapacity = this.#emergencyShield + this.shield;
-    if (this.#damageReduction < 1 && shieldCapacity > 0) {
-      const shieldPortion = Math.min(remainingDamage, shieldCapacity);
-      remainingDamage = shieldPortion * this.#damageReduction + Math.max(0, remainingDamage - shieldPortion);
-    }
-    const emergencyAbsorbed = Math.min(this.#emergencyShield, remainingDamage);
+    const incomingToShield = Math.min(incoming, shieldCapacity);
+    let shieldDamage = incomingToShield * this.#damageReduction;
+    const healthDamage = Math.max(0, incoming - shieldCapacity);
+
+    const emergencyAbsorbed = Math.min(this.#emergencyShield, shieldDamage);
     this.#emergencyShield -= emergencyAbsorbed;
-    remainingDamage -= emergencyAbsorbed;
-    const shieldAbsorbed = Math.min(this.shield, remainingDamage);
+    shieldDamage -= emergencyAbsorbed;
+    const shieldAbsorbed = Math.min(this.shield, shieldDamage);
     this.shield -= shieldAbsorbed;
-    if (shieldAbsorbed > 0) this.#shieldAbsorbCallback?.(this.x, this.y, shieldAbsorbed);
-    remainingDamage -= shieldAbsorbed;
-    if (remainingDamage > 0) this.health = Math.max(0, this.health - remainingDamage);
+    const totalShieldAbsorbed = emergencyAbsorbed + shieldAbsorbed;
+    if (totalShieldAbsorbed > 0) this.#shieldAbsorbCallback?.(this.x, this.y, totalShieldAbsorbed);
+    if (healthDamage > 0) this.health = Math.max(0, this.health - healthDamage);
     this.#damageCooldown = DAMAGE_COOLDOWN;
     this.damageFlash = 0.18;
     return true;
