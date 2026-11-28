@@ -43,7 +43,7 @@ export class Renderer {
     this.#context.setTransform(this.#pixelRatio, 0, 0, this.#pixelRatio, 0, 0);
   }
 
-  render({ world, player, enemies, weapons, abilities, camera, elapsedTime = 0, enemyCount = 0, kills = 0, wave = 1, waveTimeRemaining = 45, waveAnnouncementRemaining = 0 }) {
+  render({ world, map, player, enemies, weapons, abilities, camera, experience = null, elapsedTime = 0, enemyCount = 0, kills = 0, wave = 1, waveTimeRemaining = 45, waveAnnouncementRemaining = 0 }) {
     const ctx = this.#context;
     ctx.setTransform(this.#pixelRatio, 0, 0, this.#pixelRatio, 0, 0);
     ctx.clearRect(0, 0, this.#width, this.#height);
@@ -51,16 +51,51 @@ export class Renderer {
     ctx.fillRect(0, 0, this.#width, this.#height);
     ctx.save();
     ctx.translate(-camera.x, -camera.y);
-    this.#renderWorld(world, camera);
+    this.#renderWorld(world, camera, map);
     enemies?.render(ctx);
     abilities?.render(ctx);
     weapons?.render(ctx);
     player.render(ctx, abilities?.weaponVisualState ?? null);
     ctx.restore();
-    this.#renderHud({ elapsedTime, enemyCount, kills, wave, waveTimeRemaining, waveAnnouncementRemaining, player, operatorId: player?.operatorId, weaponName: weapons?.weapon?.name, abilities: abilities?.hudState ?? null });
+    this.#renderHud({ elapsedTime, enemyCount, kills, wave, waveTimeRemaining, waveAnnouncementRemaining, player, experience, map, operatorId: player?.operatorId, weaponName: weapons?.weapon?.name, abilities: abilities?.hudState ?? null });
   }
 
-  #renderHud({ enemyCount, kills, wave, waveTimeRemaining, waveAnnouncementRemaining, player, operatorId, weaponName, abilities }) {
+  #renderMapFeatures(ctx, world, camera, theme, accent) {
+    const features = 42;
+    for (let i = 0; i < features; i += 1) {
+      const x = 120 + ((i * 617 + 173) % Math.max(1, world.width - 240));
+      const y = 120 + ((i * 431 + 97) % Math.max(1, world.height - 240));
+      if (x < camera.x - 100 || x > camera.x + this.#width + 100 || y < camera.y - 100 || y > camera.y + this.#height + 100) continue;
+      const size = 14 + (i % 5) * 7;
+      ctx.save();
+      ctx.globalAlpha = 0.16 + (i % 3) * 0.04;
+      ctx.strokeStyle = accent;
+      ctx.fillStyle = accent;
+      ctx.lineWidth = 2;
+      if (theme === "lunar") {
+        ctx.beginPath(); ctx.ellipse(x, y, size * 1.4, size, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(x - 3, y - 2, size * .8, size * .55, 0, 0, Math.PI * 2); ctx.stroke();
+      } else if (theme === "forest") {
+        ctx.beginPath(); ctx.arc(x, y, size, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(x, y, size * .45, 0, Math.PI * 2); ctx.fill();
+      } else if (theme === "magma") {
+        ctx.beginPath(); ctx.moveTo(x - size, y - size); ctx.lineTo(x - 3, y - 2); ctx.lineTo(x + size * .3, y + size * .4); ctx.lineTo(x + size, y + size); ctx.stroke();
+      } else if (theme === "cryo") {
+        ctx.beginPath(); ctx.moveTo(x, y - size); ctx.lineTo(x + size * .45, y); ctx.lineTo(x, y + size); ctx.lineTo(x - size * .45, y); ctx.closePath(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x - size * .7, y); ctx.lineTo(x + size * .7, y); ctx.moveTo(x, y - size * .7); ctx.lineTo(x, y + size * .7); ctx.stroke();
+      } else if (theme === "wreck") {
+        ctx.translate(x, y); ctx.rotate((i % 4) * .35);
+        ctx.strokeRect(-size, -size * .45, size * 2, size * .9);
+        ctx.beginPath(); ctx.moveTo(-size * .5, -size * .45); ctx.lineTo(size * .25, size * .45); ctx.stroke();
+      } else {
+        ctx.strokeRect(x - size, y - size * .6, size * 2, size * 1.2);
+        ctx.beginPath(); ctx.moveTo(x - size * .5, y); ctx.lineTo(x + size * .5, y); ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  #renderHud({ enemyCount, kills, wave, waveTimeRemaining, waveAnnouncementRemaining, player, experience, map, operatorId, weaponName, abilities }) {
     const ctx = this.#context;
     const remaining = Math.max(0, Math.ceil(waveTimeRemaining));
     const minutes = Math.floor(remaining / 60).toString().padStart(2, "0");
@@ -70,6 +105,16 @@ export class Renderer {
     ctx.font = "600 11px Rajdhani, sans-serif";
     ctx.fillStyle = "rgba(121, 234, 255, 0.82)";
     ctx.fillText("ARMAMENTO  ·  " + (weaponName ?? "DESCONHECIDO").toLocaleUpperCase("pt-BR"), 20, this.#height - 18);
+    if (experience) {
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#8ceeff";
+      ctx.font = "700 11px Rajdhani, sans-serif";
+      ctx.fillText(`NÍVEL ${experience.level}  ·  XP ${experience.current}/${experience.required}  ·  x${experience.multiplier}`, 20, 54);
+      ctx.fillStyle = "rgba(4, 13, 25, .9)";
+      ctx.fillRect(20, 62, 170, 5);
+      ctx.fillStyle = "#65e8ff";
+      ctx.fillRect(20, 62, 170 * Math.max(0, Math.min(1, experience.current / experience.required)), 5);
+    }
     if (player?.totalShield > 0) {
       ctx.fillStyle = player.emergencyShield > 0 ? "#ffd170" : "#75eaff";
       ctx.fillText("ESCUDO  " + Math.ceil(player.totalShield), 20, 30);
@@ -164,16 +209,17 @@ export class Renderer {
     });
   }
 
-  #renderWorld(world, camera) {
+  #renderWorld(world, camera, map) {
     const ctx = this.#context;
-    ctx.fillStyle = "#071321";
+    const colors = map?.colors ?? { floor: "#071321", grid: "rgba(75, 151, 183, 0.10)", edge: "rgba(105, 229, 245, 0.5)", accent: "#69e5f5" };
+    ctx.fillStyle = colors.floor;
     ctx.fillRect(0, 0, world.width, world.height);
     const left = Math.max(0, Math.floor(camera.x / 80) * 80);
     const right = Math.min(world.width, camera.x + this.#width + 80);
     const top = Math.max(0, Math.floor(camera.y / 80) * 80);
     const bottom = Math.min(world.height, camera.y + this.#height + 80);
     ctx.beginPath();
-    ctx.strokeStyle = "rgba(75, 151, 183, 0.10)";
+    ctx.strokeStyle = colors.grid;
     ctx.lineWidth = 1;
     for (let x = left; x <= right; x += 80) {
       ctx.moveTo(x, top);
@@ -185,6 +231,7 @@ export class Renderer {
     }
     ctx.stroke();
 
+    this.#renderMapFeatures(ctx, world, camera, map?.theme ?? "station", colors.accent);
     for (const star of this.#stars) {
       if (star.x < camera.x - 8 || star.x > camera.x + this.#width + 8
         || star.y < camera.y - 8 || star.y > camera.y + this.#height + 8) continue;
@@ -193,10 +240,10 @@ export class Renderer {
       ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.strokeStyle = "rgba(105, 229, 245, 0.5)";
+    ctx.strokeStyle = colors.edge;
     ctx.lineWidth = 3;
     ctx.strokeRect(0, 0, world.width, world.height);
-    ctx.strokeStyle = "rgba(105, 229, 245, 0.08)";
+    ctx.strokeStyle = colors.edge.replace("0.5", "0.08");
     ctx.lineWidth = 12;
     ctx.strokeRect(6, 6, world.width - 12, world.height - 12);
   }
