@@ -7,6 +7,7 @@ const WEAPONS = Object.freeze({
 
 export class WeaponSystem {
   #projectiles = [];
+  #effects = [];
   #cooldown = 0;
   #onWeaponUnlocked;
   #onEnemyDefeated;
@@ -21,12 +22,14 @@ export class WeaponSystem {
 
   update(player, enemyManager, deltaTime, mouseWorldPosition = null, modifiers = {}) {
     this.#cooldown = Math.max(0, this.#cooldown - deltaTime);
+    this.#effects = this.#effects.filter((effect) => (effect.age += deltaTime) < effect.duration);
+    const targets = (enemyManager?.targets ?? []).filter((enemy) => !enemy.dead && !enemy.removed && !enemy.exploding && !enemy.isAlly);
     if (modifiers.paused === true || this.#cooldown > 0) {
-      this.#updateProjectiles(enemyManager?.targets ?? [], deltaTime);
+      this.#updateProjectiles(targets, deltaTime);
       return;
     }
+
     const weapon = WEAPONS[this.#operatorId];
-    const targets = (enemyManager?.targets ?? []).filter((enemy) => !enemy.dead && !enemy.removed && !enemy.exploding && !enemy.isAlly);
     let target = this.#selectTarget(player, targets, weapon.targetRange, mouseWorldPosition);
     if (modifiers.beacon) {
       const beaconTargets = targets.filter((enemy) => Math.hypot(enemy.x - modifiers.beacon.x, enemy.y - modifiers.beacon.y) <= 150);
@@ -36,24 +39,19 @@ export class WeaponSystem {
       this.#updateProjectiles(targets, deltaTime);
       return;
     }
+
     const angle = Math.atan2(target.y - player.y, target.x - player.x);
     player.setFacingAngle(angle, deltaTime);
-    const interval = weapon.fireInterval / Math.max(0.1, modifiers.fireRate ?? 1);
-    this.#cooldown = interval;
-
+    this.#cooldown = weapon.fireInterval / Math.max(0.1, modifiers.fireRate ?? 1);
     if (weapon.mode === "cone") this.#fireCone(player, targets, weapon, angle, enemyManager);
     else if (weapon.mode === "chain") this.#fireChain(target, targets, weapon, enemyManager);
-    else this.#fireProjectile(player, target, weapon, modifiers, angle);
-
+    else this.#fireProjectile(player, weapon, modifiers, angle, target);
     this.#registerUnlock(weapon);
     this.#updateProjectiles(targets, deltaTime);
   }
 
   #selectTarget(player, targets, range, mouse) {
-    let target = null;
-    let nearest = range;
-    let hovered = null;
-    let hoveredDistance = Infinity;
+    let target = null; let nearest = range; let hovered = null; let hoveredDistance = Infinity;
     for (const enemy of targets) {
       const d = Math.hypot(enemy.x - player.x, enemy.y - player.y);
       if (d > range) continue;
@@ -70,73 +68,67 @@ export class WeaponSystem {
 
   #fireCone(player, targets, weapon, angle, enemyManager) {
     const halfAngle = Math.PI / 6;
+    this.#effects.push({ type: "cone", x: player.x, y: player.y, angle, age: 0, duration: 0.18, color: "#ffb14d", range: weapon.targetRange });
     for (const enemy of targets) {
-      const dx = enemy.x - player.x; const dy = enemy.y - player.y;
-      const d = Math.hypot(dx, dy);
+      const dx = enemy.x - player.x; const dy = enemy.y - player.y; const d = Math.hypot(dx, dy);
       if (d > weapon.targetRange + enemy.radius) continue;
       const delta = Math.atan2(Math.sin(Math.atan2(dy, dx) - angle), Math.cos(Math.atan2(dy, dx) - angle));
       if (Math.abs(delta) > halfAngle) continue;
       this.#damageEnemy(enemy, weapon.damage, enemyManager);
-      if (d > 0) {
-        enemy.x += dx / d * 60;
-        enemy.y += dy / d * 60;
-      }
+      if (d > 0) { enemy.x += dx / d * 60; enemy.y += dy / d * 60; }
     }
   }
 
   #fireChain(firstTarget, targets, weapon, enemyManager) {
-    const hit = new Set();
+    const hit = new Set(); const segments = [];
     let current = firstTarget;
     for (let jump = 0; jump < 3 && current; jump += 1) {
+      const previous = current;
       hit.add(current);
       this.#damageEnemy(current, weapon.damage * Math.pow(0.75, jump), enemyManager);
-      let next = null;
-      let nearest = Infinity;
+      let next = null; let nearest = Infinity;
       for (const candidate of targets) {
         if (hit.has(candidate)) continue;
         const d = Math.hypot(candidate.x - current.x, candidate.y - current.y);
         if (d <= 115 && d < nearest) { nearest = d; next = candidate; }
       }
       current = next;
+      if (current) segments.push({ x1: previous.x, y1: previous.y, x2: current.x, y2: current.y });
     }
+    if (segments.length) this.#effects.push({ type: "chain", segments, age: 0, duration: 0.2, color: "#65ead8" });
   }
 
-  #fireProjectile(player, target, weapon, modifiers, angle) {
-    const dx = target.x - player.x;
-    const dy = target.y - player.y;
-    const targetDistance = Math.hypot(dx, dy);
-    const rangeMultiplier = this.#operatorId === "operator-03" ? 1 + Math.min(1, Math.max(0, targetDistance - 150) * 0.01) : 1;
+  #fireProjectile(player, weapon, modifiers, angle, target) {
+    const targetDistance = Math.hypot(target.x - player.x, target.y - player.y);
+    const rangeMultiplier = this.#operatorId === "operator-03"
+      ? 1 + Math.min(1, Math.max(0, targetDistance - 150) * 0.01) : 1;
     this.#projectiles.push({
-      x: player.x + Math.cos(angle) * 25,
-      y: player.y + Math.sin(angle) * 25,
-      vx: Math.cos(angle) * weapon.projectileSpeed,
-      vy: Math.sin(angle) * weapon.projectileSpeed,
+      x: player.x + Math.cos(angle) * 25, y: player.y + Math.sin(angle) * 25,
+      vx: Math.cos(angle) * weapon.projectileSpeed, vy: Math.sin(angle) * weapon.projectileSpeed,
+      originX: player.x, originY: player.y,
       damage: weapon.damage * (modifiers.damage ?? 1) * rangeMultiplier,
-      radius: weapon.projectileRadius,
-      remaining: weapon.projectileRange,
+      radius: weapon.projectileRadius, remaining: weapon.projectileRange,
       pierce: modifiers.focus ? 999 : this.#operatorId === "operator-03" ? 2 : 1,
       hitEnemies: new Set(),
-      lastTargetDistance: targetDistance,
-      empowered: false,
+      empowered: modifiers.ultimateTier !== null && modifiers.ultimateTier !== undefined,
+      buffTier: modifiers.ultimateTier ?? null,
     });
   }
 
   #updateProjectiles(targets, deltaTime) {
     for (const projectile of this.#projectiles) {
       const travel = Math.hypot(projectile.vx, projectile.vy) * deltaTime;
-      projectile.x += projectile.vx * deltaTime;
-      projectile.y += projectile.vy * deltaTime;
+      projectile.x += projectile.vx * deltaTime; projectile.y += projectile.vy * deltaTime;
       projectile.remaining -= travel;
       for (const enemy of targets) {
         if (enemy.dead || enemy.removed || enemy.exploding || projectile.hitEnemies.has(enemy)) continue;
         if (Math.hypot(enemy.x - projectile.x, enemy.y - projectile.y) > enemy.radius + projectile.radius) continue;
         const wasAlive = !enemy.dead;
-        enemy.lastHitDistance = projectile.lastTargetDistance;
-        enemy.takeDamage(projectile.damage);
-        projectile.hitEnemies.add(enemy);
-        if (wasAlive && enemy.dead) {
-          this.#onEnemyDefeated?.({ id: enemy.type, name: enemy.name, description: "Ameaça neutralizada: " + enemy.name + ".", enemy });
-        }
+        enemy.lastHitDistance = Math.hypot(enemy.x - projectile.originX, enemy.y - projectile.originY);
+        enemy.takeDamage(projectile.damage); projectile.hitEnemies.add(enemy);
+        if (wasAlive && enemy.dead) this.#onEnemyDefeated?.({
+          id: enemy.type, name: enemy.name, description: "Ameaça neutralizada: " + enemy.name + ".", enemy,
+        });
         projectile.pierce -= 1;
         if (projectile.pierce <= 0) { projectile.remaining = 0; break; }
       }
@@ -157,23 +149,42 @@ export class WeaponSystem {
   #registerUnlock(weapon) {
     if (this.#unlocked) return;
     this.#unlocked = true;
-    this.#onWeaponUnlocked?.({
-      id: weapon.id, name: weapon.name,
-      description: "Arma padrão do operador: " + weapon.name + ".",
-    });
+    this.#onWeaponUnlocked?.({ id: weapon.id, name: weapon.name, description: "Arma padrão do operador: " + weapon.name + "." });
   }
 
   render(ctx) {
+    for (const effect of this.#effects) {
+      ctx.save(); ctx.globalAlpha = Math.max(0, 1 - effect.age / effect.duration);
+      ctx.strokeStyle = effect.color; ctx.shadowColor = effect.color; ctx.shadowBlur = 18; ctx.lineWidth = 3;
+      if (effect.type === "cone") {
+        ctx.beginPath(); ctx.moveTo(effect.x, effect.y);
+        ctx.arc(effect.x, effect.y, effect.range, effect.angle - Math.PI / 6, effect.angle + Math.PI / 6);
+        ctx.closePath(); ctx.stroke();
+      } else if (effect.type === "chain") {
+        for (const segment of effect.segments) {
+          ctx.beginPath(); ctx.moveTo(segment.x1, segment.y1); ctx.lineTo(segment.x2, segment.y2); ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
     for (const projectile of this.#projectiles) {
       ctx.save();
-      const color = this.#operatorId === "operator-03" ? "#b19aff" : "#58eaff";
-      ctx.shadowColor = color; ctx.shadowBlur = 16;
-      ctx.fillStyle = this.#operatorId === "operator-03" ? "#eee6ff" : "#a9f7ff";
+      const color = projectile.buffTier === "green" ? "#39ff88"
+        : projectile.buffTier === "red" ? "#ff3158"
+          : this.#operatorId === "operator-03" ? "#b19aff" : "#58eaff";
+      ctx.shadowColor = color; ctx.shadowBlur = projectile.empowered ? 24 : 16;
+      ctx.fillStyle = projectile.buffTier === "green" ? "#e5ffef"
+        : projectile.buffTier === "red" ? "#fff0f3"
+          : this.#operatorId === "operator-03" ? "#eee6ff" : "#a9f7ff";
       ctx.beginPath(); ctx.arc(projectile.x, projectile.y, projectile.radius, 0, Math.PI * 2); ctx.fill();
+      if (projectile.empowered) {
+        ctx.strokeStyle = color; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(projectile.x, projectile.y, projectile.radius + 3, 0, Math.PI * 2); ctx.stroke();
+      }
       ctx.restore();
     }
   }
 
-  reset() { this.#projectiles = []; this.#cooldown = 0; this.#unlocked = false; }
+  reset() { this.#projectiles = []; this.#effects = []; this.#cooldown = 0; this.#unlocked = false; }
   get weapon() { return WEAPONS[this.#operatorId]; }
 }
