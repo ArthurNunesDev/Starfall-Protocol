@@ -1,3 +1,4 @@
+import { toWire } from "../net/wire.js";
 const MAX_RIFT_CHARGES = 2;
 const RIFT_RECHARGE = 5;
 const RIFT_DISTANCE = 250;
@@ -582,6 +583,36 @@ export class AbilitySystem {
       ctx.stroke();
       ctx.restore();
     }
+  }
+
+  // Multijogador: estado visual e da HUD enviado ao convidado.
+  get netState() {
+    return toWire({
+      cooldowns: this.#cooldowns, riftCharges: this.#riftCharges, riftRechargeTimer: this.#riftRechargeTimer,
+      overloadTimer: this.#overloadTimer, ultimateBuffTimer: this.#ultimateBuffTimer, ultimateBuffTier: this.#ultimateBuffTier,
+      ultimateCharging: this.#ultimateCharging, ultimateCharge: this.#ultimateCharge,
+      drones: this.#drones.map((drone) => ({ slot: drone.slot, angle: drone.angle, age: drone.age, x: drone.x, y: drone.y })),
+      effects: this.#effects,
+    });
+  }
+
+  applyNetState(state) {
+    if (!state) return;
+    this.#cooldowns = { pulse: 0, overload: 0, drone: 0, ultimate: 0, ...(state.cooldowns ?? {}) };
+    this.#riftCharges = Number(state.riftCharges) || 0;
+    this.#riftRechargeTimer = Number(state.riftRechargeTimer) || 0;
+    this.#overloadTimer = Number(state.overloadTimer) || 0;
+    this.#ultimateBuffTimer = Number(state.ultimateBuffTimer) || 0;
+    this.#ultimateBuffTier = state.ultimateBuffTier ?? null;
+    this.#ultimateCharging = state.ultimateCharging === true;
+    this.#ultimateCharge = Number(state.ultimateCharge) || 0;
+    this.#drones = Array.isArray(state.drones) ? state.drones : [];
+    this.#effects = Array.isArray(state.effects) ? state.effects : [];
+  }
+
+  advanceNet(deltaTime) {
+    this.#updateEffects(deltaTime);
+    for (const drone of this.#drones) drone.age += deltaTime;
   }
 
   cancelCharge() {

@@ -37,6 +37,7 @@ export class Player {
   shield = 0;
   radius = RADIUS;
   damageFlash = 0;
+  #moving = false;
 
   constructor(x, y, spriteAssets = null, operatorConfig = null) {
     if (!Number.isFinite(x) || !Number.isFinite(y)) throw new TypeError("A posição inicial do jogador deve ser numérica.");
@@ -139,11 +140,65 @@ export class Player {
     return true;
   }
 
-  update(input, deltaTime, world) {
+  #tickTimers(deltaTime) {
     this.#damageCooldown = Math.max(0, this.#damageCooldown - deltaTime);
     this.#emergencyShieldTimer = Math.max(0, this.#emergencyShieldTimer - deltaTime);
     if (this.#emergencyShieldTimer === 0) this.#emergencyShield = 0;
     this.damageFlash = Math.max(0, this.damageFlash - deltaTime);
+  }
+
+  #animate(deltaTime) {
+    if (this.#animator) {
+      this.#animator.speed = this.#moving ? 1.15 : this.#animator.speed;
+      this.#animator.request(this.#moving ? "run" : "idle");
+    }
+    this.#animator?.update(deltaTime);
+  }
+
+  get moving() { return this.#moving; }
+
+  // Multijogador (anfitrião): a posição do aliado chega pela rede; aqui só
+  // correm os temporizadores e a animação.
+  updateRemote(deltaTime, moving) {
+    this.#tickTimers(deltaTime);
+    this.#moving = moving === true && !this.#movementLocked;
+    this.#animate(deltaTime);
+  }
+
+  // Multijogador (convidado): anima um operador cujo estado vem do anfitrião.
+  animateRemote(deltaTime) {
+    this.damageFlash = Math.max(0, this.damageFlash - deltaTime);
+    this.#animate(deltaTime);
+  }
+
+  get netState() {
+    const round = (value) => Math.round(value * 10) / 10;
+    return {
+      x: round(this.x), y: round(this.y), f: Math.round(this.#facingAngle * 100) / 100,
+      h: round(this.health), s: round(this.shield), es: round(this.#emergencyShield),
+      df: round(this.damageFlash), op: this.operatorId, mv: this.#moving,
+      ms: this.#movementModifier, lk: this.#movementLocked,
+    };
+  }
+
+  applyNetState(state, { position = true } = {}) {
+    if (!state) return;
+    if (position && Number.isFinite(state.x) && Number.isFinite(state.y)) { this.x = state.x; this.y = state.y; }
+    if (Number.isFinite(state.f)) {
+      this.#facingAngle = state.f;
+      this.#syncSpriteDirection();
+    }
+    this.health = clamp(Number(state.h) || 0, 0, MAX_HEALTH);
+    this.shield = Math.max(0, Number(state.s) || 0);
+    this.#emergencyShield = Math.max(0, Number(state.es) || 0);
+    this.damageFlash = Math.max(this.damageFlash, Number(state.df) || 0);
+    this.#movementModifier = Number.isFinite(state.ms) ? state.ms : 1;
+    this.#movementLocked = state.lk === true;
+    if (position) this.#moving = state.mv === true;
+  }
+
+  update(input, deltaTime, world) {
+    this.#tickTimers(deltaTime);
 
     let dx = Number(input.isPressed("KeyD") || input.isPressed("ArrowRight"))
       - Number(input.isPressed("KeyA") || input.isPressed("ArrowLeft"));
@@ -157,14 +212,11 @@ export class Player {
       dy /= length;
       this.x = Math.max(RADIUS, Math.min(world.width - RADIUS, this.x + dx * this.#speed * this.#movementModifier * deltaTime));
       this.y = Math.max(RADIUS, Math.min(world.height - RADIUS, this.y + dy * this.#speed * this.#movementModifier * deltaTime));
-      if (this.#animator) {
-        this.#animator.speed = 1.15;
-        this.#animator.request("run");
-      }
+      this.#moving = true;
     } else {
-      this.#animator?.request("idle");
+      this.#moving = false;
     }
-    this.#animator?.update(deltaTime);
+    this.#animate(deltaTime);
   }
 
   render(ctx, weaponVisualState = null) {

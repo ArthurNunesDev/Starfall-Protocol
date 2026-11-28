@@ -1,3 +1,4 @@
+import { toWireList } from "../net/wire.js";
 const WEAPONS = Object.freeze({
   "operator-01": { id: "pulse-rifle", name: "Fuzil de Pulso", damage: 1, fireInterval: 1.5, targetRange: 300, projectileRange: 340, projectileSpeed: 680, projectileRadius: 4, mode: "projectile" },
   "operator-02": { id: "shock-cannon", name: "Canhão de Choque", damage: 3, fireInterval: 1.8, targetRange: 140, mode: "cone" },
@@ -189,5 +190,32 @@ export class WeaponSystem {
   }
 
   reset() { this.#projectiles = []; this.#effects = []; this.#cooldown = 0; this.#unlocked = false; }
+
+  // Multijogador: só o necessário para desenhar disparos e efeitos no convidado.
+  get netState() {
+    return {
+      p: this.#projectiles.map((projectile) => ({
+        x: Math.round(projectile.x), y: Math.round(projectile.y),
+        vx: Math.round(projectile.vx), vy: Math.round(projectile.vy),
+        radius: projectile.radius, remaining: Math.round(projectile.remaining),
+        empowered: projectile.empowered, buffTier: projectile.buffTier,
+      })),
+      e: toWireList(this.#effects),
+    };
+  }
+
+  applyNetState(state) {
+    if (!state) return;
+    this.#projectiles = Array.isArray(state.p) ? state.p.map((projectile) => ({ ...projectile, hitEnemies: new Set() })) : [];
+    this.#effects = Array.isArray(state.e) ? state.e : [];
+  }
+
+  advanceNet(deltaTime) {
+    for (const projectile of this.#projectiles) {
+      projectile.x += projectile.vx * deltaTime;
+      projectile.y += projectile.vy * deltaTime;
+    }
+    this.#effects = this.#effects.filter((effect) => (effect.age += deltaTime) < effect.duration);
+  }
   get weapon() { return WEAPONS[this.#operatorId]; }
 }

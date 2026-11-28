@@ -8,8 +8,21 @@ const ENEMY_CONFIG = Object.freeze({
   boss: { name: "Boss", health: 1400, speed: 55, radius: 48, scale: 1.5, damage: 24, range: 104, cooldown: 1.7 },
 });
 
+// Índices compactos usados para enviar inimigos pela rede no multijogador.
+const NET_TYPES = Object.freeze(["brute", "crawler", "spitter", "bloater", "boss"]);
+const NET_ANIMATIONS = Object.freeze(["idle", "run", "melee", "spit", "slam", "roar", "hurt", "death", "explode"]);
+const NET_DIRECTIONS = Object.freeze(["N", "NE", "E", "SE", "S", "SW", "W", "NW"]);
+const NET_SNAP_DISTANCE = 160;
+let nextNetId = 1;
+
+function round(value, decimals = 1) {
+  const factor = 10 ** decimals;
+  return Math.round((Number(value) || 0) * factor) / factor;
+}
+
 export class Enemy {
   #damageModifiers = new Map();
+  #netTarget = null;
   constructor(type, x, y, assets, wave = 1, bossMultiplier = 1) {
     const config = ENEMY_CONFIG[type];
     if (!config || !assets?.[type]) throw new TypeError(`Tipo ou assets de inimigo inválido: ${type}.`);
@@ -49,6 +62,57 @@ export class Enemy {
     this.rangedDisabledTimer = 0;
     this.isAlly = false;
     this.allyTimer = 0;
+    this.netId = nextNetId++;
+  }
+
+  // [id, tipo, x, y, vida, vidaMáx, animação, quadro, direção, flags, último dano, tempo do texto]
+  get netState() {
+    const flags = (this.dead ? 1 : 0) | (this.isAlly ? 2 : 0) | (this.hitFlash > 0 ? 4 : 0)
+      | (this.exploding ? 8 : 0) | (this.animator.finished ? 16 : 0);
+    return [
+      this.netId, NET_TYPES.indexOf(this.type), round(this.x), round(this.y),
+      round(this.health), round(this.maxHealth), NET_ANIMATIONS.indexOf(this.animator.name),
+      this.animator.frame, NET_DIRECTIONS.indexOf(this.animator.direction), flags,
+      this.lastDamage, round(this.damageTextTimer, 2),
+    ];
+  }
+
+  static fromNetState(data, assets) {
+    const type = NET_TYPES[data?.[1]];
+    if (!type || !assets?.[type]) return null;
+    const enemy = new Enemy(type, Number(data[2]) || 0, Number(data[3]) || 0, assets);
+    enemy.applyNetState(data, true);
+    return enemy;
+  }
+
+  applyNetState(data, snap = false) {
+    this.netId = data[0];
+    const x = Number(data[2]) || 0;
+    const y = Number(data[3]) || 0;
+    if (snap || Math.hypot(x - this.x, y - this.y) > NET_SNAP_DISTANCE) { this.x = x; this.y = y; }
+    this.#netTarget = { x, y };
+    this.health = Number(data[4]) || 0;
+    this.maxHealth = Number(data[5]) || 1;
+    const flags = Number(data[9]) || 0;
+    this.dead = (flags & 1) !== 0;
+    this.isAlly = (flags & 2) !== 0;
+    this.hitFlash = (flags & 4) !== 0 ? 0.12 : 0;
+    this.exploding = (flags & 8) !== 0;
+    this.lastDamage = Number(data[10]) || 0;
+    this.damageTextTimer = Number(data[11]) || 0;
+    this.damageTextOffset = Math.max(0, 0.75 - this.damageTextTimer) * 24;
+    this.animator.direction = NET_DIRECTIONS[data[8]] ?? this.animator.direction;
+    const animation = NET_ANIMATIONS[data[6]];
+    if (animation) this.animator.setState(animation, data[7], (flags & 16) !== 0);
+  }
+
+  // Entre um snapshot e outro, desliza até a posição informada pelo anfitrião.
+  advanceNet(deltaTime) {
+    if (!this.#netTarget) return;
+    const response = 1 - Math.exp(-18 * Math.max(0, deltaTime));
+    this.x += (this.#netTarget.x - this.x) * response;
+    this.y += (this.#netTarget.y - this.y) * response;
+    this.hitFlash = Math.max(0, this.hitFlash - deltaTime);
   }
 
   applyStun(duration) { this.stunTimer = Math.max(this.stunTimer, duration); }

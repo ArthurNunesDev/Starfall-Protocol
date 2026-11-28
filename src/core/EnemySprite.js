@@ -57,6 +57,7 @@ export class EnemyAnimator {
   constructor(atlas) { this.#atlas = atlas; }
 
   get name() { return this.#name; }
+  get frame() { return this.#frame; }
   get finished() { return this.#done; }
   get frameRect() { return this.#atlas.animations[this.#name].frames[this.direction][this.#frame]; }
 
@@ -72,6 +73,16 @@ export class EnemyAnimator {
     this.#elapsed = 0;
     this.#done = false;
     return true;
+  }
+
+  // Usado pelo convidado no multijogador: copia o quadro exato vindo do anfitrião.
+  setState(name, frame, done = false) {
+    const animation = this.#atlas.animations[name];
+    if (!animation) return;
+    if (name !== this.#name) this.#elapsed = 0;
+    this.#name = name;
+    this.#frame = Math.max(0, Math.min(animation.durations.length - 1, Math.floor(Number(frame) || 0)));
+    this.#done = done === true;
   }
 
   update(deltaTime) {

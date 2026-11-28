@@ -1,3 +1,4 @@
+import { toWire } from "../net/wire.js";
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const segmentDistance = (point, start, end) => {
@@ -508,6 +509,34 @@ export class SpecialistAbilitySystem {
       ctx.save(); ctx.strokeStyle = "#9a83ff"; ctx.globalAlpha = 0.6;
       ctx.beginPath(); ctx.arc(this.#beacon.x, this.#beacon.y, 150, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
     }
+  }
+
+  // Multijogador: estado visual e da HUD enviado ao convidado.
+  get netState() {
+    return toWire({
+      cooldowns: this.#cooldowns, timers: this.#timers, reservoirDamage: this.#reservoirDamage,
+      reservoirActive: this.#reservoirActive, spectreCharges: this.#spectreCharges,
+      spectreRechargeTimer: this.#spectreRechargeTimer, beacon: this.#beacon,
+      structures: this.#structures.map(({ trappedIds, ...item }) => item),
+      effects: this.#effects,
+    });
+  }
+
+  applyNetState(state) {
+    if (!state) return;
+    this.#cooldowns = { ...COOLDOWNS[this.#operatorId], ...(state.cooldowns ?? {}) };
+    this.#timers = { ...this.#timers, ...(state.timers ?? {}) };
+    this.#reservoirDamage = Number(state.reservoirDamage) || 0;
+    this.#reservoirActive = state.reservoirActive === true;
+    this.#spectreCharges = Number(state.spectreCharges) || 0;
+    this.#spectreRechargeTimer = Number(state.spectreRechargeTimer) || 0;
+    this.#beacon = state.beacon ?? null;
+    this.#structures = Array.isArray(state.structures) ? state.structures : [];
+    this.#effects = Array.isArray(state.effects) ? state.effects : [];
+  }
+
+  advanceNet(deltaTime) {
+    this.#effects = this.#effects.filter((effect) => (effect.age += deltaTime) < effect.duration);
   }
 
   cancelCharge() {}

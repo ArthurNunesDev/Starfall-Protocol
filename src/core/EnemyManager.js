@@ -13,6 +13,21 @@ const WAVE_UNLOCKS = Object.freeze([
   { wave: 50, types: ["brute", "spitter", "crawler", "bloater"] },
 ]);
 
+function nearestPlayer(point, players) {
+  let nearest = players[0];
+  let nearestDistance = Infinity;
+  for (const player of players) {
+    const distance = Math.hypot(player.x - point.x, player.y - point.y);
+    if (distance < nearestDistance) { nearest = player; nearestDistance = distance; }
+  }
+  return nearest;
+}
+
+function distanceToNearest(point, players) {
+  const player = nearestPlayer(point, players);
+  return player ? Math.hypot(player.x - point.x, player.y - point.y) : Infinity;
+}
+
 export class EnemyManager {
   #assets;
   #enemies = [];
@@ -49,7 +64,11 @@ export class EnemyManager {
     this.#announcementTimer = 3;
   }
 
-  update(player, deltaTime, world, elapsedTime = this.#elapsed + deltaTime, worldEffects = []) {
+  // Aceita um jogador ou uma lista (multijogador); jogadores abatidos são ignorados.
+  update(playerOrPlayers, deltaTime, world, elapsedTime = this.#elapsed + deltaTime, worldEffects = []) {
+    const players = (Array.isArray(playerOrPlayers) ? playerOrPlayers : [playerOrPlayers])
+      .filter((candidate) => candidate && candidate.health > 0);
+    if (players.length === 0) return;
     this.#elapsed = Math.max(0, elapsedTime);
     const previousWave = this.#wave;
     this.#wave = Math.min(MAX_WAVES, Math.floor(this.#elapsed / WAVE_DURATION) + 1);
@@ -60,7 +79,7 @@ export class EnemyManager {
       if (this.#wave >= 10 && this.#wave % 10 === 0 && this.#lastBossWave !== this.#wave) {
         this.#lastBossWave = this.#wave;
         const corners = [{ x: 100, y: 100 }, { x: world.width - 100, y: 100 }, { x: 100, y: world.height - 100 }, { x: world.width - 100, y: world.height - 100 }];
-        const spawnPoint = corners.sort((a, b) => Math.hypot(b.x - player.x, b.y - player.y) - Math.hypot(a.x - player.x, a.y - player.y))[0];
+        const spawnPoint = corners.sort((a, b) => distanceToNearest(b, players) - distanceToNearest(a, players))[0];
         this.spawn("boss", spawnPoint.x, spawnPoint.y);
       }
     }
@@ -69,7 +88,7 @@ export class EnemyManager {
     if (this.#wave <= MAX_WAVES && this.#elapsed < MAX_WAVES * WAVE_DURATION) {
       this.#spawnTimer -= deltaTime;
       if (this.#spawnTimer <= 0) {
-        this.#spawnGroup(player, world);
+        this.#spawnGroup(players, world);
         this.#spawnTimer = this.#getSpawnInterval(this.#wave);
       }
     }
@@ -128,8 +147,8 @@ export class EnemyManager {
           }
         }
       }
-      const target = enemy.tauntTimer > 0 && enemy.tauntTarget ? enemy.tauntTarget : player;
-      for (const event of enemy.update(target, deltaTime, world)) this.#handleEnemyEvent(event, player);
+      const target = enemy.tauntTimer > 0 && enemy.tauntTarget ? enemy.tauntTarget : nearestPlayer(enemy, players);
+      for (const event of enemy.update(target, deltaTime, world)) this.#handleEnemyEvent(event, players);
     }
 
     for (const enemy of this.#enemies) {
@@ -138,8 +157,8 @@ export class EnemyManager {
         this.#reportDefeat(enemy);
       }
     }
-    this.#updateExperienceOrbs(player, deltaTime);
-    this.#updateProjectiles(player, deltaTime, worldEffects);
+    this.#updateExperienceOrbs(players, deltaTime);
+    this.#updateProjectiles(players, deltaTime, worldEffects);
     this.#enemies = this.#enemies.filter((enemy) => {
       if (!enemy.removed) return true;
       if (enemy.dead && !enemy.killCounted) {
@@ -158,11 +177,12 @@ export class EnemyManager {
     this.#onEnemyDefeated?.(enemy);
   }
 
-  #updateExperienceOrbs(player, deltaTime) {
+  #updateExperienceOrbs(players, deltaTime) {
     for (const orb of this.#xpOrbs) {
       if (orb.collected) continue;
       orb.phase += deltaTime * 3;
-      if (Math.hypot(player.x - orb.x, player.y - orb.y) > player.radius + 18) continue;
+      // A experiência é do esquadrão: qualquer operador pode coletar o orbe.
+      if (!players.some((player) => Math.hypot(player.x - orb.x, player.y - orb.y) <= player.radius + 18)) continue;
       orb.collected = true;
       this.#experience += orb.value * this.#mapMultiplier;
       while (this.#experience >= this.#xpToNext) {
@@ -194,17 +214,17 @@ export class EnemyManager {
     return 1 + Math.floor(progress * 99);
   }
 
-  #spawnGroup(player, world) {
+  #spawnGroup(players, world) {
     const availableTypes = this.#getAvailableTypes(this.#wave);
     const groupSize = this.#getGroupSize(this.#wave);
 
     for (let i = 0; i < groupSize; i += 1) {
       const type = availableTypes[Math.floor(Math.random() * availableTypes.length)];
-      this.#spawnAtMapPoint(player, world, type);
+      this.#spawnAtMapPoint(players, world, type);
     }
   }
 
-  #spawnAtMapPoint(player, world, type) {
+  #spawnAtMapPoint(players, world, type) {
     const pointIndex = Math.floor(Math.random() * SPAWN_GRID_COLUMNS * SPAWN_GRID_ROWS);
     const column = pointIndex % SPAWN_GRID_COLUMNS;
     const row = Math.floor(pointIndex / SPAWN_GRID_COLUMNS);
@@ -223,7 +243,7 @@ export class EnemyManager {
     );
 
     // Evita que um ponto de spawn apareça praticamente sobre o operador.
-    if (Math.hypot(player.x - x, player.y - y) < 180) {
+    if (distanceToNearest({ x, y }, players) < 180) {
       x = world.width - x;
       y = world.height - y;
     }
@@ -231,11 +251,13 @@ export class EnemyManager {
     this.spawn(type, x, y);
   }
 
-  #handleEnemyEvent(event, player) {
+  #handleEnemyEvent(event, players) {
     const { enemy, name, targetX, targetY } = event;
     if (name === "hit_start") {
-      const distance = Math.hypot(player.x - enemy.x, player.y - enemy.y);
-      if (distance <= enemy.range + player.radius) player.takeDamage(enemy.damage);
+      for (const player of players) {
+        const distance = Math.hypot(player.x - enemy.x, player.y - enemy.y);
+        if (distance <= enemy.range + player.radius) player.takeDamage(enemy.damage);
+      }
     } else if (name === "spit" || name === "volley") {
       const count = name === "volley" ? 3 : 1;
       const baseAngle = Math.atan2(targetY - enemy.y, targetX - enemy.x);
@@ -253,12 +275,14 @@ export class EnemyManager {
         });
       }
     } else if (name === "blast") {
-      const distance = Math.hypot(player.x - enemy.x, player.y - enemy.y);
-      if (distance <= 145 + player.radius) player.takeDamage(enemy.damage);
+      for (const player of players) {
+        const distance = Math.hypot(player.x - enemy.x, player.y - enemy.y);
+        if (distance <= 145 + player.radius) player.takeDamage(enemy.damage);
+      }
     }
   }
 
-  #updateProjectiles(player, deltaTime, worldEffects = []) {
+  #updateProjectiles(players, deltaTime, worldEffects = []) {
     for (const projectile of this.#projectiles) {
       projectile.x += projectile.vx * deltaTime;
       projectile.y += projectile.vy * deltaTime;
@@ -271,7 +295,9 @@ export class EnemyManager {
         return Math.abs(localX) <= wall.width / 2 && Math.abs(localY) <= 10;
       });
       if (blocked) { projectile.life = 0; continue; }
-      if (Math.hypot(player.x - projectile.x, player.y - projectile.y) <= projectile.radius + player.radius) {
+      const player = players.find((candidate) =>
+        Math.hypot(candidate.x - projectile.x, candidate.y - projectile.y) <= projectile.radius + candidate.radius);
+      if (player) {
         if (player.reflectProjectiles) {
           let target = null;
           for (const enemy of this.#enemies) {
@@ -312,6 +338,68 @@ export class EnemyManager {
       ctx.restore();
     }
     for (const enemy of this.#enemies) enemy.render(ctx);
+  }
+
+  // Estado enviado do anfitrião para o convidado a cada snapshot.
+  get netState() {
+    return {
+      e: this.#enemies.filter((enemy) => !enemy.removed).map((enemy) => enemy.netState),
+      p: this.#projectiles.map((projectile) => [
+        Math.round(projectile.x), Math.round(projectile.y), Math.round(projectile.vx), Math.round(projectile.vy), projectile.radius,
+      ]),
+      o: this.#xpOrbs.map((orb) => [Math.round(orb.x), Math.round(orb.y), orb.value]),
+      k: this.#kills,
+      el: Math.round(this.#elapsed * 100) / 100,
+      an: Math.round(this.#announcementTimer * 100) / 100,
+      xp: [Math.round(this.#experience * 100) / 100, this.#level, this.#xpToNext],
+    };
+  }
+
+  // Convidado: reconstrói a cena a partir do snapshot, reaproveitando os inimigos já criados.
+  applyNetState(state) {
+    if (!state || !Array.isArray(state.e)) return;
+    const existing = new Map(this.#enemies.map((enemy) => [enemy.netId, enemy]));
+    const enemies = [];
+    for (const data of state.e) {
+      if (!Array.isArray(data)) continue;
+      const current = existing.get(data[0]);
+      if (current) {
+        current.applyNetState(data);
+        enemies.push(current);
+      } else {
+        const created = Enemy.fromNetState(data, this.#assets);
+        if (created) enemies.push(created);
+      }
+    }
+    this.#enemies = enemies;
+    this.#projectiles = (Array.isArray(state.p) ? state.p : []).map(([x, y, vx, vy, radius]) => ({
+      x: Number(x) || 0, y: Number(y) || 0, vx: Number(vx) || 0, vy: Number(vy) || 0, radius: Number(radius) || 6, life: 1,
+    }));
+    const previousOrbs = this.#xpOrbs;
+    this.#xpOrbs = (Array.isArray(state.o) ? state.o : []).map(([x, y], index) => ({
+      x: Number(x) || 0, y: Number(y) || 0, value: 0, phase: previousOrbs[index]?.phase ?? 0, collected: false,
+    }));
+    this.#kills = Number(state.k) || 0;
+    this.#elapsed = Math.max(0, Number(state.el) || 0);
+    this.#wave = Math.min(MAX_WAVES, Math.floor(this.#elapsed / WAVE_DURATION) + 1);
+    this.#announcementTimer = Math.max(0, Number(state.an) || 0);
+    if (Array.isArray(state.xp)) {
+      this.#experience = Number(state.xp[0]) || 0;
+      this.#level = Number(state.xp[1]) || 1;
+      this.#xpToNext = Number(state.xp[2]) || 10;
+    }
+  }
+
+  // Convidado: anima a cena entre snapshots para o movimento não parecer travado.
+  advanceNet(deltaTime) {
+    for (const enemy of this.#enemies) enemy.advanceNet(deltaTime);
+    for (const projectile of this.#projectiles) {
+      projectile.x += projectile.vx * deltaTime;
+      projectile.y += projectile.vy * deltaTime;
+    }
+    for (const orb of this.#xpOrbs) orb.phase += deltaTime * 3;
+    this.#elapsed += deltaTime;
+    this.#announcementTimer = Math.max(0, this.#announcementTimer - deltaTime);
   }
 
   get targets() { return this.#enemies.filter((enemy) => !enemy.dead && !enemy.removed && !enemy.isAlly); }
