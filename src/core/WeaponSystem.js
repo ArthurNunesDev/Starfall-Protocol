@@ -28,6 +28,10 @@ export class WeaponSystem {
     const weapon = WEAPONS[this.#operatorId];
     const targets = (enemyManager?.targets ?? []).filter((enemy) => !enemy.dead && !enemy.removed && !enemy.exploding && !enemy.isAlly);
     let target = this.#selectTarget(player, targets, weapon.targetRange, mouseWorldPosition);
+    if (modifiers.beacon) {
+      const beaconTargets = targets.filter((enemy) => Math.hypot(enemy.x - modifiers.beacon.x, enemy.y - modifiers.beacon.y) <= 150);
+      if (beaconTargets.length) target = beaconTargets.reduce((best, enemy) => !best || Math.hypot(enemy.x - player.x, enemy.y - player.y) < Math.hypot(best.x - player.x, best.y - player.y) ? enemy : best, null);
+    }
     if (!target) {
       this.#updateProjectiles(targets, deltaTime);
       return;
@@ -110,7 +114,7 @@ export class WeaponSystem {
       damage: weapon.damage * (modifiers.damage ?? 1) * rangeMultiplier,
       radius: weapon.projectileRadius,
       remaining: weapon.projectileRange,
-      pierce: this.#operatorId === "operator-03" ? 2 : 1,
+      pierce: modifiers.focus ? 999 : this.#operatorId === "operator-03" ? 2 : 1,
       hitEnemies: new Set(),
       lastTargetDistance: targetDistance,
       empowered: false,
