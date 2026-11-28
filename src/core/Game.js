@@ -141,6 +141,12 @@ export class Game {
     const mouseWorldPosition = mouse
       ? { x: mouse.x + this.#camera.x, y: mouse.y + this.#camera.y }
       : null;
+    if (mouseWorldPosition) {
+      this.#player.setFacingAngle(
+        Math.atan2(mouseWorldPosition.y - this.#player.y, mouseWorldPosition.x - this.#player.x),
+        deltaTime,
+      );
+    }
     this.#abilities.update(this.#input, this.#player, this.#enemies, deltaTime, WORLD, mouseWorldPosition);
     this.#enemies?.update(this.#player, deltaTime, WORLD, this.#elapsedTime, this.#abilities.worldEffects ?? []);
     this.#weapons.update(this.#player, this.#enemies, deltaTime, mouseWorldPosition, this.#abilities.weaponModifiers);
