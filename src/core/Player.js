@@ -8,7 +8,9 @@ const DAMAGE_COOLDOWN = 0.55;
 const TURN_RESPONSE = 16;
 const SIXTEEN_WAY_STEP = Math.PI / 8;
 
-function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }\n\nfunction normalizeAngle(angle) {
+function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
+
+function normalizeAngle(angle) {
   return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
 
@@ -98,13 +100,18 @@ export class Player {
   }
 
   takeDamage(amount) {
-    if (!Number.isFinite(amount) || amount <= 0 || this.#damageCooldown > 0 || this.health <= 0) return false;
-    let remainingDamage = amount;
+    if (!Number.isFinite(amount) || amount <= 0 || this.health <= 0 || this.#invulnerable) return false;
+    const intercepted = this.#damageInterceptor ? clamp(this.#damageInterceptor(amount) || 0, 0, amount) : 0;
+    let remainingDamage = Math.max(0, amount - intercepted);
+    if (remainingDamage <= 0) return true;
+    if (this.#damageCooldown > 0) return false;
+    remainingDamage *= this.#damageReduction;
     const emergencyAbsorbed = Math.min(this.#emergencyShield, remainingDamage);
     this.#emergencyShield -= emergencyAbsorbed;
     remainingDamage -= emergencyAbsorbed;
     const shieldAbsorbed = Math.min(this.shield, remainingDamage);
     this.shield -= shieldAbsorbed;
+    if (shieldAbsorbed > 0) this.#shieldAbsorbCallback?.(this.x, this.y, shieldAbsorbed);
     remainingDamage -= shieldAbsorbed;
     if (remainingDamage > 0) this.health = Math.max(0, this.health - remainingDamage);
     this.#damageCooldown = DAMAGE_COOLDOWN;
@@ -123,7 +130,8 @@ export class Player {
     let dy = Number(input.isPressed("KeyS") || input.isPressed("ArrowDown"))
       - Number(input.isPressed("KeyW") || input.isPressed("ArrowUp"));
 
-    if (this.#movementLocked) { dx = 0; dy = 0; }\n    if (dx !== 0 || dy !== 0) {
+    if (this.#movementLocked) { dx = 0; dy = 0; }
+    if (dx !== 0 || dy !== 0) {
       const length = Math.hypot(dx, dy);
       dx /= length;
       dy /= length;
@@ -143,6 +151,9 @@ export class Player {
     ctx.save();
     if (this.damageFlash > 0) ctx.globalAlpha = 0.55;
     if (this.#spriteAssets && this.#animator) {
+      ctx.filter = this.operatorId === "operator-02" ? "sepia(.65) saturate(1.5) hue-rotate(350deg)"
+        : this.operatorId === "operator-03" ? "hue-rotate(55deg) saturate(1.2)"
+          : this.operatorId === "operator-04" ? "hue-rotate(125deg) saturate(1.25)" : "none";
       drawSoldierFrame(ctx, this.#spriteAssets, this.#animator, this.x, this.y, SPRITE_SCALE);
     } else {
       ctx.save();
