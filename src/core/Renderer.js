@@ -1,4 +1,5 @@
 import { WORLD } from "./World.js";
+import { createMapStructures, renderMapStructures } from "./MapStructures.js";
 
 export class Renderer {
   #canvas;
@@ -8,6 +9,7 @@ export class Renderer {
   #height = 0;
   #pixelRatio = 1;
   #stars;
+  #structureCache = new Map();
 
   constructor(canvas) {
     if (!(canvas instanceof HTMLCanvasElement)) throw new TypeError("Renderer exige um Canvas válido.");
@@ -232,6 +234,13 @@ export class Renderer {
     ctx.stroke();
 
     this.#renderMapFeatures(ctx, world, camera, map?.theme ?? "station", colors.accent);
+    const theme = map?.theme ?? "station";
+    const structureKey = `${theme}:${world.width}x${world.height}`;
+    if (!this.#structureCache.has(structureKey)) {
+      this.#structureCache.set(structureKey, createMapStructures(world, theme));
+    }
+    renderMapStructures(ctx, this.#structureCache.get(structureKey), camera,
+      { width: this.#width, height: this.#height }, colors.accent, theme);
     for (const star of this.#stars) {
       if (star.x < camera.x - 8 || star.x > camera.x + this.#width + 8
         || star.y < camera.y - 8 || star.y > camera.y + this.#height + 8) continue;
