@@ -64,7 +64,7 @@ export class Game {
     }
     if (results[1].status === "fulfilled") {
       this.#enemyAssets = results[1].value;
-      this.#enemies = new EnemyManager(this.#enemyAssets);
+      this.#enemies = new EnemyManager(this.#enemyAssets, (enemy) => this.#abilities.onEnemyDefeated(enemy, this.#enemies));
     } else {
       console.error("Sprites dos inimigos indisponíveis; sistema de inimigos desativado:", results[1].reason);
     }
@@ -127,7 +127,7 @@ export class Game {
     this.#characterId = "operator-01";
     this.#player = new Player(WORLD.width / 2, WORLD.height / 2, this.#spriteAssets);
     this.#configureCharacter(this.#characterId);
-    this.#enemies = this.#enemyAssets ? new EnemyManager(this.#enemyAssets) : null;
+    this.#enemies = this.#enemyAssets ? new EnemyManager(this.#enemyAssets, (enemy) => this.#abilities.onEnemyDefeated(enemy, this.#enemies)) : null;
     this.#weapons.reset();
     this.#abilities.reset();
     this.#camera = new Camera();
