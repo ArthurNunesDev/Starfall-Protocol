@@ -201,6 +201,9 @@ export class MainMenu {
   }
 
   #renderMapSizeSelection() {
+    const selectedMap = MAPS.find((map) => map.id === this.#selectedMapId);
+    const summary = document.querySelector("#selected-map-summary");
+    if (summary && selectedMap) summary.textContent = "MAPA SELECIONADO: " + selectedMap.name.toLocaleUpperCase("pt-BR");
     for (const button of document.querySelectorAll("[data-map-size-id]")) {
       const selected = button.dataset.mapSizeId === this.#selectedMapSizeId;
       button.classList.toggle("is-selected", selected);
