@@ -462,7 +462,15 @@ export class SpecialistAbilitySystem {
       ctx.shadowBlur = 14;
       if (item.type === "wall") {
         ctx.translate(item.x, item.y); ctx.rotate(item.angle);
-        ctx.fillRect(-item.width / 2, -7, item.width, 14); ctx.strokeRect(-item.width / 2, -7, item.width, 14);
+        ctx.beginPath();
+        ctx.moveTo(-item.width / 2 + 12, -7);
+        ctx.lineTo(item.width / 2 - 12, -7);
+        ctx.lineTo(item.width / 2, 0);
+        ctx.lineTo(item.width / 2 - 12, 7);
+        ctx.lineTo(-item.width / 2 + 12, 7);
+        ctx.lineTo(-item.width / 2, 0);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
       } else if (item.type === "turret") {
         ctx.fillRect(item.x - 12, item.y - 12, 24, 24); ctx.strokeRect(item.x - 12, item.y - 12, 24, 24);
         ctx.beginPath(); ctx.arc(item.x, item.y, 220, 0, Math.PI * 2); ctx.globalAlpha = 0.08; ctx.stroke();
