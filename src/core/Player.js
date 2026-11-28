@@ -182,7 +182,7 @@ export class Player {
     };
   }
 
-  applyNetState(state, { position = true } = {}) {
+  applyNetState(state, { position = true, motion = position } = {}) {
     if (!state) return;
     if (position && Number.isFinite(state.x) && Number.isFinite(state.y)) { this.x = state.x; this.y = state.y; }
     if (Number.isFinite(state.f)) {
@@ -195,7 +195,7 @@ export class Player {
     this.damageFlash = Math.max(this.damageFlash, Number(state.df) || 0);
     this.#movementModifier = Number.isFinite(state.ms) ? state.ms : 1;
     this.#movementLocked = state.lk === true;
-    if (position) this.#moving = state.mv === true;
+    if (motion) this.#moving = state.mv === true;
   }
 
   update(input, deltaTime, world) {

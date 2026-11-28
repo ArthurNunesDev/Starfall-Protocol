@@ -1,0 +1,218 @@
+import { Camera } from "../core/Camera.js";
+import { GameLoop } from "../core/GameLoop.js";
+import { Input } from "../core/Input.js";
+import { Player } from "../core/Player.js";
+import { Renderer } from "../core/Renderer.js";
+import { EnemyManager } from "../core/EnemyManager.js";
+import { WeaponSystem } from "../core/WeaponSystem.js";
+import { AbilitySystem } from "../core/AbilitySystem.js";
+import { SpecialistAbilitySystem } from "../core/SpecialistAbilitySystem.js";
+import { loadSoldierAssets } from "../core/SoldierSprite.js";
+import { loadEnemyAssets } from "../core/EnemySprite.js";
+import { OPERATORS } from "../data/operators.js";
+import { createWorld, resolveMap, resolveMapSize } from "../data/maps.js";
+import { smoothTowards } from "./wire.js";
+
+const MOVEMENT_KEYS = Object.freeze(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"]);
+const ABILITY_KEYS = Object.freeze(["KeyQ", "KeyZ", "KeyX", "KeyC", "KeyV"]);
+const ALLY_SNAP_DISTANCE = 160;
+const SELF_CORRECTION_DISTANCE = 220;
+
+function createSlot(characterId, spriteAssets) {
+  const operator = OPERATORS.find((entry) => entry.id === characterId) ?? OPERATORS[0];
+  return {
+    player: new Player(0, 0, spriteAssets, operator),
+    weapons: new WeaponSystem({ operatorId: operator.id }),
+    abilities: operator.id === "operator-01" ? new AbilitySystem() : new SpecialistAbilitySystem(operator.id),
+  };
+}
+
+// Partida do convidado: não simula inimigos nem combate. Prevê apenas o próprio
+// movimento (para o controle responder na hora) e desenha o estado vindo do anfitrião.
+export class GuestGame {
+  #canvas;
+  #renderer;
+  #input = new Input();
+  #camera = new Camera();
+  #loop;
+  #spriteAssets = null;
+  #enemyAssets = null;
+  #world = null;
+  #map = null;
+  #self = null;
+  #ally = null;
+  #allyTarget = null;
+  #enemies = null;
+  #network = null;
+  #epoch = 0;
+  #synced = false;
+  #pendingSnapshot = null;
+  #lastSequence = 0;
+  #running = false;
+
+  constructor(canvas) {
+    this.#canvas = canvas;
+    this.#renderer = new Renderer(canvas);
+    this.#loop = new GameLoop({
+      update: (deltaTime) => this.update(deltaTime),
+      render: () => this.render(),
+    });
+  }
+
+  async loadAssets() {
+    const [soldier, enemies] = await Promise.allSettled([loadSoldierAssets(), loadEnemyAssets()]);
+    this.#spriteAssets = soldier.status === "fulfilled" ? soldier.value : null;
+    this.#enemyAssets = enemies.status === "fulfilled" ? enemies.value : null;
+  }
+
+  get isRunning() { return this.#running; }
+
+  start({ mapId, mapSizeId, hostCharacterId, guestCharacterId, network }) {
+    this.endSession();
+    const mapSize = resolveMapSize(mapSizeId);
+    this.#map = resolveMap(mapId);
+    this.#world = createWorld(mapSize);
+    this.#network = network;
+    this.#self = createSlot(guestCharacterId, this.#spriteAssets);
+    this.#ally = createSlot(hostCharacterId, this.#spriteAssets);
+    this.#ally.player.x = this.#world.width / 2;
+    this.#ally.player.y = this.#world.height / 2;
+    this.#self.player.x = this.#world.width / 2 + 70;
+    this.#self.player.y = this.#world.height / 2;
+    this.#enemies = this.#enemyAssets ? new EnemyManager(this.#enemyAssets, null, mapSize.multiplier) : null;
+    this.#renderer.resize();
+    this.#camera.snapTo(this.#self.player, this.#renderer.width, this.#renderer.height, this.#world);
+    this.#input.attach(this.#canvas);
+    this.#running = true;
+    this.#loop.start();
+  }
+
+  receiveSnapshot(message) {
+    if (!Number.isFinite(message.n) || message.n <= this.#lastSequence) return;
+    this.#lastSequence = message.n;
+    this.#pendingSnapshot = message;
+  }
+
+  stop() {
+    if (!this.#running) return;
+    this.#running = false;
+    this.#loop.stop();
+    this.#input.detach();
+  }
+
+  endSession() {
+    this.stop();
+    this.#network = null;
+    this.#self = null;
+    this.#ally = null;
+    this.#allyTarget = null;
+    this.#enemies = null;
+    this.#epoch = 0;
+    this.#synced = false;
+    this.#pendingSnapshot = null;
+    this.#lastSequence = 0;
+    this.#camera = new Camera();
+  }
+
+  update(deltaTime) {
+    if (!this.#running) return;
+    if (this.#pendingSnapshot) {
+      this.#applySnapshot(this.#pendingSnapshot);
+      this.#pendingSnapshot = null;
+    }
+    const me = this.#self.player;
+    const ally = this.#ally.player;
+    const alive = me.health > 0;
+    if (this.#synced && alive) me.update(this.#input, deltaTime, this.#world);
+    else me.animateRemote(deltaTime);
+
+    if (this.#allyTarget) {
+      ally.x = smoothTowards(ally.x, this.#allyTarget.x, deltaTime);
+      ally.y = smoothTowards(ally.y, this.#allyTarget.y, deltaTime);
+    }
+    ally.animateRemote(deltaTime);
+    this.#enemies?.advanceNet(deltaTime);
+    for (const slot of [this.#self, this.#ally]) {
+      slot.weapons.advanceNet(deltaTime);
+      slot.abilities.advanceNet(deltaTime);
+    }
+
+    this.#sendInput();
+    const cameraTarget = !alive && ally.health > 0 ? ally : me;
+    this.#camera.follow(cameraTarget, this.#renderer.width, this.#renderer.height, this.#world, deltaTime);
+  }
+
+  render() {
+    if (!this.#self) return;
+    const enemies = this.#enemies;
+    this.#renderer.render({
+      world: this.#world,
+      map: this.#map,
+      player: this.#self.player,
+      enemies,
+      weapons: this.#self.weapons,
+      abilities: this.#self.abilities,
+      camera: this.#camera,
+      elapsedTime: enemies?.elapsed ?? 0,
+      enemyCount: enemies?.count ?? 0,
+      kills: enemies?.kills ?? 0,
+      wave: enemies?.wave ?? 1,
+      waveTimeRemaining: enemies?.waveTimeRemaining ?? 45,
+      waveAnnouncementRemaining: enemies?.announcementRemaining ?? 0,
+      experience: enemies?.experienceState ?? null,
+      allies: [{ player: this.#ally.player, weapons: this.#ally.weapons, abilities: this.#ally.abilities, label: "ALIADO" }],
+      squad: true,
+    });
+  }
+
+  #applySnapshot(snapshot) {
+    const me = this.#self.player;
+    const ally = this.#ally.player;
+    const own = snapshot.guest;
+    const host = snapshot.host;
+    if (own?.pl) {
+      // Época diferente = o anfitrião moveu este operador (habilidade, reviver, início).
+      const forced = own.ep !== this.#epoch;
+      const drifted = Math.hypot(own.pl.x - me.x, own.pl.y - me.y) > SELF_CORRECTION_DISTANCE;
+      if (forced) this.#epoch = own.ep;
+      me.applyNetState(own.pl, { position: forced || drifted || !this.#synced, motion: false });
+      this.#self.weapons.applyNetState(own.w);
+      this.#self.abilities.applyNetState(own.a);
+      this.#synced = true;
+    }
+    if (host?.pl) {
+      const target = { x: host.pl.x, y: host.pl.y };
+      const snap = !this.#allyTarget || Math.hypot(target.x - ally.x, target.y - ally.y) > ALLY_SNAP_DISTANCE;
+      ally.applyNetState(host.pl, { position: snap, motion: true });
+      this.#allyTarget = target;
+      this.#ally.weapons.applyNetState(host.w);
+      this.#ally.abilities.applyNetState(host.a);
+    }
+    this.#enemies?.applyNetState(snapshot.en);
+  }
+
+  #sendInput() {
+    if (!this.#network) return;
+    const down = [];
+    const up = [];
+    for (const code of ABILITY_KEYS) {
+      if (this.#input.consumePressed(code)) down.push(code);
+      if (this.#input.consumeReleased(code)) up.push(code);
+    }
+    const keys = [...MOVEMENT_KEYS, ...ABILITY_KEYS].filter((code) => this.#input.isPressed(code));
+    const mouse = this.#input.mousePosition;
+    const me = this.#self.player;
+    const message = { t: "in", keys, down, up };
+    if (mouse) {
+      message.mx = Math.round(mouse.x + this.#camera.x);
+      message.my = Math.round(mouse.y + this.#camera.y);
+    }
+    if (this.#synced) {
+      message.x = Math.round(me.x * 10) / 10;
+      message.y = Math.round(me.y * 10) / 10;
+      message.epoch = this.#epoch;
+      message.mv = me.moving;
+    }
+    this.#network.send(message);
+  }
+}
