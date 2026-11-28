@@ -75,8 +75,12 @@ export class EnemyManager {
                 if (alive && target.dead) this.#onEnemyDefeated?.(target);
               }
             }
+            enemy.isAlly = false; enemy.dead = true; enemy.removed = true;
+          } else {
+            enemy.isAlly = false;
+            enemy.allyTimer = 0;
+            enemy.applyStun(1);
           }
-          enemy.isAlly = false; enemy.dead = true; enemy.removed = true;
           continue;
         }
         let target = null;
