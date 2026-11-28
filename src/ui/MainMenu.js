@@ -1,5 +1,5 @@
 import { OPERATORS } from "../data/operators.js";
-import { MAPS, MAP_SIZES } from "../data/maps.js";
+import { MAPS } from "../data/maps.js";
 import { OperatorSheet } from "./OperatorSheet.js";
 
 export class MainMenu {
@@ -78,9 +78,7 @@ export class MainMenu {
     }
 
     if (actionButton?.dataset.action === "choose-random-map") {
-      const choices = MAPS.filter((map) => map.id !== this.#selectedMapId);
-      const pool = choices.length ? choices : MAPS;
-      this.#selectedMapId = pool[Math.floor(Math.random() * pool.length)].id;
+      this.#selectedMapId = MAPS[Math.floor(Math.random() * MAPS.length)].id;
       this.#renderMapSelection();
       this.#screenManager.show("map-size-screen");
       return;
