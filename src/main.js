@@ -23,7 +23,9 @@ new ParallaxBackground();
 const startupScreen = new StartupScreen(screenManager);
 await Promise.all([game.loadAssets(), guestGame.loadAssets()]);
 
-if (game.restoreSession()) {
+if (multiplayer.consumeInviteLink()) {
+  // Aberto por um link de sala ou de convite: vai direto ao multijogador.
+} else if (game.restoreSession()) {
   screenManager.show("game-screen", { announce: false });
   game.start();
 } else {

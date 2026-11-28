@@ -170,7 +170,7 @@
       <div class="panel-content multiplayer-panel">
         <p class="eyebrow">CONEXÃO DIRETA // SEM SERVIDOR</p>
         <h2 class="screen-title" id="multiplayer-title">MULTIJOGADOR ONLINE</h2>
-        <p class="screen-description">Dois operadores, cada um no seu computador. Um jogador cria a sala, envia o convite ao aliado e cola a resposta que ele devolver.</p>
+        <p class="screen-description">Dois operadores, cada um no seu computador. Um jogador cria a sala e passa o código de cinco letras; o outro digita o código e a missão está pronta.</p>
 
         <div class="multiplayer-setup">
           <label class="multiplayer-field">SEU OPERADOR<select id="mp-operator"></select></label>
@@ -186,33 +186,59 @@
         </div>
 
         <div class="multiplayer-step" data-mp-step="host" hidden>
-          <ol class="multiplayer-steps">
-            <li>
-              <span>Envie este convite ao seu aliado.</span>
-              <textarea id="mp-invite" rows="3" readonly placeholder="Gerando convite…"></textarea>
-              <button class="small-action" type="button" data-mp-action="copy-invite">COPIAR CONVITE</button>
-            </li>
-            <li>
-              <span>Cole aqui a resposta que ele devolver.</span>
-              <textarea id="mp-answer-input" rows="3" placeholder="SFP1.…"></textarea>
-              <button class="small-action" type="button" data-mp-action="connect">CONECTAR</button>
-            </li>
-          </ol>
+          <div class="multiplayer-room">
+            <span class="multiplayer-room__label">CÓDIGO DA SALA</span>
+            <strong class="multiplayer-room__code" id="mp-room-code" aria-live="polite">·····</strong>
+            <div class="multiplayer-room__actions">
+              <button class="small-action" type="button" data-mp-action="copy-room-link">COPIAR LINK DA SALA</button>
+              <button class="small-action" type="button" data-mp-action="share-room" data-mp-share hidden>COMPARTILHAR</button>
+            </div>
+            <p class="multiplayer-room__hint">Passe o código ou o link ao aliado. A conexão acontece sozinha quando ele entrar.</p>
+          </div>
+          <details class="multiplayer-manual" id="mp-host-manual">
+            <summary>Conectar sem o servidor de salas</summary>
+            <ol class="multiplayer-steps">
+              <li>
+                <span>Envie este convite (ou o link dele) ao aliado.</span>
+                <textarea id="mp-invite" rows="2" readonly placeholder="Gerando convite…"></textarea>
+                <div class="multiplayer-inline-actions">
+                  <button class="small-action" type="button" data-mp-action="copy-invite">COPIAR CONVITE</button>
+                  <button class="small-action" type="button" data-mp-action="copy-invite-link">COPIAR LINK DO CONVITE</button>
+                </div>
+              </li>
+              <li>
+                <span>Cole aqui a resposta dele. A conexão começa ao colar.</span>
+                <textarea id="mp-answer-input" rows="2" placeholder="SFP2.…"></textarea>
+                <button class="small-action" type="button" data-mp-action="connect">CONECTAR</button>
+              </li>
+            </ol>
+          </details>
         </div>
 
         <div class="multiplayer-step" data-mp-step="join" hidden>
-          <ol class="multiplayer-steps">
-            <li>
-              <span>Cole o convite que o anfitrião enviou.</span>
-              <textarea id="mp-invite-input" rows="3" placeholder="SFP1.…"></textarea>
-              <button class="small-action" type="button" data-mp-action="answer">GERAR RESPOSTA</button>
-            </li>
-            <li>
-              <span>Envie esta resposta de volta ao anfitrião.</span>
-              <textarea id="mp-answer" rows="3" readonly placeholder="A resposta aparece aqui."></textarea>
-              <button class="small-action" type="button" data-mp-action="copy-answer">COPIAR RESPOSTA</button>
-            </li>
-          </ol>
+          <label class="multiplayer-room-input">
+            <span>CÓDIGO DA SALA</span>
+            <input id="mp-room-input" type="text" inputmode="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="K7Q2X">
+          </label>
+          <button class="small-action" type="button" data-mp-action="join-room">ENTRAR NA SALA</button>
+          <details class="multiplayer-manual" id="mp-guest-manual">
+            <summary>Recebeu um convite longo (SFP2…)?</summary>
+            <ol class="multiplayer-steps">
+              <li>
+                <span>Cole o convite. A resposta é gerada ao colar.</span>
+                <textarea id="mp-invite-input" rows="2" placeholder="SFP2.…"></textarea>
+                <button class="small-action" type="button" data-mp-action="answer">GERAR RESPOSTA</button>
+              </li>
+              <li>
+                <span>Envie esta resposta de volta ao anfitrião.</span>
+                <textarea id="mp-answer" rows="2" readonly placeholder="A resposta aparece aqui."></textarea>
+                <div class="multiplayer-inline-actions">
+                  <button class="small-action" type="button" data-mp-action="copy-answer">COPIAR RESPOSTA</button>
+                  <button class="small-action" type="button" data-mp-action="share-answer" data-mp-share hidden>COMPARTILHAR</button>
+                </div>
+              </li>
+            </ol>
+          </details>
         </div>
 
         <div class="multiplayer-step" data-mp-step="ready" hidden>

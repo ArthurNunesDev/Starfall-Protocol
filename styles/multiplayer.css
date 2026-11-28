@@ -43,3 +43,30 @@
 @media (max-width: 640px) {
   .multiplayer-setup { grid-template-columns: 1fr; }
 }
+
+/* Sala com código curto */
+.multiplayer-room {
+  display: grid; justify-items: center; gap: 10px; padding: 22px 18px;
+  border: 1px solid rgba(105, 229, 245, .3); background: var(--color-panel, rgba(7, 15, 29, .7));
+  box-shadow: inset 3px 0 rgba(105, 229, 245, .5); text-align: center;
+}
+.multiplayer-room__label { color: #8fa6b8; font-size: .62rem; font-weight: 600; letter-spacing: .24em; }
+.multiplayer-room__code {
+  color: #e5faff; font-family: "Barlow Condensed", sans-serif; font-size: clamp(2.6rem, 9vw, 3.8rem);
+  font-weight: 700; letter-spacing: .32em; padding-left: .32em; text-shadow: 0 0 22px rgba(105, 229, 245, .45);
+}
+.multiplayer-room__actions, .multiplayer-inline-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.multiplayer-room__actions { justify-content: center; }
+.multiplayer-room__hint { margin: 0; color: #9aafc1; font-size: .85rem; }
+.multiplayer-room-input { display: grid; gap: 6px; margin-bottom: 10px; color: #8fa6b8; font-size: .62rem; font-weight: 600; letter-spacing: .2em; }
+.multiplayer-room-input input {
+  width: min(100%, 300px); min-height: 58px; padding: 0 14px; border: 1px solid rgba(105, 229, 245, .35);
+  background: rgba(3, 9, 18, .9); color: #e5faff; font-family: "Barlow Condensed", sans-serif;
+  font-size: 2rem; font-weight: 700; letter-spacing: .32em; text-transform: uppercase;
+}
+.multiplayer-room-input input:focus { outline: 1px solid var(--color-cyan, #69e5f5); }
+.multiplayer-manual { margin-top: 16px; }
+.multiplayer-manual summary { color: #9db0bf; cursor: pointer; font-size: .78rem; letter-spacing: .08em; }
+.multiplayer-manual summary:hover { color: var(--color-cyan, #69e5f5); }
+.multiplayer-manual[open] summary { margin-bottom: 12px; }
+.multiplayer-steps textarea { min-height: 48px; }
