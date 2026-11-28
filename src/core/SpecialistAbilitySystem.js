@@ -9,6 +9,8 @@ const segmentDistance = (point, start, end) => {
   return Math.hypot(point.x - start.x - dx * t, point.y - start.y - dy * t);
 };
 
+const SHIELD_PER_WAVE = Object.freeze({ "operator-02": 40, "operator-03": 15, "operator-04": 25 });
+
 const COOLDOWNS = Object.freeze({
   "operator-02": { q: 7, z: 10, x: 18, c: 16, v: 60 },
   "operator-03": { q: 6, z: 9, x: 18, c: 14, v: 75 },
@@ -60,7 +62,7 @@ export class SpecialistAbilitySystem {
     if (wave !== this.#lastWave) {
       const waves = this.#lastWave === 0 ? wave : Math.max(0, wave - this.#lastWave);
       this.#lastWave = wave;
-      if (waves > 0) player.addShield((this.#operatorId === "operator-02" ? 40 : 25) * waves);
+      if (waves > 0) player.addShield(SHIELD_PER_WAVE[this.#operatorId] * waves);
     }
 
     this.#applyOperatorState(player, enemyManager, dt);
