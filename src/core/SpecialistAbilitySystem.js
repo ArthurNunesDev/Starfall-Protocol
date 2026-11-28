@@ -23,7 +23,7 @@ export class SpecialistAbilitySystem {
   #structures = [];
   #history = [];
   #historyTimer = 0;
-  #timers = { focus: 0, gravity: 0, anchor: 0, reservoir: 0, network: 0 };
+  #timers = { focus: 0, gravity: 0, anchor: 0, reservoir: 0, network: 0, rewindInvulnerability: 0 };
   #reservoirDamage = 0;
   #lastWave = 0;
   #lastEnemyDefeated = new WeakSet();
@@ -55,7 +55,7 @@ export class SpecialistAbilitySystem {
       if (waves > 0) player.addShield((this.#operatorId === "operator-02" ? 40 : 25) * waves);
     }
 
-    this.#applyOperatorState(player, dt);
+    this.#applyOperatorState(player, enemyManager, dt);
     if (this.#operatorId === "operator-03") this.#recordPosition(player, dt);
 
     if (input.consumePressed("KeyQ") && this.#cooldowns.q <= 0) this.#activateQ(player, enemyManager, world, mouseWorldPosition);
@@ -69,7 +69,7 @@ export class SpecialistAbilitySystem {
     if (this.#operatorId === "operator-04") this.#updateArchitect(player, enemyManager, dt);
   }
 
-  #applyOperatorState(player, dt) {
+  #applyOperatorState(player, enemyManager, dt) {
     player.setMovementModifier?.(this.#operatorId === "operator-03" && this.#timers.focus > 0 ? 0.5 : 1);
     player.setDamageReduction?.(this.#operatorId === "operator-02" && this.#timers.anchor > 0 ? 0.5 : 1);
     player.setMovementLocked?.(this.#operatorId === "operator-02" && this.#timers.anchor > 0);
@@ -79,7 +79,7 @@ export class SpecialistAbilitySystem {
       ? (amount) => { this.#reservoirDamage = Math.min(100, this.#reservoirDamage + amount); return amount; }
       : null);
     player.setShieldAbsorbCallback?.(this.#operatorId === "operator-02"
-      ? (x, y) => this.#repulsion(x, y, this.#getEnemyManagerTargets)
+      ? (x, y) => this.#repulsion(x, y, enemyManager)
       : null);
     if (this.#timers.anchor <= 0 && this.#operatorId === "operator-02") {
       player.setMovementLocked?.(false);
@@ -277,14 +277,14 @@ export class SpecialistAbilitySystem {
     if (this.#timers.reservoir <= 0 && this.#reservoirDamage > 0) this.#releaseReservoir(player, enemyManager);
   }
 
-  #updateSpectre(player, enemyManager) {
+  #updateSpectre(player, enemyManager, dt) {
     if (this.#markedEnemy && this.#markedEnemy.dead) {
       this.#cooldowns.z = 0;
       this.#markedEnemy = null;
       this.#markedTimer = 0;
     }
     if (this.#beacon) {
-      this.#beacon.age += 0;
+      this.#beacon.age += dt;
       for (const enemy of enemyManager?.targets ?? []) {
         if (distance(enemy, this.#beacon) <= 150) enemy.applyDamageTakenMultiplier?.(1.5, 0.2);
       }
