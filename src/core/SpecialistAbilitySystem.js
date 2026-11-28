@@ -222,7 +222,7 @@ export class SpecialistAbilitySystem {
 
   #activateUltimate(player, enemyManager, world, mouse) {
     if (this.#operatorId === "operator-02") {
-      if (this.#timers.reservoir > 0) {
+      if (this.#reservoirActive) {
         this.#releaseReservoir(player, enemyManager);
       } else {
         this.#reservoirDamage = 0;
@@ -296,7 +296,7 @@ export class SpecialistAbilitySystem {
         }
       }
     } else if (this.#gravityDetonationPending) {
-      for (const enemy of enemyManager?.targets ?? []) if (distance(enemy, player) < 230) this.#damage(enemy, 3, enemyManager);
+      for (const enemy of enemyManager?.targets ?? []) if (distance(enemy, player) < 220) this.#damage(enemy, 3, enemyManager);
       this.#gravityDetonationPending = false;
     }
     if (this.#timers.reservoir <= 0 && this.#reservoirActive) this.#releaseReservoir(player, enemyManager);
