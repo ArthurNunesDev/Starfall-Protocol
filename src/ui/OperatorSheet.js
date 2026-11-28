@@ -44,7 +44,6 @@ function renderCard(ability) {
 function renderUltimate(ultimate) {
   const section = createElement("section", "operator-sheet__section operator-sheet__section--ultimate");
   section.append(createElement("h3", "operator-sheet__section-title", "Ultimate"));
-
   const card = createElement("article", "operator-ability operator-ability--ultimate");
   const header = createElement("header", "operator-ability__header");
   header.append(
@@ -52,35 +51,38 @@ function renderUltimate(ultimate) {
     createElement("kbd", "operator-ability__key", ultimate.key),
   );
   card.append(header, createElement("p", "operator-ability__description", ultimate.description));
-
-  const charge = createElement("div", "operator-charge");
-  charge.setAttribute("role", "img");
-  charge.setAttribute("aria-label", "Escala de carga: até 5 segundos, laser normal; acima de 5 e antes de 10 segundos, estágio vermelho; aos 10 segundos, estágio verde.");
-  const track = createElement("div", "operator-charge__track");
-  for (const phase of ultimate.phases) {
-    const segment = createElement("div", `operator-charge__phase operator-charge__phase--${phase.color}`, phase.label);
-    segment.style.flex = String(phase.to - phase.from);
-    track.append(segment);
+  if (Array.isArray(ultimate.phases) && ultimate.phases.length) {
+    const charge = createElement("div", "operator-charge");
+    charge.setAttribute("role", "img");
+    charge.setAttribute("aria-label", "Escala de carga do Laser Gigante: normal, vermelho e verde.");
+    const track = createElement("div", "operator-charge__track");
+    for (const phase of ultimate.phases) {
+      const segment = createElement("div", `operator-charge__phase operator-charge__phase--${phase.color}`, phase.label);
+      segment.style.flex = String(phase.to - phase.from);
+      track.append(segment);
+    }
+    const scale = createElement("div", "operator-charge__scale");
+    scale.append(createElement("span", "", "0 s"), createElement("span", "", "5 s"), createElement("span", "", "10 s"));
+    charge.append(track, scale);
+    card.append(charge);
   }
-  const scale = createElement("div", "operator-charge__scale");
-  scale.append(createElement("span", "", "0 s"), createElement("span", "", "5 s"), createElement("span", "", "10 s"));
-  charge.append(track, scale);
-  card.append(charge, renderStats(ultimate.stats));
-
-  const buff = createElement("section", "operator-buff");
-  buff.append(
-    createElement("h5", "operator-buff__title", `Aprimoramento por ${ultimate.buff.duration} segundos`),
-    createElement("p", "operator-buff__trigger", `Ativação: ${ultimate.buff.trigger}.`),
-    renderStats(ultimate.buff.effects),
-    createElement("p", "operator-buff__end", ultimate.buff.end),
-  );
-  card.append(buff);
+  if (Array.isArray(ultimate.stats)) card.append(renderStats(ultimate.stats));
+  if (ultimate.buff) {
+    const buff = createElement("section", "operator-buff");
+    buff.append(
+      createElement("h5", "operator-buff__title", `Aprimoramento por ${ultimate.buff.duration} segundos`),
+      createElement("p", "operator-buff__trigger", `Ativação: ${ultimate.buff.trigger}.`),
+      renderStats(ultimate.buff.effects),
+      createElement("p", "operator-buff__end", ultimate.buff.end),
+    );
+    card.append(buff);
+  }
   section.append(card);
   return section;
 }
 
 function renderOperator(operator) {
-  const article = createElement("article", "operator-sheet");
+  const article = createElement("article", `operator-sheet operator-sheet--${operator.id}`);
   article.setAttribute("aria-label", `Ficha de ${operator.name}`);
 
   const header = createElement("header", "operator-sheet__header");
@@ -122,7 +124,7 @@ function renderOperator(operator) {
 }
 
 function renderPreview(operator) {
-  const preview = createElement("section", "operator-sheet-preview");
+  const preview = createElement("section", `operator-sheet-preview operator-sheet-preview--${operator.id}`);
   preview.setAttribute("aria-label", `Resumo de ${operator.name}`);
 
   const portrait = createElement("span", "operator-sheet-preview__portrait");
