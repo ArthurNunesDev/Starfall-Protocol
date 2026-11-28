@@ -4,6 +4,8 @@ import { StartupScreen } from "./ui/StartupScreen.js";
 import { MainMenu } from "./ui/MainMenu.js";
 import { ParallaxBackground } from "./ui/ParallaxBackground.js";
 import { PlayerProfile } from "./core/PlayerProfile.js";
+import { GuestGame } from "./net/GuestGame.js";
+import { MultiplayerController } from "./net/MultiplayerController.js";
 
 const canvas = document.querySelector("#game-canvas");
 if (!(canvas instanceof HTMLCanvasElement)) {
@@ -13,11 +15,13 @@ if (!(canvas instanceof HTMLCanvasElement)) {
 const screenManager = new ScreenManager();
 const playerProfile = new PlayerProfile();
 const game = new Game(canvas, playerProfile, () => screenManager.show("death-screen"));
-new MainMenu(screenManager, game, playerProfile);
+const guestGame = new GuestGame(canvas);
+const multiplayer = new MultiplayerController({ screenManager, game, guestGame, profile: playerProfile });
+new MainMenu(screenManager, game, playerProfile, multiplayer);
 new ParallaxBackground();
 
 const startupScreen = new StartupScreen(screenManager);
-await game.loadAssets();
+await Promise.all([game.loadAssets(), guestGame.loadAssets()]);
 
 if (game.restoreSession()) {
   screenManager.show("game-screen", { announce: false });

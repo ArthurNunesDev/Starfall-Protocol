@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="./styles/main.css">
   <link rel="stylesheet" href="./styles/menu.css">
   <link rel="stylesheet" href="./styles/operator-sheet.css">
+  <link rel="stylesheet" href="./styles/multiplayer.css">
 </head>
 <body>
   <main class="app-shell" id="app">
@@ -69,17 +70,20 @@
           <button class="menu-button menu-button--primary" type="button" data-action="enter-game">
             <span class="menu-button__index">01</span><span>ENTRAR</span><span class="menu-button__arrow" aria-hidden="true">↗</span>
           </button>
+          <button class="menu-button" type="button" data-screen="multiplayer-screen">
+            <span class="menu-button__index">02</span><span>MULTIJOGADOR ONLINE</span><span class="menu-button__arrow" aria-hidden="true">⇄</span>
+          </button>
           <button class="menu-button" type="button" data-screen="arsenal-screen" data-archive-button="weapons" disabled title="Desbloqueie uma arma durante uma partida.">
-            <span class="menu-button__index">02</span><span>ARSENAL <small class="menu-button__lock">BLOQUEADO</small></span><span class="menu-button__arrow" aria-hidden="true">⌑</span>
+            <span class="menu-button__index">03</span><span>ARSENAL <small class="menu-button__lock">BLOQUEADO</small></span><span class="menu-button__arrow" aria-hidden="true">⌑</span>
           </button>
           <button class="menu-button" type="button" data-screen="database-screen" data-archive-button="enemies" disabled title="Derrote um inimigo para liberar o índice de inimigos.">
-            <span class="menu-button__index">03</span><span>ÍNDICE DE INIMIGOS <small class="menu-button__lock">BLOQUEADO</small></span><span class="menu-button__arrow" aria-hidden="true">⌑</span>
+            <span class="menu-button__index">04</span><span>ÍNDICE DE INIMIGOS <small class="menu-button__lock">BLOQUEADO</small></span><span class="menu-button__arrow" aria-hidden="true">⌑</span>
           </button>
           <button class="menu-button" type="button" data-screen="settings-screen">
-            <span class="menu-button__index">04</span><span>CONFIGURAÇÕES</span><span class="menu-button__arrow" aria-hidden="true">↗</span>
+            <span class="menu-button__index">05</span><span>CONFIGURAÇÕES</span><span class="menu-button__arrow" aria-hidden="true">↗</span>
           </button>
           <button class="menu-button" type="button" data-screen="credits-screen">
-            <span class="menu-button__index">05</span><span>CRÉDITOS</span><span class="menu-button__arrow" aria-hidden="true">↗</span>
+            <span class="menu-button__index">06</span><span>CRÉDITOS</span><span class="menu-button__arrow" aria-hidden="true">↗</span>
           </button>
         </nav>
         <p class="menu-hint"><span class="key-hint">↑</span> <span class="key-hint">↓</span> NAVEGAR <span class="hint-separator">/</span> <span class="key-hint">ENTER</span> CONFIRMAR</p>
@@ -159,6 +163,69 @@
           <button class="menu-button menu-button--primary" type="button" data-action="launch-selected-game"><span>INICIAR MISSÃO</span><span class="menu-button__arrow" aria-hidden="true">↗</span></button>
           <button class="back-button" type="button" data-screen="map-select-screen"><span aria-hidden="true">←</span> VOLTAR AOS MAPAS</button>
         </div>
+      </div>
+    </section>
+
+    <section class="screen sub-screen multiplayer-screen" id="multiplayer-screen" aria-labelledby="multiplayer-title" hidden>
+      <div class="panel-content multiplayer-panel">
+        <p class="eyebrow">CONEXÃO DIRETA // SEM SERVIDOR</p>
+        <h2 class="screen-title" id="multiplayer-title">MULTIJOGADOR ONLINE</h2>
+        <p class="screen-description">Dois operadores, cada um no seu computador. Um jogador cria a sala, envia o convite ao aliado e cola a resposta que ele devolver.</p>
+
+        <div class="multiplayer-setup">
+          <label class="multiplayer-field">SEU OPERADOR<select id="mp-operator"></select></label>
+          <label class="multiplayer-field" data-mp-host-field>MAPA<select id="mp-map"></select></label>
+          <label class="multiplayer-field" data-mp-host-field>TAMANHO<select id="mp-size"></select></label>
+        </div>
+
+        <div class="multiplayer-step" data-mp-step="choose">
+          <div class="multiplayer-roles">
+            <button class="menu-button menu-button--primary" type="button" data-mp-action="host"><span class="menu-button__index">A</span><span>CRIAR SALA</span><span class="menu-button__arrow" aria-hidden="true">＋</span></button>
+            <button class="menu-button" type="button" data-mp-action="join"><span class="menu-button__index">B</span><span>ENTRAR EM UMA SALA</span><span class="menu-button__arrow" aria-hidden="true">→</span></button>
+          </div>
+        </div>
+
+        <div class="multiplayer-step" data-mp-step="host" hidden>
+          <ol class="multiplayer-steps">
+            <li>
+              <span>Envie este convite ao seu aliado.</span>
+              <textarea id="mp-invite" rows="3" readonly placeholder="Gerando convite…"></textarea>
+              <button class="small-action" type="button" data-mp-action="copy-invite">COPIAR CONVITE</button>
+            </li>
+            <li>
+              <span>Cole aqui a resposta que ele devolver.</span>
+              <textarea id="mp-answer-input" rows="3" placeholder="SFP1.…"></textarea>
+              <button class="small-action" type="button" data-mp-action="connect">CONECTAR</button>
+            </li>
+          </ol>
+        </div>
+
+        <div class="multiplayer-step" data-mp-step="join" hidden>
+          <ol class="multiplayer-steps">
+            <li>
+              <span>Cole o convite que o anfitrião enviou.</span>
+              <textarea id="mp-invite-input" rows="3" placeholder="SFP1.…"></textarea>
+              <button class="small-action" type="button" data-mp-action="answer">GERAR RESPOSTA</button>
+            </li>
+            <li>
+              <span>Envie esta resposta de volta ao anfitrião.</span>
+              <textarea id="mp-answer" rows="3" readonly placeholder="A resposta aparece aqui."></textarea>
+              <button class="small-action" type="button" data-mp-action="copy-answer">COPIAR RESPOSTA</button>
+            </li>
+          </ol>
+        </div>
+
+        <div class="multiplayer-step" data-mp-step="ready" hidden>
+          <div class="data-panel multiplayer-squad">
+            <span class="data-panel__icon" aria-hidden="true">⇄</span>
+            <div><strong>ESQUADRÃO CONECTADO</strong><p id="mp-squad">—</p></div>
+          </div>
+          <button class="menu-button menu-button--primary multiplayer-launch" type="button" data-mp-action="launch" data-mp-host-only><span class="menu-button__index">GO</span><span>INICIAR MISSÃO</span><span class="menu-button__arrow" aria-hidden="true">↗</span></button>
+          <p class="multiplayer-waiting" data-mp-guest-only>Aguardando o anfitrião iniciar a missão…</p>
+        </div>
+
+        <p class="multiplayer-status" id="mp-status" role="status" aria-live="polite"></p>
+        <button class="back-button" type="button" data-mp-action="leave"><span aria-hidden="true">←</span> VOLTAR AO MENU</button>
       </div>
     </section>
 

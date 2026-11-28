@@ -1,0 +1,45 @@
+/* Tela de multijogador online */
+.multiplayer-panel { width: min(100%, 660px); }
+.multiplayer-setup { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+.multiplayer-field { display: grid; gap: 6px; color: #8fa6b8; font-size: .62rem; font-weight: 600; letter-spacing: .16em; }
+.multiplayer-field select {
+  min-height: 40px; padding: 0 10px; border: 1px solid rgba(105, 229, 245, .25);
+  background: rgba(7, 15, 29, .85); color: #e5faff; font: inherit; font-size: .82rem; letter-spacing: .06em;
+}
+.multiplayer-field select:disabled { color: #6f8496; cursor: not-allowed; }
+.multiplayer-field[hidden] { display: none; }
+.multiplayer-roles { display: grid; gap: 7px; }
+.multiplayer-steps { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; counter-reset: mp-step; }
+.multiplayer-steps li {
+  position: relative; display: grid; gap: 8px; padding: 14px 16px 14px 48px;
+  border: 1px solid rgba(105, 229, 245, .18); background: var(--color-panel, rgba(7, 15, 29, .7));
+  counter-increment: mp-step;
+}
+.multiplayer-steps li::before {
+  content: counter(mp-step, decimal-leading-zero); position: absolute; left: 16px; top: 14px;
+  color: var(--color-cyan, #69e5f5); font-size: .72rem; font-weight: 700; letter-spacing: .1em;
+}
+.multiplayer-steps span { color: #c6d7e3; font-size: .9rem; }
+.multiplayer-steps textarea {
+  width: 100%; min-height: 64px; padding: 8px 10px; resize: vertical;
+  border: 1px solid rgba(105, 229, 245, .22); background: rgba(3, 9, 18, .9); color: #9df0ff;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .7rem; word-break: break-all;
+}
+.multiplayer-steps .small-action { justify-self: start; }
+.multiplayer-squad { margin-bottom: 14px; }
+.multiplayer-launch { width: 100%; }
+.multiplayer-waiting { margin: 6px 0 0; color: #9aafc1; font-size: .9rem; }
+.multiplayer-status { min-height: 1.2em; margin: 16px 0 0; color: #8ceeff; font-size: .82rem; letter-spacing: .06em; }
+.multiplayer-status.is-error { color: #f17b83; }
+[data-mp-host-only][hidden], [data-mp-guest-only][hidden], .multiplayer-step[hidden] { display: none; }
+
+.multiplayer-toast {
+  position: fixed; left: 50%; bottom: 28px; z-index: 50; transform: translateX(-50%);
+  padding: 10px 18px; border: 1px solid rgba(255, 207, 122, .5); background: rgba(5, 11, 22, .94);
+  color: #ffcf7a; font-size: .78rem; font-weight: 600; letter-spacing: .12em;
+}
+.multiplayer-toast[hidden] { display: none; }
+
+@media (max-width: 640px) {
+  .multiplayer-setup { grid-template-columns: 1fr; }
+}

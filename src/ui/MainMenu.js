@@ -9,11 +9,13 @@ export class MainMenu {
   #operatorSheet;
   #selectedMapId = "containment";
   #selectedMapSizeId = "medium";
+  #multiplayer;
 
-  constructor(screenManager, game, profile) {
+  constructor(screenManager, game, profile, multiplayer = null) {
     this.#screenManager = screenManager;
     this.#game = game;
     this.#profile = profile;
+    this.#multiplayer = multiplayer;
     const sheetContainer = document.querySelector("#operator-sheet");
     if (sheetContainer instanceof HTMLElement) this.#operatorSheet = new OperatorSheet(sheetContainer);
     document.addEventListener("click", this.#handleClick);
@@ -61,6 +63,10 @@ export class MainMenu {
     }
 
     if (actionButton?.dataset.action === "restart-game") {
+      if (this.#multiplayer?.active) {
+        this.#multiplayer.requestRestart();
+        return;
+      }
       this.#screenManager.show("game-screen");
       this.#game.restart();
       return;
@@ -119,8 +125,9 @@ export class MainMenu {
     if (screenButton) {
       if (screenButton.dataset.screen === "main-menu"
         && ["game-screen", "death-screen"].includes(this.#screenManager.currentScreen)) {
-        this.#game.endSession();
+        this.#leaveMatch();
       }
+      if (screenButton.dataset.screen === "multiplayer-screen") this.#multiplayer?.open();
       if (screenButton.dataset.screen === "main-menu") this.#refreshArchives();
       if (screenButton.dataset.screen === "character-select-screen") this.#renderCharacterSelection();
       if (screenButton.dataset.screen === "map-select-screen") this.#renderMapSelection();
@@ -147,7 +154,8 @@ export class MainMenu {
 
     if (event.key === "Escape" && this.#screenManager.currentScreen !== "main-menu"
       && this.#screenManager.currentScreen !== "startup-screen") {
-      if (this.#screenManager.currentScreen === "game-screen") this.#game.endSession();
+      if (["game-screen", "death-screen"].includes(this.#screenManager.currentScreen)) this.#leaveMatch();
+      else if (this.#screenManager.currentScreen === "multiplayer-screen") this.#multiplayer?.leave();
       this.#refreshArchives();
       this.#screenManager.show("main-menu");
       return;
@@ -171,6 +179,14 @@ export class MainMenu {
     button.textContent = isFullscreen ? "SAIR DA TELA CHEIA" : "TELA CHEIA";
     button.setAttribute("aria-label", isFullscreen ? "Sair da tela cheia" : "Expandir mapa para tela cheia");
   };
+
+  // Sai da partida atual, avisando o aliado se for uma partida online.
+  #leaveMatch() {
+    const wasOnline = this.#multiplayer?.active === true;
+    this.#multiplayer?.leave();
+    // No convidado a partida roda no GuestGame; o Game local (e o save solo) fica intacto.
+    if (!wasOnline || this.#game.isRunning || this.#game.isMultiplayer) this.#game.endSession();
+  }
 
   #renderCharacterSelection() {
     const profile = this.#profile.getProfile();
