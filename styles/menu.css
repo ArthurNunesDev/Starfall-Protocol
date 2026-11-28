@@ -213,3 +213,13 @@ button.character-card:hover,button.character-card:focus-visible,.character-card.
 .character-panel { width: min(100%, 1180px); margin: 0 auto; }
 .operator-sheet-host { margin-top: 22px; }
 .character-select-screen .character-actions { margin-bottom: 8px; }
+
+
+/* Quatro operadores selecionáveis; sprites temporariamente diferenciados por paleta. */
+.character-selection { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.character-card { min-width: 0; padding: 18px 10px; }
+.character-card__sprite--vanguard { filter: sepia(.7) saturate(1.8) hue-rotate(350deg) drop-shadow(0 0 9px rgba(255,177,77,.35)); }
+.character-card__sprite--spectre { filter: hue-rotate(55deg) saturate(1.3) drop-shadow(0 0 9px rgba(154,131,255,.35)); }
+.character-card__sprite--architect { filter: hue-rotate(125deg) saturate(1.4) drop-shadow(0 0 9px rgba(101,234,216,.35)); }
+@media(max-width:900px){.character-selection{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.character-selection{grid-template-columns:1fr}.character-card{min-height:190px}}
