@@ -208,3 +208,12 @@
   .operator-sheet-dialog__header { padding: 10px 12px; }
   .operator-sheet-dialog__eyebrow { font-size: .6rem; }
 }
+
+
+/* Identidade cromática dos operadores enquanto as spritesheets individuais são carregadas no pacote de assets. */
+.operator-sheet-preview--operator-02 .operator-sheet-preview__portrait,
+.operator-sheet--operator-02 .operator-sheet__portrait { filter: sepia(.7) saturate(1.8) hue-rotate(350deg); }
+.operator-sheet-preview--operator-03 .operator-sheet-preview__portrait,
+.operator-sheet--operator-03 .operator-sheet__portrait { filter: hue-rotate(55deg) saturate(1.3); }
+.operator-sheet-preview--operator-04 .operator-sheet-preview__portrait,
+.operator-sheet--operator-04 .operator-sheet__portrait { filter: hue-rotate(125deg) saturate(1.4); }
