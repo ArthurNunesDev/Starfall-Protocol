@@ -22,6 +22,7 @@ export class EnemyManager {
   #spawnTimer = 0;
   #announcementTimer = 0;
   #kills = 0;
+  #onEnemyDefeated;
 
   constructor(assets) {
     this.#assets = assets;
@@ -66,7 +67,10 @@ export class EnemyManager {
           if (enemy.type === "bloater") {
             for (const target of this.#enemies) {
               if (target === enemy || target.isAlly || target.dead) continue;
-              if (Math.hypot(target.x - enemy.x, target.y - enemy.y) <= 145 + target.radius) target.takeDamage(enemy.damage);
+              if (Math.hypot(target.x - enemy.x, target.y - enemy.y) <= 145 + target.radius) {
+                const alive = !target.dead; target.takeDamage(enemy.damage);
+                if (alive && target.dead) this.#onEnemyDefeated?.(target);
+              }
             }
           }
           enemy.isAlly = false; enemy.dead = true; enemy.removed = true;
@@ -80,7 +84,10 @@ export class EnemyManager {
         if (target) {
           const dx = target.x - enemy.x; const dy = target.y - enemy.y; const d = Math.max(0.001, Math.hypot(dx, dy));
           if (d > enemy.range) { enemy.x += dx / d * enemy.speed * deltaTime; enemy.y += dy / d * enemy.speed * deltaTime; }
-          else target.takeDamage(enemy.damage * deltaTime);
+          else {
+            const alive = !target.dead; target.takeDamage(enemy.damage * deltaTime);
+            if (alive && target.dead) this.#onEnemyDefeated?.(target);
+          }
         }
         continue;
       }
@@ -205,7 +212,7 @@ export class EnemyManager {
           if (target) {
             const angle = Math.atan2(target.y - projectile.y, target.x - projectile.x);
             projectile.vx = Math.cos(angle) * 420; projectile.vy = Math.sin(angle) * 420;
-            projectile.damage *= 1.5; projectile.life = 1.5;
+            projectile.damage *= 1.5; projectile.life = 1.5; projectile.reflected = true;
           } else projectile.life = 0;
         } else { player.takeDamage(projectile.damage); projectile.life = 0; }
       }
