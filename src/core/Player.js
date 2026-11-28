@@ -55,6 +55,16 @@ export class Player {
   setOperator(config) {
     this.operatorId = config.id;
     this.#speed = Number.isFinite(config.speed) ? config.speed : SPEED;
+    this.#movementModifier = 1;
+    this.#movementLocked = false;
+    this.#damageReduction = 1;
+    this.#reflectProjectiles = false;
+    this.#invulnerable = false;
+    this.#damageInterceptor = null;
+    this.#shieldAbsorbCallback = null;
+    this.#damageCooldown = 0;
+    this.#emergencyShield = 0;
+    this.#emergencyShieldTimer = 0;
     this.shield = 0;
     this.health = MAX_HEALTH;
   }
@@ -105,7 +115,11 @@ export class Player {
     let remainingDamage = Math.max(0, amount - intercepted);
     if (remainingDamage <= 0) return true;
     if (this.#damageCooldown > 0) return false;
-    remainingDamage *= this.#damageReduction;
+    const shieldCapacity = this.#emergencyShield + this.shield;
+    if (this.#damageReduction < 1 && shieldCapacity > 0) {
+      const shieldPortion = Math.min(remainingDamage, shieldCapacity);
+      remainingDamage = shieldPortion * this.#damageReduction + Math.max(0, remainingDamage - shieldPortion);
+    }
     const emergencyAbsorbed = Math.min(this.#emergencyShield, remainingDamage);
     this.#emergencyShield -= emergencyAbsorbed;
     remainingDamage -= emergencyAbsorbed;
