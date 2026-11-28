@@ -152,10 +152,14 @@ export class SpecialistAbilitySystem {
     if (this.#operatorId === "operator-02") {
       const angle = player.facingAngle;
       const center = { x: player.x + Math.cos(angle) * 82, y: player.y + Math.sin(angle) * 82 };
-      const wall = { type: "wall", x: center.x, y: center.y, angle: angle + Math.PI / 2, width: 150, age: 0, duration: 5 };
+      const wall = { type: "wall", x: center.x, y: center.y, angle: angle + Math.PI / 2, width: 150, age: 0, duration: 5, trappedIds: new Set() };
       this.#structures.push(wall);
+      let trapped = 0;
       for (const enemy of targets) {
-        if (enemy.type === "crawler" && distance(enemy, center) < 85) enemy.setTrapped?.(5);
+        if (enemy.type !== "crawler" || distance(enemy, center) >= 85 || trapped >= 2) continue;
+        enemy.setTrapped?.(5);
+        wall.trappedIds.add(enemy);
+        trapped += 1;
       }
     } else if (this.#operatorId === "operator-03") {
       let target = null;
