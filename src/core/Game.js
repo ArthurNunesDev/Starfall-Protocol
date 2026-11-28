@@ -34,6 +34,7 @@ export class Game {
   #elapsedTime = 0;
   #saveAccumulator = 0;
   #pendingCamera = null;
+  #pendingExperience = null;
   #characterId = "operator-01";
   #onGameOver;
   #profile;
@@ -83,6 +84,7 @@ export class Game {
     this.#player.x = Math.max(PLAYER_RADIUS, Math.min(this.#world.width - PLAYER_RADIUS, savedSession.player.x));
     this.#player.y = Math.max(PLAYER_RADIUS, Math.min(this.#world.height - PLAYER_RADIUS, savedSession.player.y));
     this.#elapsedTime = savedSession.elapsedTime;
+    this.#pendingExperience = savedSession.experience ?? null;
     this.#characterId = savedSession.characterId || "operator-01";
     this.#configureCharacter(this.#characterId);
     this.#pendingCamera = savedSession.camera;
@@ -100,7 +102,11 @@ export class Game {
       this.#player.y = this.#world.height / 2;
     }
     this.#configureCharacter(this.#characterId);
-    if (this.#enemyAssets) this.#enemies = new EnemyManager(this.#enemyAssets, (enemy) => this.#abilities.onEnemyDefeated(enemy, this.#enemies), this.#mapSize.multiplier);
+    if (this.#enemyAssets) {
+      this.#enemies = new EnemyManager(this.#enemyAssets, (enemy) => this.#abilities.onEnemyDefeated(enemy, this.#enemies), this.#mapSize.multiplier);
+      if (this.#pendingExperience) this.#enemies.restoreExperience(this.#pendingExperience);
+    }
+    this.#pendingExperience = null;
     this.#renderer.resize();
 
     if (this.#pendingCamera) {
@@ -140,6 +146,7 @@ export class Game {
     this.#elapsedTime = 0;
     this.#saveAccumulator = 0;
     this.#pendingCamera = null;
+    this.#pendingExperience = null;
     this.#characterId = "operator-01";
     this.#map = DEFAULT_MAP;
     this.#mapSize = DEFAULT_MAP_SIZE;
@@ -228,6 +235,7 @@ export class Game {
       characterId: this.#characterId,
       mapId: this.#map.id,
       mapSizeId: this.#mapSize.id,
+      experience: this.#enemies?.experienceSnapshot ?? null,
       player: this.#player,
       camera: this.#camera,
     });
