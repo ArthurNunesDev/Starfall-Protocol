@@ -2,26 +2,13 @@
 // Como o GitHub Pages não tem servidor, a "sinalização" é manual: cada lado
 // gera um código de texto (a descrição SDP compactada) e o jogador o envia ao outro.
 
+import { base64UrlToBytes, bytesToBase64Url, COMPACT_PREFIX, compactDescription, expandDescription } from "./signalCodec.js";
+
 const CODE_PREFIX_COMPRESSED = "SFP1.";
 const CODE_PREFIX_PLAIN = "SFP0.";
 const ICE_GATHERING_TIMEOUT = 5000;
 const MAX_BUFFERED_STATE = 512 * 1024;
 const ICE_SERVERS = Object.freeze([{ urls: "stun:stun.l.google.com:19302" }]);
-
-function bytesToBase64Url(bytes) {
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function base64UrlToBytes(text) {
-  const normalized = text.replace(/-/g, "+").replace(/_/g, "/");
-  const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
-  const binary = atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-  return bytes;
-}
 
 async function transformBytes(bytes, stream) {
   const response = new Response(new Blob([bytes]).stream().pipeThrough(stream));
@@ -29,6 +16,9 @@ async function transformBytes(bytes, stream) {
 }
 
 export async function encodeSignal(description) {
+  // Formato curto (SFP2) sempre que possível; o longo (SFP1) fica como reserva.
+  const compact = compactDescription(description);
+  if (compact) return compact;
   const json = JSON.stringify({ type: description.type, sdp: description.sdp });
   const bytes = new TextEncoder().encode(json);
   if (typeof CompressionStream === "function") {
@@ -40,6 +30,15 @@ export async function encodeSignal(description) {
 export async function decodeSignal(code, expectedType) {
   const text = String(code ?? "").replace(/\s+/g, "");
   let bytes;
+  if (text.startsWith(COMPACT_PREFIX)) {
+    const description = expandDescription(text);
+    if (description.type !== expectedType) {
+      throw new Error(expectedType === "offer"
+        ? "Este código não é um convite de anfitrião."
+        : "Este código não é uma resposta de convidado.");
+    }
+    return description;
+  }
   if (text.startsWith(CODE_PREFIX_COMPRESSED)) {
     if (typeof DecompressionStream !== "function") throw new Error("Este navegador não consegue ler códigos compactados.");
     bytes = await transformBytes(base64UrlToBytes(text.slice(CODE_PREFIX_COMPRESSED.length)), new DecompressionStream("deflate-raw"));
