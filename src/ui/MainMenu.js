@@ -141,7 +141,7 @@ export class MainMenu {
       const status = button.querySelector(".character-card__status");
       const selection = button.querySelector(".character-card__selection");
       if (status) status.textContent = isUnlocked ? "DESBLOQUEADO" : "ACESSO RESTRITO";
-      if (selection) selection.textContent = isSelected ? "SELECIONADO" : isUnlocked ? "SELECIONAR" : "CUMPRA OBJETIVOS PARA DESBLOQUEAR";
+      if (selection) selection.textContent = isSelected ? "SELECIONADO" : isUnlocked ? "SELECIONAR" : button.dataset.unlockLabel ?? "ACESSO RESTRITO";
     }
     if (startButton) startButton.disabled = !profile.unlockedCharacters.includes(profile.selectedCharacter);
     const selectedOperator = OPERATORS.find((operator) => operator.id === profile.selectedCharacter);
