@@ -99,13 +99,18 @@
             <small>CLASSE ASSALTO</small>
             <span class="character-card__selection">SELECIONADO</span>
           </button>
-          <div class="character-card character-card--locked" aria-disabled="true">
-            <span class="character-card__status">ACESSO RESTRITO</span>
-            <span class="character-card__emblem" aria-hidden="true">⌑</span>
-            <strong>OUTROS OPERADORES</strong>
-            <small>PERSONAGENS BLOQUEADOS</small>
-            <span class="character-card__selection">CUMPRA OBJETIVOS PARA DESBLOQUEAR</span>
-          </div>
+          <button class="character-card character-card--locked" type="button" data-character-id="operator-02" aria-pressed="false" disabled>
+            <span class="character-card__status">ACESSO RESTRITO</span><span class="character-card__sprite character-card__sprite--vanguard" aria-hidden="true"></span>
+            <strong>02 VANGUARDA</strong><small>TANQUE / CONTROLE DE ZONA</small><span class="character-card__selection">DERROTE UM SPITTER</span>
+          </button>
+          <button class="character-card character-card--locked" type="button" data-character-id="operator-03" aria-pressed="false" disabled>
+            <span class="character-card__status">ACESSO RESTRITO</span><span class="character-card__sprite character-card__sprite--spectre" aria-hidden="true"></span>
+            <strong>03 ESPECTRO</strong><small>ATIRADOR / POSICIONAMENTO</small><span class="character-card__selection">DERROTE UM CRAWLER</span>
+          </button>
+          <button class="character-card character-card--locked" type="button" data-character-id="operator-04" aria-pressed="false" disabled>
+            <span class="character-card__status">ACESSO RESTRITO</span><span class="character-card__sprite character-card__sprite--architect" aria-hidden="true"></span>
+            <strong>04 ARQUITETO</strong><small>ENGENHEIRO / CONSTRUÇÕES</small><span class="character-card__selection">DERROTE UM BLOATER</span>
+          </button>
         </div>
         <div id="operator-sheet" class="operator-sheet-host" aria-live="polite"></div>
         <div class="character-actions">
@@ -185,7 +190,7 @@
         <button class="game-exit-button" type="button" data-screen="main-menu">ABORTAR TESTE <span aria-hidden="true">×</span></button>
       </div>
       <div class="game-viewport">
-        <canvas id="game-canvas" aria-label="Arena de combate. Use W, A, S, D ou as setas para movimentar. Use Q para Salto de Fenda, Z para Onda de Pulso, X para Sobrecarga, C para Drone Sentinela e segure V para carregar o Laser Gigante."></canvas>
+        <canvas id="game-canvas" aria-label="Arena de combate. Use W, A, S, D ou as setas para movimentar. Use WASD para mover e Q, Z, X, C e V para as habilidades do operador selecionado."></canvas>
         <button class="game-fullscreen-button" type="button" data-action="game-fullscreen" aria-label="Expandir mapa para tela cheia">TELA CHEIA <span aria-hidden="true">⛶</span></button>
         <div class="game-viewport__corner game-viewport__corner--tl" aria-hidden="true"></div>
         <div class="game-viewport__corner game-viewport__corner--tr" aria-hidden="true"></div>
