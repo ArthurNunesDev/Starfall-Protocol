@@ -243,7 +243,7 @@ export class Renderer {
     ctx.strokeStyle = colors.edge;
     ctx.lineWidth = 3;
     ctx.strokeRect(0, 0, world.width, world.height);
-    ctx.strokeStyle = colors.edge.replace("0.5", "0.08");
+    ctx.strokeStyle = colors.edge.replace(/[\\d.]+\\)$/, "0.08)");
     ctx.lineWidth = 12;
     ctx.strokeRect(6, 6, world.width - 12, world.height - 12);
   }
