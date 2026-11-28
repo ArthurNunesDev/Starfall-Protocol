@@ -80,6 +80,7 @@ export class MainMenu {
     if (actionButton?.dataset.action === "choose-random-map") {
       this.#selectedMapId = MAPS[Math.floor(Math.random() * MAPS.length)].id;
       this.#renderMapSelection();
+      this.#renderMapSizeSelection();
       this.#screenManager.show("map-size-screen");
       return;
     }
