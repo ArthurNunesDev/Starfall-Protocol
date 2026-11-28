@@ -140,7 +140,7 @@ export class SpecialistAbilitySystem {
       }
       this.#effects.push({ type: "blink", x: player.x, y: player.y, age: 0, duration: 0.4, color: "#65ead8" });
     }
-    this.#cooldowns.q = COOLDOWNS[this.#operatorId].q;
+    this.#cooldowns.q = this.#operatorId === "operator-03" ? 0 : COOLDOWNS[this.#operatorId].q;
   }
 
   #activateZ(player, enemyManager, mouse) {
@@ -406,7 +406,7 @@ export class SpecialistAbilitySystem {
       operatorId: this.#operatorId,
       slots: ["q", "z", "x", "c", "v"].map((key, index) => ({
         key: key.toUpperCase(), label: labels[index], cooldown: this.#cooldowns[key],
-        ready: this.#cooldowns[key] <= 0,
+        ready: key === "q" && this.#operatorId === "operator-03" ? this.#spectreCharges > 0 : this.#cooldowns[key] <= 0,
       })),
       ultimateActive: this.#timers.reservoir > 0,
       ultimateCharge: this.#timers.reservoir,
