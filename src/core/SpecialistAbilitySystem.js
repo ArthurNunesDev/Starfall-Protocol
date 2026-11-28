@@ -195,7 +195,7 @@ export class SpecialistAbilitySystem {
     if (this.#operatorId === "operator-02") {
       this.#timers.gravity = 1.5;
       this.#gravityDetonationPending = true;
-      this.#effects.push({ type: "gravity", x: player.x, y: player.y, age: 0, duration: 1.5, color: "#ffb14d" });
+      this.#effects.push({ type: "gravity", x: player.x, y: player.y, radius: 220, age: 0, duration: 1.5, color: "#ffb14d" });
     } else if (this.#operatorId === "operator-03") {
       this.#timers.focus = 5;
       player.setMovementModifier?.(0.5);
