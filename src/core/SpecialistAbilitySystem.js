@@ -247,6 +247,7 @@ export class SpecialistAbilitySystem {
     }
     this.#reservoirDamage = 0;
     this.#timers.reservoir = 0;
+    this.#reservoirActive = false;
   }
 
   #rewind(player, enemyManager, world) {
@@ -283,10 +284,11 @@ export class SpecialistAbilitySystem {
           enemy.y += (player.y - enemy.y) / d * 170 * dt;
         }
       }
-    } else if (this.#effects.some((effect) => effect.type === "gravity" && effect.age >= effect.duration)) {
+    } else if (this.#gravityDetonationPending) {
       for (const enemy of enemyManager?.targets ?? []) if (distance(enemy, player) < 230) this.#damage(enemy, 3, enemyManager);
+      this.#gravityDetonationPending = false;
     }
-    if (this.#timers.reservoir <= 0 && this.#reservoirDamage > 0) this.#releaseReservoir(player, enemyManager);
+    if (this.#timers.reservoir <= 0 && this.#reservoirActive) this.#releaseReservoir(player, enemyManager);
   }
 
   #updateSpectre(player, enemyManager, dt) {
