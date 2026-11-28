@@ -210,7 +210,7 @@
 }
 
 
-/* Identidade cromática dos operadores enquanto as spritesheets individuais são carregadas no pacote de assets. */
+/* Diferenciação cromática de fallback até a integração das spritesheets individuais. */
 .operator-sheet-preview--operator-02 .operator-sheet-preview__portrait,
 .operator-sheet--operator-02 .operator-sheet__portrait { filter: sepia(.7) saturate(1.8) hue-rotate(350deg); }
 .operator-sheet-preview--operator-03 .operator-sheet-preview__portrait,
