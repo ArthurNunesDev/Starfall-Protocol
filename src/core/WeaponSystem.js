@@ -23,25 +23,28 @@ export class WeaponSystem {
   update(player, enemyManager, deltaTime, mouseWorldPosition = null, modifiers = {}) {
     this.#cooldown = Math.max(0, this.#cooldown - deltaTime);
     this.#effects = this.#effects.filter((effect) => (effect.age += deltaTime) < effect.duration);
-    const targets = (enemyManager?.targets ?? []).filter((enemy) => !enemy.dead && !enemy.removed && !enemy.exploding && !enemy.isAlly);
-    if (modifiers.paused === true || this.#cooldown > 0) {
-      this.#updateProjectiles(targets, deltaTime);
-      return;
-    }
-
     const weapon = WEAPONS[this.#operatorId];
+    const targets = (enemyManager?.targets ?? []).filter((enemy) => !enemy.dead && !enemy.removed && !enemy.exploding && !enemy.isAlly);
     let target = this.#selectTarget(player, targets, weapon.targetRange, mouseWorldPosition);
     if (modifiers.beacon) {
-      const beaconTargets = targets.filter((enemy) => Math.hypot(enemy.x - modifiers.beacon.x, enemy.y - modifiers.beacon.y) <= 150 && Math.hypot(enemy.x - player.x, enemy.y - player.y) <= weapon.targetRange);
-      if (beaconTargets.length) target = beaconTargets.reduce((best, enemy) => !best || Math.hypot(enemy.x - player.x, enemy.y - player.y) < Math.hypot(best.x - player.x, best.y - player.y) ? enemy : best, null);
+      const beaconTargets = targets.filter((enemy) =>
+        Math.hypot(enemy.x - modifiers.beacon.x, enemy.y - modifiers.beacon.y) <= 150
+        && Math.hypot(enemy.x - player.x, enemy.y - player.y) <= weapon.targetRange);
+      if (beaconTargets.length) {
+        target = beaconTargets.reduce((best, enemy) =>
+          !best || Math.hypot(enemy.x - player.x, enemy.y - player.y) < Math.hypot(best.x - player.x, best.y - player.y)
+            ? enemy : best, null);
+      }
     }
-    if (!target) {
+
+    const aimTarget = target ?? mouseWorldPosition;
+    if (aimTarget) player.setFacingAngle(Math.atan2(aimTarget.y - player.y, aimTarget.x - player.x), deltaTime);
+    if (modifiers.paused === true || this.#cooldown > 0 || !target) {
       this.#updateProjectiles(targets, deltaTime);
       return;
     }
 
     const angle = Math.atan2(target.y - player.y, target.x - player.x);
-    player.setFacingAngle(angle, deltaTime);
     this.#cooldown = weapon.fireInterval / Math.max(0.1, modifiers.fireRate ?? 1);
     if (weapon.mode === "cone") this.#fireCone(player, targets, weapon, angle, enemyManager);
     else if (weapon.mode === "chain") this.#fireChain(target, targets, weapon, enemyManager);
