@@ -410,9 +410,7 @@ export class SpecialistAbilitySystem {
     const turrets = this.#structures.filter((item) => item.type === "turret").length;
     return {
       damage: this.#operatorId === "operator-03" && this.#timers.focus > 0 ? 2 : 1,
-      fireRate: this.#operatorId === "operator-04"
-        ? Math.min(1.4, 1 + turrets * 0.1) * (this.#timers.network > 0 ? 2 : 1)
-        : 1,
+      fireRate: this.#operatorId === "operator-04" ? Math.min(1.4, 1 + turrets * 0.1) : 1,
       paused: false,
       ultimateTier: null,
       rangeDamage: this.#operatorId === "operator-03",
