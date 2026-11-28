@@ -119,8 +119,10 @@ export class Game {
 
   restart() {
     const selectedCharacter = this.#characterId;
+    const selectedMapId = this.#map.id;
+    const selectedMapSizeId = this.#mapSize.id;
     this.endSession();
-    this.start(selectedCharacter, this.#map.id, this.#mapSize.id);
+    this.start(selectedCharacter, selectedMapId, selectedMapSizeId);
   }
 
   stop() {
