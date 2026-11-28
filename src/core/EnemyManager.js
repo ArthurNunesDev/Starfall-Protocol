@@ -207,6 +207,7 @@ export class EnemyManager {
           vy: Math.sin(baseAngle + spread) * (name === "volley" ? 270 : 230),
           damage: name === "volley" ? 13 : enemy.damage,
           radius: name === "volley" ? 8 : 6,
+          sourceType: enemy.type,
           life: 3.2,
         });
       }
