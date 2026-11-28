@@ -364,6 +364,7 @@ export class SpecialistAbilitySystem {
   }
 
   #repulsion(x, y, enemyManager) {
+    this.#effects.push({ type: "repulsion", x, y, radius: 90, age: 0, duration: 0.35, color: "#ffb14d" });
     for (const enemy of enemyManager?.targets ?? []) {
       const d = Math.hypot(enemy.x - x, enemy.y - y);
       if (d > 90 || d < 0.001) continue;
