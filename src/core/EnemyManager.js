@@ -66,6 +66,7 @@ export class EnemyManager {
         enemy.allyTimer = Math.max(0, enemy.allyTimer - deltaTime);
         if (enemy.allyTimer <= 0) {
           if (enemy.type === "bloater") {
+            enemy.defeatReported = true;
             this.#onEnemyDefeated?.(enemy);
             for (const target of this.#enemies) {
               if (target === enemy || target.isAlly || target.dead) continue;
@@ -111,6 +112,12 @@ export class EnemyManager {
       for (const event of enemy.update(target, deltaTime, world)) this.#handleEnemyEvent(event, player);
     }
 
+    for (const enemy of this.#enemies) {
+      if (enemy.dead && !enemy.defeatReported) {
+        enemy.defeatReported = true;
+        this.#onEnemyDefeated?.(enemy);
+      }
+    }
     this.#updateProjectiles(player, deltaTime, worldEffects);
     this.#enemies = this.#enemies.filter((enemy) => {
       if (!enemy.removed) return true;
