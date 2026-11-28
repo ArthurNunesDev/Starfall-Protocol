@@ -407,7 +407,11 @@ export class SpecialistAbilitySystem {
     return {
       operatorId: this.#operatorId,
       slots: ["q", "z", "x", "c", "v"].map((key, index) => ({
-        key: key.toUpperCase(), label: labels[index], cooldown: this.#cooldowns[key],
+        key: key.toUpperCase(), label: labels[index],
+        cooldown: key === "q" && this.#operatorId === "operator-03" && this.#spectreCharges === 0 ? Math.max(0, 6 - this.#spectreRechargeTimer) : this.#cooldowns[key],
+        status: key === "q" && this.#operatorId === "operator-03" ? this.#spectreCharges + "/2"
+          : key === "c" && this.#operatorId === "operator-04" ? this.#structures.filter((item) => item.type === "turret").length + "/2"
+            : this.#cooldowns[key] <= 0 ? "PRONTO" : this.#cooldowns[key].toFixed(1) + "s",
         ready: key === "q" && this.#operatorId === "operator-03" ? this.#spectreCharges > 0 : this.#cooldowns[key] <= 0,
       })),
       ultimateActive: this.#timers.reservoir > 0,
@@ -468,7 +472,8 @@ export class SpecialistAbilitySystem {
     this.#cooldowns = { ...COOLDOWNS[this.#operatorId] };
     this.#effects = []; this.#structures = []; this.#history = [];
     this.#historyTimer = 0; this.#markedEnemy = null; this.#markedTimer = 0;
-    this.#beacon = null; this.#reservoirDamage = 0; this.#lastWave = 0;
+    this.#beacon = null; this.#reservoirDamage = 0; this.#reservoirActive = false;
+    this.#gravityDetonationPending = false; this.#spectreCharges = 2; this.#spectreRechargeTimer = 0; this.#lastWave = 0;
     this.#timers = { focus: 0, gravity: 0, anchor: 0, reservoir: 0, network: 0, rewindInvulnerability: 0 };
     this.#lastEnemyDefeated = new WeakSet();
   }
