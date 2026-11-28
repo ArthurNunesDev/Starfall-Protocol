@@ -170,7 +170,7 @@ export class SpecialistAbilitySystem {
       if (target) {
         this.#markedEnemy = target;
         this.#markedTimer = 6;
-        target.applyDamageTakenMultiplier?.(2, 6);
+        target.applyDamageTakenMultiplier?.(2, 6, "hunt-mark");
         this.#effects.push({ type: "mark", x: target.x, y: target.y, age: 0, duration: 6, color: "#a78bfa", target });
       }
     } else {
@@ -321,7 +321,7 @@ export class SpecialistAbilitySystem {
     if (this.#beacon) {
       this.#beacon.age += dt;
       for (const enemy of enemyManager?.targets ?? []) {
-        if (distance(enemy, this.#beacon) <= 150) enemy.applyDamageTakenMultiplier?.(1.5, 0.2);
+        if (distance(enemy, this.#beacon) <= 150) enemy.applyDamageTakenMultiplier?.(1.5, 0.2, "signal-beacon");
       }
       if (this.#beacon.age >= this.#beacon.duration) this.#beacon = null;
     }
