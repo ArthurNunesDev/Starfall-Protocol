@@ -309,10 +309,13 @@ export class SpecialistAbilitySystem {
   }
 
   #updateSpectre(player, enemyManager, dt) {
-    const decoy = this.#structures.find((item) => item.type === "decoy");
-    if (decoy) {
+    const decoys = this.#structures.filter((item) => item.type === "decoy");
+    if (decoys.length) {
       for (const enemy of enemyManager?.targets ?? []) {
-        if (enemy.type === "spitter") enemy.setTaunt?.(decoy, 0.2);
+        if (enemy.type !== "spitter") continue;
+        const nearestDecoy = decoys.reduce((best, decoy) =>
+          !best || distance(enemy, decoy) < distance(enemy, best) ? decoy : best, null);
+        enemy.setTaunt?.(nearestDecoy, 0.2);
       }
     }
     if (this.#markedEnemy && this.#markedEnemy.dead) {
