@@ -122,6 +122,45 @@
       </div>
     </section>
 
+    <section class="screen sub-screen map-select-screen" id="map-select-screen" aria-labelledby="map-select-title" hidden>
+      <div class="panel-content map-panel">
+        <p class="eyebrow">CENTRAL DE OPERAÇÕES // DESTINO</p>
+        <h2 class="screen-title" id="map-select-title">ESCOLHA O MAPA</h2>
+        <p class="screen-description">Selecione uma zona de operação ou deixe o sistema escolher aleatoriamente.</p>
+        <div class="map-selection">
+          <button class="map-card is-selected" type="button" data-map-id="containment" aria-pressed="true"><span class="map-card__visual map-card__visual--station"></span><strong>SETOR DE CONTENÇÃO</strong><small>Instalação orbital abandonada</small></button>
+          <button class="map-card" type="button" data-map-id="lunar-wastes" aria-pressed="false"><span class="map-card__visual map-card__visual--lunar"></span><strong>ERMOS LUNARES</strong><small>Crateras e destroços sob céu morto</small></button>
+          <button class="map-card" type="button" data-map-id="bioforest" aria-pressed="false"><span class="map-card__visual map-card__visual--forest"></span><strong>FLORESTA BIOLUMINESCENTE</strong><small>Vegetação alienígena de luz viva</small></button>
+          <button class="map-card" type="button" data-map-id="magma-forge" aria-pressed="false"><span class="map-card__visual map-card__visual--magma"></span><strong>FORJA MAGMÁTICA</strong><small>Complexo industrial sobre rios de magma</small></button>
+          <button class="map-card" type="button" data-map-id="cryo-lab" aria-pressed="false"><span class="map-card__visual map-card__visual--cryo"></span><strong>LABORATÓRIO CRIOGÊNICO</strong><small>Setor congelado tomado pelo gelo</small></button>
+          <button class="map-card" type="button" data-map-id="orbital-graveyard" aria-pressed="false"><span class="map-card__visual map-card__visual--wreck"></span><strong>CEMITÉRIO ORBITAL</strong><small>Naves destruídas e campos de sucata</small></button>
+        </div>
+        <div class="map-actions">
+          <button class="menu-button menu-button--primary" type="button" data-action="choose-random-map"><span>MAPA ALEATÓRIO</span><span class="menu-button__arrow" aria-hidden="true">⤨</span></button>
+          <button class="menu-button" type="button" data-action="continue-map-selection"><span>CONTINUAR COM MAPA SELECIONADO</span><span class="menu-button__arrow" aria-hidden="true">↗</span></button>
+          <button class="back-button" type="button" data-screen="character-select-screen"><span aria-hidden="true">←</span> VOLTAR AO OPERADOR</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen sub-screen map-size-screen" id="map-size-screen" aria-labelledby="map-size-title" hidden>
+      <div class="panel-content map-size-panel">
+        <p class="eyebrow">CENTRAL DE OPERAÇÕES // ESCALA DA ARENA</p>
+        <h2 class="screen-title" id="map-size-title">DEFINA O TAMANHO DO MAPA</h2>
+        <p class="screen-description">Arenas maiores concedem mais XP, mas os chefes também ficam mais resistentes e causam mais dano.</p>
+        <div class="map-size-selection">
+          <button class="map-size-card" type="button" data-map-size-id="small" aria-pressed="false"><strong>PEQUENO</strong><span class="map-size-card__multiplier">1×</span><small>XP · Vida dos chefes · Dano dos chefes</small><span class="map-size-card__dimensions">2200 × 1600</span></button>
+          <button class="map-size-card is-selected" type="button" data-map-size-id="medium" aria-pressed="true"><strong>MÉDIO</strong><span class="map-size-card__multiplier">1,25×</span><small>XP · Vida dos chefes · Dano dos chefes</small><span class="map-size-card__dimensions">2800 × 2000</span></button>
+          <button class="map-size-card" type="button" data-map-size-id="large" aria-pressed="false"><strong>GRANDE</strong><span class="map-size-card__multiplier">1,5×</span><small>XP · Vida dos chefes · Dano dos chefes</small><span class="map-size-card__dimensions">3600 × 2600</span></button>
+          <button class="map-size-card" type="button" data-map-size-id="huge" aria-pressed="false"><strong>ENORME</strong><span class="map-size-card__multiplier">2×</span><small>XP · Vida dos chefes · Dano dos chefes</small><span class="map-size-card__dimensions">4400 × 3200</span></button>
+        </div>
+        <div class="map-actions">
+          <button class="menu-button menu-button--primary" type="button" data-action="launch-selected-game"><span>INICIAR MISSÃO</span><span class="menu-button__arrow" aria-hidden="true">↗</span></button>
+          <button class="back-button" type="button" data-screen="map-select-screen"><span aria-hidden="true">←</span> VOLTAR AOS MAPAS</button>
+        </div>
+      </div>
+    </section>
+
     <section class="screen sub-screen" id="arsenal-screen" aria-labelledby="arsenal-title" hidden>
       <div class="panel-content archive-panel">
         <p class="eyebrow">ARQUIVO DE EQUIPAMENTOS // ARMAS</p>
