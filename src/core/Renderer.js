@@ -122,7 +122,7 @@ export class Renderer {
       state.slots.forEach((slot, index) => {
         const x = startX + index * (width + gap);
         const status = slot.key === "V" && state.ultimateActive
-          ? "ARMAZ. " + Math.ceil(state.ultimateStoredDamage)
+          ? "ARMAZ. " + Math.ceil(state.ultimateStoredDamage) + " · " + state.ultimateCharge.toFixed(1) + "s"
           : slot.status ?? (slot.cooldown > 0 ? slot.cooldown.toFixed(1) + "s" : "PRONTO");
         ctx.fillStyle = "rgba(4, 13, 25, 0.88)"; ctx.fillRect(x, y, width, height);
         ctx.strokeStyle = slot.ready ? "rgba(86,210,235,.6)" : "rgba(122,143,164,.3)";
