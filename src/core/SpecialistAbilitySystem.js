@@ -25,6 +25,10 @@ export class SpecialistAbilitySystem {
   #historyTimer = 0;
   #timers = { focus: 0, gravity: 0, anchor: 0, reservoir: 0, network: 0, rewindInvulnerability: 0 };
   #reservoirDamage = 0;
+  #reservoirActive = false;
+  #gravityDetonationPending = false;
+  #spectreCharges = 2;
+  #spectreRechargeTimer = 0;
   #lastWave = 0;
   #lastEnemyDefeated = new WeakSet();
   #markedEnemy = null;
@@ -44,6 +48,10 @@ export class SpecialistAbilitySystem {
     const wave = enemyManager?.wave ?? 1;
     for (const key of Object.keys(this.#cooldowns)) this.#cooldowns[key] = Math.max(0, this.#cooldowns[key] - dt);
     for (const key of Object.keys(this.#timers)) this.#timers[key] = Math.max(0, this.#timers[key] - dt);
+    if (this.#operatorId === "operator-03" && this.#spectreCharges < 2) {
+      this.#spectreRechargeTimer += dt;
+      while (this.#spectreRechargeTimer >= 6 && this.#spectreCharges < 2) { this.#spectreRechargeTimer -= 6; this.#spectreCharges += 1; }
+    }
     this.#markedTimer = Math.max(0, this.#markedTimer - dt);
     if (this.#markedTimer <= 0) this.#markedEnemy = null;
     this.#effects = this.#effects.filter((effect) => (effect.age += dt) < effect.duration);
@@ -58,11 +66,11 @@ export class SpecialistAbilitySystem {
     this.#applyOperatorState(player, enemyManager, dt);
     if (this.#operatorId === "operator-03") this.#recordPosition(player, dt);
 
-    if (input.consumePressed("KeyQ") && this.#cooldowns.q <= 0) this.#activateQ(player, enemyManager, world, mouseWorldPosition);
+    if (input.consumePressed("KeyQ") && this.#cooldowns.q <= 0 && (this.#operatorId !== "operator-03" || this.#spectreCharges > 0)) this.#activateQ(player, enemyManager, world, mouseWorldPosition);
     if (input.consumePressed("KeyZ") && this.#cooldowns.z <= 0) this.#activateZ(player, enemyManager, mouseWorldPosition);
     if (input.consumePressed("KeyX") && this.#cooldowns.x <= 0) this.#activateX(player, enemyManager);
     if (input.consumePressed("KeyC") && this.#cooldowns.c <= 0) this.#activateC(player, enemyManager);
-    if (input.consumePressed("KeyV") && this.#cooldowns.v <= 0) this.#activateUltimate(player, enemyManager, world, mouseWorldPosition);
+    if (input.consumePressed("KeyV") && (this.#cooldowns.v <= 0 || (this.#operatorId === "operator-02" && this.#reservoirActive))) this.#activateUltimate(player, enemyManager, world, mouseWorldPosition);
 
     if (this.#operatorId === "operator-02") this.#updateVanguard(player, enemyManager, dt);
     if (this.#operatorId === "operator-03") this.#updateSpectre(player, enemyManager, dt);
@@ -114,6 +122,8 @@ export class SpecialistAbilitySystem {
       player.x = clamp(player.x + dx / length * travel, player.radius, world.width - player.radius);
       player.y = clamp(player.y + dy / length * travel, player.radius, world.height - player.radius);
       this.#structures.push({ type: "decoy", x: start.x, y: start.y, age: 0, duration: 3 });
+      this.#spectreCharges = Math.max(0, this.#spectreCharges - 1);
+      this.#cooldowns.q = 0;
       for (const enemy of enemyManager?.targets ?? []) {
         if (enemy.type === "spitter") enemy.setTaunt?.(start, 3);
       }
@@ -173,6 +183,7 @@ export class SpecialistAbilitySystem {
   #activateX(player, enemyManager) {
     if (this.#operatorId === "operator-02") {
       this.#timers.gravity = 1.5;
+      this.#gravityDetonationPending = true;
       this.#effects.push({ type: "gravity", x: player.x, y: player.y, age: 0, duration: 1.5, color: "#ffb14d" });
     } else if (this.#operatorId === "operator-03") {
       this.#timers.focus = 5;
@@ -208,6 +219,7 @@ export class SpecialistAbilitySystem {
       } else {
         this.#reservoirDamage = 0;
         this.#timers.reservoir = 6;
+        this.#reservoirActive = true;
         this.#effects.push({ type: "reservoir", x: player.x, y: player.y, age: 0, duration: 6, color: "#ffb14d" });
       }
     } else if (this.#operatorId === "operator-03") {
@@ -295,7 +307,8 @@ export class SpecialistAbilitySystem {
   #updateArchitect(player, enemyManager, dt) {
     const turrets = this.#structures.filter((item) => item.type === "turret");
     for (const turret of turrets) {
-      turret.shotTimer -= dt * (this.#timers.network > 0 ? 2 : 1);
+      const passiveCadence = 1 + Math.max(0, turrets.length - 1) * 0.1;
+      turret.shotTimer -= dt * passiveCadence * (this.#timers.network > 0 ? 2 : 1);
       if (turret.shotTimer > 0) continue;
       turret.shotTimer = 0.6;
       let target = null;
@@ -352,7 +365,7 @@ export class SpecialistAbilitySystem {
     if (!enemy || this.#lastEnemyDefeated.has(enemy)) return;
     this.#lastEnemyDefeated.add(enemy);
     this.#onEnemyDefeated?.({ id: enemy.type, name: enemy.name, description: "Ameaça neutralizada: " + enemy.name + "." });
-    if (this.#operatorId === "operator-03" && distance(enemy, { x: enemy.lastHitX ?? enemy.x, y: enemy.lastHitY ?? enemy.y }) > 300) {
+    if (this.#operatorId === "operator-03" && (enemy.lastHitDistance ?? 0) > 300) {
       for (const key of Object.keys(this.#cooldowns)) this.#cooldowns[key] = Math.max(0, this.#cooldowns[key] - 1);
     }
     if (this.#operatorId === "operator-04" && Math.random() < 0.15) {
