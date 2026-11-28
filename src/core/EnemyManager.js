@@ -317,7 +317,20 @@ export class EnemyManager {
   get targets() { return this.#enemies.filter((enemy) => !enemy.dead && !enemy.removed && !enemy.isAlly); }
   get allTargets() { return this.#enemies.filter((enemy) => !enemy.dead && !enemy.removed); }
   get count() { return this.#enemies.length; }
+  get experienceSnapshot() { return { experience: this.#experience, level: this.#level, xpToNext: this.#xpToNext }; }
   get experienceState() { return { current: Math.floor(this.#experience), required: this.#xpToNext, level: this.#level, multiplier: this.#mapMultiplier, orbs: this.#xpOrbs.length }; }
+  restoreExperience(snapshot) {
+    if (!snapshot || !Number.isFinite(snapshot.experience) || !Number.isFinite(snapshot.level) || !Number.isFinite(snapshot.xpToNext)) return false;
+    this.#experience = Math.max(0, snapshot.experience);
+    this.#level = Math.max(1, Math.floor(snapshot.level));
+    this.#xpToNext = Math.max(1, snapshot.xpToNext);
+    while (this.#experience >= this.#xpToNext) {
+      this.#experience -= this.#xpToNext;
+      this.#level += 1;
+      this.#xpToNext = 10 + this.#level * 5;
+    }
+    return true;
+  }
   get kills() { return this.#kills; }
   get elapsed() { return this.#elapsed; }
   get wave() { return this.#wave; }
