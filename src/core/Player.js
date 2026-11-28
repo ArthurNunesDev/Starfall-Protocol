@@ -25,6 +25,7 @@ export class Player {
   #movementLocked = false;
   #damageReduction = 1;
   #reflectProjectiles = false;
+  #knockbackImmune = false;
   #invulnerable = false;
   #damageInterceptor = null;
   #shieldAbsorbCallback = null;
@@ -59,6 +60,7 @@ export class Player {
     this.#movementLocked = false;
     this.#damageReduction = 1;
     this.#reflectProjectiles = false;
+    this.#knockbackImmune = false;
     this.#invulnerable = false;
     this.#damageInterceptor = null;
     this.#shieldAbsorbCallback = null;
@@ -72,10 +74,12 @@ export class Player {
   setMovementLocked(value) { this.#movementLocked = value === true; }
   setDamageReduction(value) { this.#damageReduction = Number.isFinite(value) ? clamp(value, 0, 1) : 1; }
   setReflectProjectiles(value) { this.#reflectProjectiles = value === true; }
+  setKnockbackImmune(value) { this.#knockbackImmune = value === true; }
   setInvulnerable(value) { this.#invulnerable = value === true; }
   setDamageInterceptor(callback) { this.#damageInterceptor = typeof callback === "function" ? callback : null; }
   setShieldAbsorbCallback(callback) { this.#shieldAbsorbCallback = typeof callback === "function" ? callback : null; }
   get reflectProjectiles() { return this.#reflectProjectiles; }
+  get knockbackImmune() { return this.#knockbackImmune; }
   restoreVitals(health, shield) {
     this.health = clamp(Number(health) || 0, 0, MAX_HEALTH);
     this.shield = Math.max(0, Number(shield) || 0);
