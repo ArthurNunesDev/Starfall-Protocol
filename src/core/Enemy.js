@@ -9,6 +9,7 @@ const ENEMY_CONFIG = Object.freeze({
 });
 
 export class Enemy {
+  #damageModifiers = new Map();
   constructor(type, x, y, assets, wave = 1) {
     const config = ENEMY_CONFIG[type];
     if (!config || !assets?.[type]) throw new TypeError(`Tipo ou assets de inimigo inválido: ${type}.`);
@@ -53,9 +54,14 @@ export class Enemy {
   setTrapped(duration) { this.trappedTimer = Math.max(this.trappedTimer, duration); }
   setTaunt(target, duration) { this.tauntTarget = target; this.tauntTimer = Math.max(this.tauntTimer, duration); }
   disableRanged(duration) { this.rangedDisabledTimer = Math.max(this.rangedDisabledTimer, duration); }
-  applyDamageTakenMultiplier(multiplier, duration) {
-    this.damageTakenMultiplier = Math.max(this.damageTakenMultiplier, multiplier);
-    this.damageTakenTimer = Math.max(this.damageTakenTimer, duration);
+  applyDamageTakenMultiplier(multiplier, duration, source = "generic") {
+    if (!Number.isFinite(multiplier) || multiplier < 1 || !Number.isFinite(duration) || duration <= 0) return;
+    const current = this.#damageModifiers.get(source);
+    this.#damageModifiers.set(source, {
+      multiplier: Math.max(current?.multiplier ?? 1, multiplier),
+      remaining: Math.max(current?.remaining ?? 0, duration),
+    });
+    this.damageTakenMultiplier = Math.max(1, ...[...this.#damageModifiers.values()].map((modifier) => modifier.multiplier));
   }
   convertToAlly(duration) { this.isAlly = true; this.allyTimer = duration; }
 
@@ -65,8 +71,11 @@ export class Enemy {
     this.stunTimer = Math.max(0, this.stunTimer - deltaTime);
     this.trappedTimer = Math.max(0, this.trappedTimer - deltaTime);
     this.tauntTimer = Math.max(0, this.tauntTimer - deltaTime);
-    this.damageTakenTimer = Math.max(0, this.damageTakenTimer - deltaTime);
-    if (this.damageTakenTimer <= 0) this.damageTakenMultiplier = 1;
+    for (const [source, modifier] of this.#damageModifiers) {
+      modifier.remaining -= deltaTime;
+      if (modifier.remaining <= 0) this.#damageModifiers.delete(source);
+    }
+    this.damageTakenMultiplier = Math.max(1, ...[...this.#damageModifiers.values()].map((modifier) => modifier.multiplier));
     this.rangedDisabledTimer = Math.max(0, this.rangedDisabledTimer - deltaTime);
     if (this.tauntTimer <= 0) this.tauntTarget = null;
     this.damageTextTimer = Math.max(0, this.damageTextTimer - deltaTime);
