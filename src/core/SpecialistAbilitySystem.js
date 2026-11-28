@@ -70,7 +70,11 @@ export class SpecialistAbilitySystem {
     if (input.consumePressed("KeyZ") && this.#cooldowns.z <= 0) this.#activateZ(player, enemyManager, mouseWorldPosition);
     if (input.consumePressed("KeyX") && this.#cooldowns.x <= 0) this.#activateX(player, enemyManager);
     if (input.consumePressed("KeyC") && this.#cooldowns.c <= 0) this.#activateC(player, enemyManager);
-    if (input.consumePressed("KeyV") && (this.#cooldowns.v <= 0 || (this.#operatorId === "operator-02" && this.#reservoirActive))) this.#activateUltimate(player, enemyManager, world, mouseWorldPosition);
+    if (input.consumePressed("KeyV")
+      && (this.#cooldowns.v <= 0 || (this.#operatorId === "operator-02" && this.#reservoirActive))
+      && (this.#operatorId !== "operator-03" || this.#history.length >= 50)) {
+      this.#activateUltimate(player, enemyManager, world, mouseWorldPosition);
+    }
 
     if (this.#operatorId === "operator-02") this.#updateVanguard(player, enemyManager, dt);
     if (this.#operatorId === "operator-03") this.#updateSpectre(player, enemyManager, dt);
@@ -187,6 +191,7 @@ export class SpecialistAbilitySystem {
       this.#effects.push({ type: "gravity", x: player.x, y: player.y, age: 0, duration: 1.5, color: "#ffb14d" });
     } else if (this.#operatorId === "operator-03") {
       this.#timers.focus = 5;
+      player.setMovementModifier?.(0.5);
       this.#effects.push({ type: "focus", x: player.x, y: player.y, age: 0, duration: 5, color: "#9a83ff" });
     } else {
       this.#timers.network = 8;
@@ -199,6 +204,9 @@ export class SpecialistAbilitySystem {
   #activateC(player, enemyManager) {
     if (this.#operatorId === "operator-02") {
       this.#timers.anchor = 6;
+      player.setMovementLocked?.(true);
+      player.setDamageReduction?.(0.5);
+      player.setReflectProjectiles?.(true);
       this.#effects.push({ type: "anchor", x: player.x, y: player.y, age: 0, duration: 6, color: "#ffb14d" });
     } else if (this.#operatorId === "operator-03") {
       this.#beacon = { x: player.x, y: player.y, age: 0, duration: 10 };
@@ -220,6 +228,7 @@ export class SpecialistAbilitySystem {
         this.#reservoirDamage = 0;
         this.#timers.reservoir = 6;
         this.#reservoirActive = true;
+        player.setDamageInterceptor?.((amount) => { this.#reservoirDamage = Math.min(100, this.#reservoirDamage + amount); return amount; });
         this.#effects.push({ type: "reservoir", x: player.x, y: player.y, age: 0, duration: 6, color: "#ffb14d" });
       }
     } else if (this.#operatorId === "operator-03") {
@@ -248,6 +257,7 @@ export class SpecialistAbilitySystem {
     this.#reservoirDamage = 0;
     this.#timers.reservoir = 0;
     this.#reservoirActive = false;
+    player.setDamageInterceptor?.(null);
   }
 
   #rewind(player, enemyManager, world) {
@@ -262,6 +272,7 @@ export class SpecialistAbilitySystem {
     player.y = clamp(snapshot.y, player.radius, world.height - player.radius);
     player.restoreVitals?.(snapshot.health, snapshot.shield);
     this.#timers.rewindInvulnerability = 1;
+    player.setInvulnerable?.(true);
     this.#history = [];
     this.#effects.push({ type: "rewind", path, age: 0, duration: 0.8, color: "#9a83ff" });
     this.#cooldowns.v = COOLDOWNS[this.#operatorId].v;
