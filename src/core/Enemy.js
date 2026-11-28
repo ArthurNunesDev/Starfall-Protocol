@@ -206,9 +206,11 @@ export class Enemy {
 
   render(ctx) {
     if (this.removed) return;
+    ctx.save();
+    if (this.isAlly) ctx.filter = "hue-rotate(125deg) saturate(1.5)";
     if (this.hitFlash > 0) ctx.globalAlpha = 0.65;
     drawEnemyFrame(ctx, this.assets, this.animator, this.x, this.y, this.scale);
-    ctx.globalAlpha = 1;
+    ctx.restore();
 
     if (this.health < this.maxHealth && !this.dead) {
       const width = this.type === "boss" ? 92 : 48;
