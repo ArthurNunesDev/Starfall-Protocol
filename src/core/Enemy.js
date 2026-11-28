@@ -10,7 +10,7 @@ const ENEMY_CONFIG = Object.freeze({
 
 export class Enemy {
   #damageModifiers = new Map();
-  constructor(type, x, y, assets, wave = 1) {
+  constructor(type, x, y, assets, wave = 1, bossMultiplier = 1) {
     const config = ENEMY_CONFIG[type];
     if (!config || !assets?.[type]) throw new TypeError(`Tipo ou assets de inimigo inválido: ${type}.`);
     this.type = type;
@@ -18,12 +18,13 @@ export class Enemy {
     this.x = x;
     this.y = y;
     const waveLevel = Math.max(1, Math.floor(Number(wave) || 1));
-    const health = config.health + (config.healthPerWave ?? 0) * (waveLevel - 1);
+    const bossScale = type === "boss" && Number.isFinite(bossMultiplier) ? Math.max(1, bossMultiplier) : 1;
+    const health = (config.health + (config.healthPerWave ?? 0) * (waveLevel - 1)) * bossScale;
     this.health = health;
     this.maxHealth = health;
     this.speed = config.speed;
     this.radius = config.radius;
-    this.damage = config.damage + (config.damagePerWave ?? 0) * (waveLevel - 1);
+    this.damage = (config.damage + (config.damagePerWave ?? 0) * (waveLevel - 1)) * bossScale;
     this.range = config.range;
     this.cooldown = config.cooldown;
     this.attackTimer = Math.random() * 0.4;
