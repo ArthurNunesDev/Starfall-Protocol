@@ -345,12 +345,15 @@ export class SpecialistAbilitySystem {
       }
     }
     if (this.#timers.network > 0 && turrets.length > 1) {
+      const segments = [];
       for (let i = 1; i < turrets.length; i += 1) {
         const a = turrets[i - 1]; const b = turrets[i];
+        segments.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
         for (const enemy of enemyManager?.targets ?? []) {
           if (segmentDistance(enemy, a, b) < enemy.radius + 8) this.#damage(enemy, dt * 5, enemyManager);
         }
       }
+      this.#effects.push({ type: "network-arc", segments, age: 0, duration: 0.12, color: "#65ead8" });
     }
   }
 
@@ -471,6 +474,10 @@ export class SpecialistAbilitySystem {
         ctx.beginPath(); ctx.moveTo(effect.start.x, effect.start.y); ctx.lineTo(effect.end.x, effect.end.y); ctx.stroke();
       } else if (effect.path) {
         ctx.beginPath(); effect.path.forEach((point, index) => index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y)); ctx.stroke();
+      } else if (effect.segments) {
+        for (const segment of effect.segments) {
+          ctx.beginPath(); ctx.moveTo(segment.x1, segment.y1); ctx.lineTo(segment.x2, segment.y2); ctx.stroke();
+        }
       } else if (Number.isFinite(effect.x) && Number.isFinite(effect.y)) {
         ctx.beginPath(); ctx.arc(effect.x, effect.y, (effect.radius ?? 80) * progress, 0, Math.PI * 2); ctx.stroke();
       }
