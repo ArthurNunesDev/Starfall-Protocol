@@ -120,10 +120,11 @@ Modo cooperativo para dois jogadores, cada um no seu computador, com teclado e m
 
 **Como jogar:**
 
-1. O anfitrião abre **Multijogador online**, escolhe operador, mapa e tamanho e clica em **Criar sala**.
+1. O anfitrião abre **Multijogador online** e clica em **Criar sala**.
 2. Ele passa ao aliado o **código de 5 letras** (ex.: `K7Q2X`) ou o **link da sala**.
 3. O aliado digita o código em **Entrar em uma sala**, ou só abre o link. A conexão acontece sozinha.
-4. Com o esquadrão conectado, o anfitrião clica em **Iniciar missão**.
+4. Já na sala, cada jogador escolhe o personagem nos cards (com **Ver ficha** para a ficha completa). O anfitrião escolhe a zona e o tamanho, e o convidado acompanha a escolha.
+5. Com os dois personagens escolhidos, o anfitrião clica em **Iniciar missão**.
 
 Se o servidor de salas estiver fora do ar, a tela abre a **conexão sem servidor**: o anfitrião envia um convite curto (`SFP2.…`, ~100 caracteres) ou o link dele, e o aliado devolve a resposta. Colar o código já dispara a próxima etapa.
 
