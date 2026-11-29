@@ -16,6 +16,9 @@ import { RemoteInput } from "../net/RemoteInput.js";
 import { createObstacles } from "../maps/obstacles.js";
 import { showMapInfo } from "../ui/mapInfo.js";
 
+// No toque, a mira fica à frente do operador, na direção do joystick.
+const TOUCH_AIM_DISTANCE = 240;
+
 const PLAYER_RADIUS = 15;
 const SAVE_INTERVAL = 1;
 const SNAPSHOT_INTERVAL = 1 / 30;
@@ -218,9 +221,10 @@ export class Game {
     }
     this.#elapsedTime += deltaTime;
     const mouse = this.#input.mousePosition;
+    const aim = this.#input.aimDirection;
     const mouseWorldPosition = mouse
       ? { x: mouse.x + this.#camera.x, y: mouse.y + this.#camera.y }
-      : null;
+      : aim ? { x: this.#player.x + aim.x * TOUCH_AIM_DISTANCE, y: this.#player.y + aim.y * TOUCH_AIM_DISTANCE } : null;
     if (mouseWorldPosition && localAlive) {
       this.#player.setFacingAngle(
         Math.atan2(mouseWorldPosition.y - this.#player.y, mouseWorldPosition.x - this.#player.x),

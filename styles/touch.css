@@ -1,0 +1,50 @@
+/* Controles de toque (celular e tablet). Só aparecem com body.touch-mode. */
+.touch-controls { display: none; }
+body.touch-mode .touch-controls { display: block; position: absolute; inset: 0; z-index: 3; pointer-events: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+.touch-zone { position: absolute; left: 0; bottom: 0; width: 46%; height: 72%; pointer-events: auto; touch-action: none; }
+.touch-stick { position: absolute; left: 86px; top: calc(100% - 86px); width: 116px; height: 116px; border: 2px solid rgba(105, 229, 245, .32); border-radius: 50%; background: radial-gradient(circle, rgba(105, 229, 245, .1), rgba(4, 13, 25, .35) 70%); transform: translate(-50%, -50%); opacity: .55; transition: opacity .15s; }
+.touch-stick.is-active { opacity: 1; transition: none; }
+.touch-stick__knob { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px; border: 2px solid rgba(140, 238, 255, .85); border-radius: 50%; background: rgba(105, 229, 245, .3); box-shadow: 0 0 16px rgba(105, 229, 245, .35); }
+
+.touch-buttons { position: absolute; right: 12px; bottom: 12px; width: 190px; height: 190px; pointer-events: none; }
+.touch-ability { position: absolute; display: grid; place-items: center; align-content: center; gap: 1px; width: 56px; height: 56px; padding: 0; border: 2px solid rgba(105, 229, 245, .6); border-radius: 50%; background: rgba(4, 13, 25, .72); color: #d8f7ff; font-family: Rajdhani, sans-serif; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.touch-ability b { font-size: 1.05rem; line-height: 1; color: #8ceeff; }
+.touch-ability__label { max-width: 52px; overflow: hidden; font-size: .42rem; font-weight: 700; letter-spacing: .04em; line-height: 1; text-overflow: ellipsis; white-space: nowrap; }
+.touch-ability__status { font-size: .5rem; font-weight: 700; color: #79e8c5; line-height: 1; }
+.touch-ability.is-cooling { border-color: rgba(122, 143, 164, .4); background: rgba(4, 13, 25, .6); }
+.touch-ability.is-cooling b, .touch-ability.is-cooling .touch-ability__status { color: #91a2b2; }
+.touch-ability.is-held { background: rgba(105, 229, 245, .35); transform: scale(.94); }
+.touch-ability--v { right: 0; bottom: 0; width: 78px; height: 78px; border-color: rgba(255, 207, 122, .75); }
+.touch-ability--v b { font-size: 1.4rem; color: #ffcf7a; }
+.touch-ability--v .touch-ability__label { max-width: 70px; font-size: .5rem; }
+.touch-ability--q { right: 128px; bottom: 11px; }
+.touch-ability--z { right: 112px; bottom: 70px; }
+.touch-ability--x { right: 70px; bottom: 112px; }
+.touch-ability--c { right: 11px; bottom: 128px; }
+
+.touch-rotate { display: none; }
+@media (orientation: portrait) {
+  body.touch-mode .touch-rotate { display: block; position: absolute; left: 50%; top: 46px; transform: translateX(-50%); padding: 6px 10px; border: 1px solid rgba(255, 207, 122, .5); background: rgba(4, 13, 25, .85); color: #ffcf7a; font-size: .58rem; font-weight: 700; letter-spacing: .08em; white-space: nowrap; }
+  .touch-buttons { transform: scale(.85); transform-origin: bottom right; }
+}
+
+/* No toque a partida ocupa a tela inteira: some o cabeçalho, o rodapé e as barras. */
+body.touch-mode .app-shell:has(#game-screen:not([hidden])) > .system-header,
+body.touch-mode .app-shell:has(#game-screen:not([hidden])) > .system-footer,
+body.touch-mode .game-bottombar,
+body.touch-mode .game-topbar > div { display: none; }
+body.touch-mode .app-shell:has(#game-screen:not([hidden])) { padding: 0; }
+body.touch-mode #game-screen:not([hidden]) { position: fixed; inset: 0; z-index: 30; display: flex; width: 100%; max-width: none; height: 100dvh; padding: 0; gap: 0; background: #050b16; }
+body.touch-mode .game-viewport { height: auto; flex: 1 1 auto; min-height: 0; border: 0; }
+/* Sair e tela cheia viram botões pequenos no alto, ao centro, longe do HUD. */
+body.touch-mode .game-topbar { position: absolute; z-index: 25; top: 8px; left: 50%; width: auto; transform: translateX(calc(-100% - 4px)); }
+body.touch-mode .game-exit-button { padding: 7px 10px; font-size: .55rem; }
+body.touch-mode .game-fullscreen-button { top: 8px; right: auto; left: calc(50% + 4px); padding: 7px 10px; font-size: .55rem; }
+@media (orientation: portrait) {
+  body.touch-mode .touch-rotate { top: 120px; }
+}
+@media (max-height: 420px) {
+  .touch-buttons { transform: scale(.86); transform-origin: bottom right; }
+  .touch-stick { left: 74px; top: calc(100% - 74px); }
+}

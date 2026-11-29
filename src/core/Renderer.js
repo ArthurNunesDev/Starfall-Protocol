@@ -1,3 +1,4 @@
+import { touchHud } from "../ui/touchHud.js";
 import { settings } from "./Settings.js";
 import { WORLD } from "./World.js";
 import { createMapStructures, renderMapStructures } from "./MapStructures.js";
@@ -340,6 +341,12 @@ export class Renderer {
     if (!state) return;
     const ctx = this.#context;
     if (Array.isArray(state.slots)) {
+      if (touchHud.active) {
+        touchHud.slots = state.slots.map((slot) => ({ key: slot.key, label: slot.label, ready: slot.ready, status: slot.key === "V" && state.ultimateActive
+          ? "ARMAZ. " + Math.ceil(state.ultimateStoredDamage)
+          : slot.status ?? (slot.cooldown > 0 ? slot.cooldown.toFixed(1) + "s" : "PRONTO") }));
+        return;
+      }
       const width = 78; const height = 32; const gap = 4;
       const totalWidth = state.slots.length * width + (state.slots.length - 1) * gap;
       const startX = Math.max(6, (this.#width - totalWidth) / 2);
@@ -373,6 +380,7 @@ export class Renderer {
       { key: "C", label: "DRONES", status: state.droneCount + "/3" + (state.droneCooldown > 0 ? " · " + state.droneCooldown.toFixed(1) + "s" : ""), ready: state.droneCooldown <= 0 && state.droneCount < 3 },
       { key: "V", label: "LASER", status: state.ultimateCharging ? state.ultimateCharge.toFixed(1) + "/10s" : state.ultimateCooldown > 0 ? state.ultimateCooldown.toFixed(1) + "s" : state.ultimateBuffRemaining > 0 ? "BUFF " + state.ultimateBuffRemaining.toFixed(0) + "s" : "PRONTO", ready: state.ultimateCooldown <= 0 },
     ];
+    if (touchHud.active) { touchHud.slots = slots; return; }
     const width = 68; const height = 30; const gap = 4;
     const totalWidth = slots.length * width + (slots.length - 1) * gap;
     const startX = Math.max(6, (this.#width - totalWidth) / 2); const y = this.#height - 48;

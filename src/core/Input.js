@@ -5,7 +5,11 @@ const MOVEMENT_KEYS = new Set([
 const ABILITY_KEYS = new Set(["KeyQ", "KeyZ", "KeyX", "KeyC", "KeyV"]);
 
 export class Input {
+  // Entrada ligada à partida atual; os controles de toque escrevem nela.
+  static active = null;
+
   #pressedKeys = new Set();
+  #aimDirection = null;
   #justPressed = new Set();
   #justReleased = new Set();
   #attached = false;
@@ -30,7 +34,7 @@ export class Input {
   };
 
   #handlePointerMove = (event) => {
-    if (!this.#canvas) return;
+    if (!this.#canvas || event.pointerType === "touch") return;
     const rect = this.#canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) {
       this.#mousePosition = null;
@@ -60,6 +64,7 @@ export class Input {
     canvas.addEventListener("pointermove", this.#handlePointerMove);
     canvas.addEventListener("pointerleave", this.#handlePointerLeave);
     this.#attached = true;
+    Input.active = this;
   }
 
   detach() {
@@ -73,8 +78,29 @@ export class Input {
     this.#justPressed.clear();
     this.#justReleased.clear();
     this.#canvas = null;
+    this.#aimDirection = null;
     this.#attached = false;
+    if (Input.active === this) Input.active = null;
   }
+
+  // Teclas virtuais (joystick e botões na tela) passam pelo mesmo caminho do teclado.
+  setVirtualKey(code, down) {
+    if (!MOVEMENT_KEYS.has(code) && !ABILITY_KEYS.has(code)) return;
+    if (down) {
+      if (!this.#pressedKeys.has(code)) this.#justPressed.add(code);
+      this.#pressedKeys.add(code);
+    } else if (this.#pressedKeys.delete(code)) {
+      this.#justReleased.add(code);
+    }
+  }
+
+  // Direção de mira no toque (vetor unitário): substitui o cursor do mouse.
+  setAimDirection(x, y) {
+    const length = Math.hypot(x, y);
+    this.#aimDirection = length > 0 ? { x: x / length, y: y / length } : null;
+  }
+
+  get aimDirection() { return this.#aimDirection; }
 
   isPressed(code) { return this.#pressedKeys.has(code); }
 

@@ -216,6 +216,10 @@ export class GuestGame {
     if (mouse) {
       message.mx = Math.round(mouse.x + this.#camera.x);
       message.my = Math.round(mouse.y + this.#camera.y);
+    } else if (this.#input.aimDirection) {
+      const aim = this.#input.aimDirection;
+      message.mx = Math.round(me.x + aim.x * 240);
+      message.my = Math.round(me.y + aim.y * 240);
     }
     if (this.#synced) {
       message.x = Math.round(me.x * 10) / 10;

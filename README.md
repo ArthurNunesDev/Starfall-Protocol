@@ -146,6 +146,16 @@ Se o servidor de salas estiver fora do ar, a tela abre a **conexão sem servidor
 - Para atravessar redes diferentes é usado um servidor STUN público. Em redes muito restritivas (algumas redes corporativas ou móveis) a conexão direta pode falhar, porque não há servidor de retransmissão (TURN).
 - A simulação para quando a aba do anfitrião fica em segundo plano, porque o navegador pausa o `requestAnimationFrame`.
 
+## Celular e tablet
+
+Em telas de toque o jogo mostra controles na própria área de jogo (`src/ui/TouchControls.js` e `styles/touch.css`):
+
+- **Joystick virtual** na metade esquerda: encosta o dedo em qualquer ponto para andar nas 8 direções. A direção do joystick também vira a mira das habilidades (fenda, investida etc.).
+- **Botões Q, Z, X, C e V** à direita, com o nome e a recarga de cada habilidade. O V pode ser segurado, como no teclado.
+- A partida ocupa a tela inteira; na vertical aparece um aviso para girar o aparelho.
+
+Os controles apertam "teclas virtuais" na mesma entrada do teclado, então funcionam no solo e no multijogador online (celular com computador). Em aparelhos híbridos, tocar na tela liga os controles e usar o teclado desliga.
+
 ## Configurações
 
 A tela **Configurações** do menu inicial guarda as preferências no navegador (`localStorage`, chave `starfall-protocol:settings`), então elas continuam valendo depois de recarregar a página:

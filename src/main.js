@@ -7,6 +7,7 @@ import { PlayerProfile } from "./core/PlayerProfile.js";
 import { GuestGame } from "./net/GuestGame.js";
 import { MultiplayerController } from "./net/MultiplayerController.js";
 import { SettingsScreen } from "./ui/SettingsScreen.js";
+import { TouchControls } from "./ui/TouchControls.js";
 
 const canvas = document.querySelector("#game-canvas");
 if (!(canvas instanceof HTMLCanvasElement)) {
@@ -15,6 +16,7 @@ if (!(canvas instanceof HTMLCanvasElement)) {
 
 const screenManager = new ScreenManager();
 new SettingsScreen();
+new TouchControls(document.querySelector(".game-viewport"));
 const playerProfile = new PlayerProfile();
 const game = new Game(canvas, playerProfile, () => screenManager.show("death-screen"));
 const guestGame = new GuestGame(canvas);
