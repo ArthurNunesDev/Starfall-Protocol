@@ -150,6 +150,14 @@ export class GuestGame {
     if (this.#synced && alive) {
       me.update(this.#input, deltaTime, this.#world);
       this.#obstacles?.resolveCircle(me, me.radius);
+      // Mira pelo cursor aplicada na hora, sem esperar a volta do anfitrião:
+      // arma e corpo do convidado acompanham o mouse sem atraso de rede.
+      if (settings.get("aimMode") !== "auto") {
+        const mouse = this.#input.mousePosition; const aim = this.#input.aimDirection;
+        const point = mouse ? { x: mouse.x + this.#camera.x, y: mouse.y + this.#camera.y }
+          : aim ? { x: me.x + aim.x * 240, y: me.y + aim.y * 240 } : null;
+        if (point && Math.hypot(point.x - me.x, point.y - me.y) > 4) me.setFacingAngle(Math.atan2(point.y - me.y, point.x - me.x), deltaTime, true);
+      }
     }
     else me.animateRemote(deltaTime);
 

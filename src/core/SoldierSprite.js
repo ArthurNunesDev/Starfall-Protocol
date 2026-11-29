@@ -71,6 +71,8 @@ export class SpriteAnimator {
   direction = "S";
   rotation = 0;
   speed = 1;
+  // Toca a animação em loop de trás para frente (andar de costas).
+  reverse = false;
 
   constructor(atlas) { this.#atlas = atlas; }
   get animation() { return this.#animation; }
@@ -110,7 +112,8 @@ export class SpriteAnimator {
       const duration = definition.durations[this.#frame];
       if (this.#elapsed < duration) return;
       this.#elapsed -= duration;
-      if (this.#frame + 1 < definition.durations.length) this.#frame += 1;
+      if (this.reverse && definition.loop) this.#frame = (this.#frame - 1 + definition.durations.length) % definition.durations.length;
+      else if (this.#frame + 1 < definition.durations.length) this.#frame += 1;
       else if (definition.loop) this.#frame = 0;
       else {
         this.#done = true;

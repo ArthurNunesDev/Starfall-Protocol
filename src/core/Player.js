@@ -12,8 +12,9 @@ const AIM_RESPONSE = 18;
 // Dá peso ao movimento sem deixar o controle "escorregadio".
 const ACCELERATION_TIME = 0.08;
 const BRAKING_TIME = 0.06;
-// Margem para o corpo não ficar trocando de direção na fronteira entre duas.
-const DIRECTION_HYSTERESIS = 0.14;
+// Margem pequena para o corpo não piscar quando a mira está bem na fronteira
+// entre duas direções (pequena para o corpo acompanhar a arma de perto).
+const DIRECTION_HYSTERESIS = 0.05;
 const OCTANT = Math.PI / 4;
 // Saltos maiores que isso num quadro são teleportes (fenda, retrocesso).
 const TELEPORT_DISTANCE = 60;
@@ -80,6 +81,8 @@ export class Player {
   #dust = [];
   #dustTimer = 0;
   #hurtPulse = false;
+  // A mira foi atualizada recentemente (mouse, controle de mira ou alvo)?
+  #aimFresh = 0;
   #emergencyShield = 0;
   #emergencyShieldTimer = 0;
   health = MAX_HEALTH;
@@ -178,14 +181,18 @@ export class Player {
     this.#emergencyShieldTimer = Math.max(this.#emergencyShieldTimer, duration);
   }
 
-  // Ângulo da mira (arma). O corpo segue o movimento; ver #updateBody.
+  // Ângulo da mira. Arma e corpo andam juntos: o corpo vira para a mira no
+  // mesmo quadro (ver #updateBody).
   setFacingAngle(angle, deltaTime, instant = false) {
     if (!Number.isFinite(angle)) return;
-    // Mira pelo mouse: a arma acompanha o cursor sem atraso.
-    if (instant) { this.#facingAngle = normalizeAngle(angle); return; }
-    const difference = normalizeAngle(angle - this.#facingAngle);
-    const response = 1 - Math.exp(-AIM_RESPONSE * Math.max(0, deltaTime));
-    this.#facingAngle = normalizeAngle(this.#facingAngle + difference * response);
+    if (instant) this.#facingAngle = normalizeAngle(angle);
+    else {
+      const difference = normalizeAngle(angle - this.#facingAngle);
+      const response = 1 - Math.exp(-AIM_RESPONSE * Math.max(0, deltaTime));
+      this.#facingAngle = normalizeAngle(this.#facingAngle + difference * response);
+    }
+    this.#aimFresh = 0.25;
+    this.#updateBody(this.#moving);
   }
 
   get bodyAngle() { return this.#bodyAngle; }
@@ -218,13 +225,16 @@ export class Player {
     this.#measuredVy += (dy / deltaTime - this.#measuredVy) * blend;
   }
 
-  // Corpo: anda → olha para onde anda (sem "andar de costas"); parado → olha para a mira.
+  // Corpo: sempre virado para a mira (a arma nunca aponta para as costas).
+  // Só quando não há mira nenhuma (toque sem alvo) ele olha para onde anda.
   #updateBody(moving) {
-    const speed = Math.hypot(this.#measuredVx, this.#measuredVy);
-    const intentSpeed = Math.hypot(this.vx, this.vy);
     let target = this.#facingAngle;
-    if (moving && intentSpeed > 20) target = Math.atan2(this.vy, this.vx);
-    else if (moving && speed > 30) target = Math.atan2(this.#measuredVy, this.#measuredVx);
+    if (this.#aimFresh <= 0 && moving) {
+      const intentSpeed = Math.hypot(this.vx, this.vy);
+      if (intentSpeed > 20) target = Math.atan2(this.vy, this.vx);
+      else if (Math.hypot(this.#measuredVx, this.#measuredVy) > 30) target = Math.atan2(this.#measuredVy, this.#measuredVx);
+      this.#facingAngle = target;
+    }
     this.#bodyAngle = target;
     const current = this.#bodyOctant * OCTANT - Math.PI / 2;
     // Só troca de direção quando passa da fronteira com folga.
@@ -285,11 +295,18 @@ export class Player {
   }
 
   #animate(deltaTime) {
+    this.#aimFresh = Math.max(0, this.#aimFresh - deltaTime);
     this.#updateBody(this.#moving);
     if (this.#animator) {
       // Passos no ritmo da velocidade real: sem "patinar" quando lento ou acelerado.
+      const vx = Math.abs(this.vx) + Math.abs(this.vy) > 1 ? this.vx : this.#measuredVx;
+      const vy = Math.abs(this.vx) + Math.abs(this.vy) > 1 ? this.vy : this.#measuredVy;
       const speed = Math.max(Math.hypot(this.#measuredVx, this.#measuredVy), this.#moving ? Math.hypot(this.vx, this.vy) * 0.6 : 0);
       this.#animator.speed = this.#moving ? clamp(speed / 215, 0.6, 1.8) : 1;
+      // Andando para trás (mirando para um lado e indo para o outro): passos ao contrário.
+      const length = Math.hypot(vx, vy);
+      this.#animator.reverse = this.#moving && length > 1
+        && (vx / length) * Math.cos(this.#facingAngle) + (vy / length) * Math.sin(this.#facingAngle) < -0.35;
       this.#animator.request(this.#moving ? "run" : "idle");
     }
     this.#animator?.update(deltaTime);
@@ -363,7 +380,11 @@ export class Player {
   applyNetState(state, { position = true, motion = position } = {}) {
     if (!state) return;
     if (position && Number.isFinite(state.x) && Number.isFinite(state.y)) { this.x = state.x; this.y = state.y; }
-    if (Number.isFinite(state.f)) this.#facingAngle = state.f;
+    if (Number.isFinite(state.f)) {
+      this.#facingAngle = state.f;
+      this.#aimFresh = 0.25;
+      this.#updateBody(this.#moving);
+    }
     if (Number.isFinite(state.mh) && state.mh > 0) this.maxHealth = state.mh;
     if (Number.isFinite(state.sp) && state.sp > 0) this.speedMultiplier = state.sp;
     this.reviveFlash = Math.max(this.reviveFlash, Number(state.rf) || 0);
