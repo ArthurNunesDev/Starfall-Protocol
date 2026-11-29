@@ -1,6 +1,7 @@
 import { MapScenery } from "./MapScenery.js";
 import { getContainmentLayout } from "./containment/layout.js";
 import { getLunarLayout } from "./lunar/layout.js";
+import { getForestLayout } from "./forest/layout.js";
 
 // Cenários em pixel art já prontos. Mapas fora desta lista usam o desenho original.
 // Uma instância por mapa: o atlas é carregado uma vez para os dois modos de jogo.
@@ -16,6 +17,13 @@ const SCENERIES = Object.freeze({
     shadow: { alpha: 0.42, skew: -0.85, squash: -0.42 },
     vignette: "3, 5, 14",
     dust: true,
+  }),
+  // Noite na mata: luz difusa, sombras curtas e fracas, bordas esverdeadas.
+  bioforest: new MapScenery({
+    atlasUrl: new URL("../../assets/sprites/maps/forest/atlas.json", import.meta.url),
+    getLayout: getForestLayout,
+    shadow: { alpha: 0.3, skew: -0.35, squash: -0.22 },
+    vignette: "1, 10, 9",
   }),
 });
 

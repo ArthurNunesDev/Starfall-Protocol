@@ -169,3 +169,29 @@ export function packAtlas(entries, maxWidth = 1024, padding = 2) {
   }
   return { canvas, frames };
 }
+
+// Forma orgânica sombreada (luz de cima e da esquerda): rochas, copas, cogumelos.
+// "colors" vai do mais escuro ao mais claro.
+export function shadedBlob(p, cx, cy, rx, ry, colors, seed = 1, lobes = 5, wobbleAmount = 0.08) {
+  for (let y = Math.floor(cy - ry - 1); y <= cy + ry + 1; y += 1) {
+    for (let x = Math.floor(cx - rx - 1); x <= cx + rx + 1; x += 1) {
+      const dx = (x - cx) / rx; const dy = (y - cy) / ry;
+      const wobble = 1 + Math.sin(Math.atan2(dy, dx) * lobes + seed) * wobbleAmount;
+      if (Math.hypot(dx, dy) > wobble) continue;
+      const light = -dx * 0.7 - dy * 0.9;
+      const index = light > 0.7 ? 4 : light > 0.25 ? 3 : light > -0.3 ? 2 : light > -0.7 ? 1 : 0;
+      p.set(x, y, colors[Math.min(colors.length - 1, index)]);
+    }
+  }
+  return p;
+}
+
+// Brilho em pixels: núcleo e halo pontilhado (para cogumelos, cristais, runas).
+export function glowDot(p, x, y, radius, core, halo) {
+  for (let j = -radius; j <= radius; j += 1) for (let i = -radius; i <= radius; i += 1) {
+    const d = Math.hypot(i, j);
+    if (d <= radius * 0.45) p.set(x + i, y + j, core);
+    else if (d <= radius && (i + j) % 2 === 0) p.set(x + i, y + j, halo);
+  }
+  return p;
+}

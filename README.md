@@ -171,7 +171,7 @@ O código fica em `src/core/Settings.js` (valores, validação e salvamento) e `
 
 ### Setor de Contenção
 
-Primeiro mapa com cenário completo em pixel art própria, no lugar das formas geométricas. Floresta Bioluminescente, Forja Magmática, Laboratório Criogênico e Cemitério Orbital ainda usam o desenho original.
+Primeiro mapa com cenário completo em pixel art própria, no lugar das formas geométricas.
 
 - **Planta:** avenidas em cruz com faixa central, praça com heliponto no centro (área livre onde os operadores começam), passarela de grade e faixa de perigo no perímetro, e passarelas de serviço ligando cada complexo às avenidas.
 - **Zonas:** Laboratórios (NO), Hangar e garagem (NE), Comando (SO) e Quarentena cercada (SE). Nos mapas maiores aparecem postos avançados: posto de controle, depósito, posto de comunicação, cela de contenção e pátio de veículos.
@@ -188,11 +188,22 @@ Posto de mineração e pesquisa na superfície da Lua, com terreno orgânico em 
 - **Ambiente:** sol baixo com sombras mais longas e duras, crateras com sombra em crescente, cristais de minério pulsando, faróis âmbar, faíscas nos destroços e poeira flutuando em baixa gravidade.
 - **Colisão:** rochas, prédios, veículos e destroços são sólidos; as crateras são atravessáveis.
 
+### Floresta Bioluminescente
+
+Mata alienígena à noite, iluminada pela própria vegetação.
+
+- **Terreno:** musgo com charcos escuros e trechos de raízes, transições pixel a pixel e mata fechada no perímetro.
+- **Locais:** clareira com plataforma de pedra rúnica e um altar de cristal no centro; acampamento da expedição com barracas, gerador e lanternas (NO); bosque de árvores gigantes e cogumelos luminosos (NE); ruínas antigas com arco e pilares rúnicos (SO); e um lago luminoso com vitórias-régias (SE). Trilhas de terra batida ligam a clareira a cada local.
+- **Ambiente:** cogumelos, flores-bulbo e cristais pulsando em ciano, verde-água e magenta, anéis de fungos e esporos no chão, sombras curtas e suaves.
+- **Colisão:** troncos, cogumelos gigantes, rochas, ruínas, barracas e lagos bloqueiam; copas ficam por cima do operador. O arco das ruínas pode ser atravessado.
+
+O gerador de planta compartilhado (`src/maps/siteLayout.js`) monta os mapas novos a partir de uma configuração: chão base, camadas de terreno, locais, trilhas, objetos espalhados, luzes e colisões.
+
 ### Profundidade
 
 Nos mapas com cenário próprio, estruturas, inimigos e operadores são desenhados na ordem da posição no chão: quem está atrás de uma torre ou prédio fica escondido por ele, e o operador encoberto aparece como silhueta translúcida.
 
-Os sprites são desenhados por código na **forja de sprites** (`tools/sprite-forge/`), também em JavaScript puro, com um arquivo por mapa (`containment.js`, `lunar.js`). Abra `tools/sprite-forge/index.html?map=lunar` (ou `?map=containment`) pelo servidor local para ver os sprites e baixar o atlas, que fica em `assets/sprites/maps/<mapa>/`.
+Os sprites são desenhados por código na **forja de sprites** (`tools/sprite-forge/`), também em JavaScript puro, com um arquivo por mapa (`containment.js`, `lunar.js`, `forest.js`…). Abra `tools/sprite-forge/index.html?map=forest` (ou `?map=lunar`, `?map=containment`…) pelo servidor local para ver os sprites e baixar o atlas, que fica em `assets/sprites/maps/<mapa>/`.
 
 ## Status
 

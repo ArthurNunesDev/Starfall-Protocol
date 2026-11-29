@@ -1,12 +1,14 @@
 import { Obstacles } from "../core/Obstacles.js";
 import { getContainmentLayout } from "./containment/layout.js";
 import { getLunarLayout } from "./lunar/layout.js";
+import { getForestLayout } from "./forest/layout.js";
 
 // Obstáculos sólidos de cada mapa com cenário próprio. Nos mapas ainda sem
 // cenário em pixel art, nada bloqueia o movimento.
 const LAYOUTS = Object.freeze({
   containment: getContainmentLayout,
   "lunar-wastes": getLunarLayout,
+  bioforest: getForestLayout,
 });
 
 export function createObstacles(mapId, world) {

@@ -1,0 +1,465 @@
+{
+  "image": "atlas.png",
+  "scale": 2,
+  "frames": {
+    "giant-tree": {
+      "x": 2,
+      "y": 2,
+      "w": 96,
+      "h": 132,
+      "kind": "prop",
+      "ax": 48,
+      "ay": 130
+    },
+    "giant-tree-pink": {
+      "x": 100,
+      "y": 2,
+      "w": 96,
+      "h": 132,
+      "kind": "prop",
+      "ax": 48,
+      "ay": 130
+    },
+    "decal-pond-l": {
+      "x": 198,
+      "y": 2,
+      "w": 152,
+      "h": 96,
+      "kind": "decal"
+    },
+    "ruin-arch": {
+      "x": 352,
+      "y": 2,
+      "w": 92,
+      "h": 76,
+      "kind": "prop",
+      "ax": 46,
+      "ay": 74
+    },
+    "shrine": {
+      "x": 446,
+      "y": 2,
+      "w": 56,
+      "h": 74,
+      "kind": "prop",
+      "ax": 28,
+      "ay": 72
+    },
+    "small-tree": {
+      "x": 504,
+      "y": 2,
+      "w": 48,
+      "h": 70,
+      "kind": "prop",
+      "ax": 24,
+      "ay": 68
+    },
+    "small-tree-b": {
+      "x": 554,
+      "y": 2,
+      "w": 48,
+      "h": 70,
+      "kind": "prop",
+      "ax": 24,
+      "ay": 68
+    },
+    "ruin-pillar": {
+      "x": 604,
+      "y": 2,
+      "w": 26,
+      "h": 66,
+      "kind": "prop",
+      "ax": 13,
+      "ay": 64
+    },
+    "mushroom-cyan": {
+      "x": 632,
+      "y": 2,
+      "w": 56,
+      "h": 64,
+      "kind": "prop",
+      "ax": 28,
+      "ay": 62
+    },
+    "mushroom-pink": {
+      "x": 690,
+      "y": 2,
+      "w": 56,
+      "h": 64,
+      "kind": "prop",
+      "ax": 28,
+      "ay": 62
+    },
+    "vine-stalk": {
+      "x": 748,
+      "y": 2,
+      "w": 30,
+      "h": 64,
+      "kind": "prop",
+      "ax": 15,
+      "ay": 62
+    },
+    "scanner": {
+      "x": 780,
+      "y": 2,
+      "w": 30,
+      "h": 56,
+      "kind": "prop",
+      "ax": 15,
+      "ay": 54
+    },
+    "bulb-cyan": {
+      "x": 812,
+      "y": 2,
+      "w": 22,
+      "h": 50,
+      "kind": "prop",
+      "ax": 11,
+      "ay": 48
+    },
+    "bulb-pink": {
+      "x": 836,
+      "y": 2,
+      "w": 22,
+      "h": 50,
+      "kind": "prop",
+      "ax": 11,
+      "ay": 48
+    },
+    "ruin-pillar-broken": {
+      "x": 860,
+      "y": 2,
+      "w": 26,
+      "h": 48,
+      "kind": "prop",
+      "ax": 13,
+      "ay": 46
+    },
+    "lantern-post": {
+      "x": 888,
+      "y": 2,
+      "w": 16,
+      "h": 48,
+      "kind": "prop",
+      "ax": 8,
+      "ay": 46
+    },
+    "spire-cyan": {
+      "x": 906,
+      "y": 2,
+      "w": 36,
+      "h": 46,
+      "kind": "prop",
+      "ax": 18,
+      "ay": 44
+    },
+    "spire-pink": {
+      "x": 944,
+      "y": 2,
+      "w": 36,
+      "h": 46,
+      "kind": "prop",
+      "ax": 18,
+      "ay": 44
+    },
+    "tent": {
+      "x": 2,
+      "y": 136,
+      "w": 64,
+      "h": 46,
+      "kind": "prop",
+      "ax": 32,
+      "ay": 44
+    },
+    "tent-b": {
+      "x": 68,
+      "y": 136,
+      "w": 64,
+      "h": 46,
+      "kind": "prop",
+      "ax": 32,
+      "ay": 44
+    },
+    "moss-rock-l": {
+      "x": 134,
+      "y": 136,
+      "w": 48,
+      "h": 34,
+      "kind": "prop",
+      "ax": 24,
+      "ay": 32
+    },
+    "ruin-wall": {
+      "x": 184,
+      "y": 136,
+      "w": 84,
+      "h": 34,
+      "kind": "prop",
+      "ax": 42,
+      "ay": 32
+    },
+    "generator": {
+      "x": 270,
+      "y": 136,
+      "w": 40,
+      "h": 34,
+      "kind": "prop",
+      "ax": 20,
+      "ay": 32
+    },
+    "seed-pod": {
+      "x": 312,
+      "y": 136,
+      "w": 34,
+      "h": 34,
+      "kind": "prop",
+      "ax": 17,
+      "ay": 32
+    },
+    "tile-moss-a": {
+      "x": 348,
+      "y": 136,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-moss-b": {
+      "x": 382,
+      "y": 136,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-moss-c": {
+      "x": 416,
+      "y": 136,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-moss-dense": {
+      "x": 450,
+      "y": 136,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-moss-dense-b": {
+      "x": 484,
+      "y": 136,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-soil-a": {
+      "x": 518,
+      "y": 136,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-soil-b": {
+      "x": 552,
+      "y": 136,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-marsh-a": {
+      "x": 586,
+      "y": 136,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-marsh-b": {
+      "x": 620,
+      "y": 136,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-roots-a": {
+      "x": 654,
+      "y": 136,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-roots-b": {
+      "x": 688,
+      "y": 136,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-plate": {
+      "x": 722,
+      "y": 136,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-plate-rune": {
+      "x": 756,
+      "y": 136,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-plate-glow": {
+      "x": 790,
+      "y": 136,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-thicket-a": {
+      "x": 824,
+      "y": 136,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-thicket-b": {
+      "x": 858,
+      "y": 136,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "decal-leaves": {
+      "x": 892,
+      "y": 136,
+      "w": 60,
+      "h": 30,
+      "kind": "decal"
+    },
+    "decal-leaves-b": {
+      "x": 954,
+      "y": 136,
+      "w": 60,
+      "h": 30,
+      "kind": "decal"
+    },
+    "decal-pond-s": {
+      "x": 2,
+      "y": 184,
+      "w": 40,
+      "h": 28,
+      "kind": "decal"
+    },
+    "mushroom-cluster": {
+      "x": 44,
+      "y": 184,
+      "w": 40,
+      "h": 28,
+      "kind": "prop",
+      "ax": 20,
+      "ay": 26
+    },
+    "decal-fungus-ring": {
+      "x": 86,
+      "y": 184,
+      "w": 40,
+      "h": 26,
+      "kind": "decal"
+    },
+    "glow-bush": {
+      "x": 128,
+      "y": 184,
+      "w": 40,
+      "h": 26,
+      "kind": "prop",
+      "ax": 20,
+      "ay": 24
+    },
+    "glow-bush-b": {
+      "x": 170,
+      "y": 184,
+      "w": 40,
+      "h": 26,
+      "kind": "prop",
+      "ax": 20,
+      "ay": 24
+    },
+    "fallen-log": {
+      "x": 212,
+      "y": 184,
+      "w": 84,
+      "h": 26,
+      "kind": "prop",
+      "ax": 42,
+      "ay": 24
+    },
+    "decal-roots": {
+      "x": 298,
+      "y": 184,
+      "w": 70,
+      "h": 24,
+      "kind": "decal"
+    },
+    "decal-spores": {
+      "x": 370,
+      "y": 184,
+      "w": 36,
+      "h": 24,
+      "kind": "decal"
+    },
+    "cargo-crate": {
+      "x": 408,
+      "y": 184,
+      "w": 26,
+      "h": 24,
+      "kind": "prop",
+      "ax": 13,
+      "ay": 22
+    },
+    "moss-rock-m": {
+      "x": 436,
+      "y": 184,
+      "w": 30,
+      "h": 22,
+      "kind": "prop",
+      "ax": 15,
+      "ay": 20
+    },
+    "decal-flowers-cyan": {
+      "x": 468,
+      "y": 184,
+      "w": 30,
+      "h": 20,
+      "kind": "decal"
+    },
+    "decal-flowers-pink": {
+      "x": 500,
+      "y": 184,
+      "w": 30,
+      "h": 20,
+      "kind": "decal"
+    },
+    "decal-flowers-mint": {
+      "x": 532,
+      "y": 184,
+      "w": 30,
+      "h": 20,
+      "kind": "decal"
+    },
+    "decal-steps": {
+      "x": 564,
+      "y": 184,
+      "w": 60,
+      "h": 16,
+      "kind": "decal"
+    },
+    "moss-rock-s": {
+      "x": 626,
+      "y": 184,
+      "w": 18,
+      "h": 14,
+      "kind": "prop",
+      "ax": 9,
+      "ay": 12
+    }
+  }
+}
