@@ -2,6 +2,7 @@ import { MapScenery } from "./MapScenery.js";
 import { getContainmentLayout } from "./containment/layout.js";
 import { getLunarLayout } from "./lunar/layout.js";
 import { getForestLayout } from "./forest/layout.js";
+import { getMagmaLayout } from "./magma/layout.js";
 
 // Cenários em pixel art já prontos. Mapas fora desta lista usam o desenho original.
 // Uma instância por mapa: o atlas é carregado uma vez para os dois modos de jogo.
@@ -24,6 +25,13 @@ const SCENERIES = Object.freeze({
     getLayout: getForestLayout,
     shadow: { alpha: 0.3, skew: -0.35, squash: -0.22 },
     vignette: "1, 10, 9",
+  }),
+  // Calor do magma: sombras curtas, ar avermelhado nas bordas e brasas no ar.
+  "magma-forge": new MapScenery({
+    atlasUrl: new URL("../../assets/sprites/maps/magma/atlas.json", import.meta.url),
+    getLayout: getMagmaLayout,
+    shadow: { alpha: 0.36, skew: -0.45, squash: -0.26 },
+    vignette: "20, 4, 2",
   }),
 });
 

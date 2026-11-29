@@ -197,13 +197,22 @@ Mata alienígena à noite, iluminada pela própria vegetação.
 - **Ambiente:** cogumelos, flores-bulbo e cristais pulsando em ciano, verde-água e magenta, anéis de fungos e esporos no chão, sombras curtas e suaves.
 - **Colisão:** troncos, cogumelos gigantes, rochas, ruínas, barracas e lagos bloqueiam; copas ficam por cima do operador. O arco das ruínas pode ser atravessado.
 
+### Forja Magmática
+
+Complexo industrial construído sobre rocha vulcânica, iluminado pelo magma.
+
+- **Terreno:** basalto em placas com campos de cinza e trechos rachados com magma nas frestas, e um paredão vulcânico no perímetro.
+- **Locais:** plataforma de aço com faixas de perigo no centro; fundição com fornalha de tijolo refratário, cadinho derramando metal, prensa e lingotes incandescentes (NO); refinaria com tanques, torre de resfriamento, tubulações e respiros de vapor (NE); pedreira com pórtico amarelo, vagonetes e trilhos (SO); e uma caldeira com lago de magma e bombas de extração (SE). Caminhos de escória ligam o centro a cada setor.
+- **Ambiente:** magma e brasas com luz tremulando, postes de sódio, chaminés com sinal vermelho, veios de lava e manchas de queimado no chão.
+- **Colisão:** prédios, tanques, rochas e máquinas são sólidos, e os poços de magma não podem ser atravessados. Dá para passar por baixo do pórtico e do cadinho.
+
 O gerador de planta compartilhado (`src/maps/siteLayout.js`) monta os mapas novos a partir de uma configuração: chão base, camadas de terreno, locais, trilhas, objetos espalhados, luzes e colisões.
 
 ### Profundidade
 
 Nos mapas com cenário próprio, estruturas, inimigos e operadores são desenhados na ordem da posição no chão: quem está atrás de uma torre ou prédio fica escondido por ele, e o operador encoberto aparece como silhueta translúcida.
 
-Os sprites são desenhados por código na **forja de sprites** (`tools/sprite-forge/`), também em JavaScript puro, com um arquivo por mapa (`containment.js`, `lunar.js`, `forest.js`…). Abra `tools/sprite-forge/index.html?map=forest` (ou `?map=lunar`, `?map=containment`…) pelo servidor local para ver os sprites e baixar o atlas, que fica em `assets/sprites/maps/<mapa>/`.
+Os sprites são desenhados por código na **forja de sprites** (`tools/sprite-forge/`), também em JavaScript puro, com um arquivo por mapa (`containment.js`, `lunar.js`, `forest.js`, `magma.js`…). Abra `tools/sprite-forge/index.html?map=forest` (ou `?map=lunar`, `?map=containment`…) pelo servidor local para ver os sprites e baixar o atlas, que fica em `assets/sprites/maps/<mapa>/`.
 
 ## Status
 
