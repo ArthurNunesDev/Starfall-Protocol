@@ -67,6 +67,7 @@ Acesse `http://localhost:8000`.
 │   │   ├── Player.js
 │   │   ├── PlayerProfile.js
 │   │   ├── Renderer.js
+│   │   ├── enemyDrops.js
 │   │   └── World.js
 │   ├── maps/
 │   │   ├── MapScenery.js
@@ -89,6 +90,7 @@ Acesse `http://localhost:8000`.
 │       ├── abilityIcons.js
 │       ├── MainMenu.js
 │       ├── MenuBackdrop.js
+│       ├── PauseMenu.js
 │       ├── PixelLogo.js
 │       ├── stickyActions.js
 │       ├── ScreenManager.js
@@ -98,7 +100,8 @@ Acesse `http://localhost:8000`.
     ├── home.css
     ├── main.css
     ├── menu.css
-    └── multiplayer.css
+    ├── multiplayer.css
+    └── pause.css
 ```
 
 ## Planejamento
@@ -125,12 +128,14 @@ Acesse `http://localhost:8000`.
 
 - **Tela inicial:** logotipo em pixel art desenhado por código e, ao fundo, um dos mapas do jogo em "modo demonstração": a câmera passeia pelo cenário enquanto meteoros caem e explodem no chão. O mapa muda a cada visita ao menu, o fundo para durante a partida e fica parado com "reduzir movimento".
 - **Jogar:** duas etapas. Em "Escolha seu operador", a lista fica à esquerda (bloqueados aparecem como silhueta, com o que fazer para liberar) e a vitrine à direita mostra o operador animado, atributos, arma e teclas das habilidades, com a ficha completa a um clique. Em "Escolha a missão", mapa e tamanho da arena ficam na mesma tela, com opção de sortear o mapa. A barra com "Iniciar missão" gruda no rodapé em telas pequenas.
-- **Como jogar:** objetivo, controles, experiência, chefes, pontuação e fim de jogo.
+- **Como jogar:** objetivo, quedas e hordas, controles, pausa e continuar, experiência, chefes, pontuação e fim de jogo.
 - **Jogar online:** criar ou entrar em sala; o código aparece em blocos grandes, fáceis de ditar. No lobby, as vagas do esquadrão mostram quem escolheu o quê ("Você" e "Aliado") e o mapa usa os mesmos cartões do modo solo.
 - **Personagens:** o operador inicial começa desbloqueado; a seleção é salva no perfil. O operador usa spritesheet pixel art com animações direcionais de idle e corrida; os quadros de combate, dano e morte ficam disponíveis para as próximas etapas.
 - **Arsenal:** fica bloqueado até que uma arma seja registrada como desbloqueada.
 - **Índice de inimigos:** fica bloqueado até que o jogador derrote e registre seu primeiro inimigo. Itens bloqueados mostram no menu o que fazer para liberá-los.
 - **Persistência:** perfil de progressão e sessão ativa usam registros separados no LocalStorage.
+- **Pausa (`src/ui/PauseMenu.js`):** **Esc**, **P** ou o botão PAUSAR (também dentro da arena em tela cheia e no celular) param a partida e abrem o menu de pausa com wave, eliminações, tempo e nível, e as opções **Continuar**, **Reiniciar** (pede um segundo clique para confirmar) e **Voltar ao menu**. A música fica mais baixa enquanto está pausado. Trocar de aba no solo pausa sozinho. No co-op a pausa vale para os dois: qualquer um pausa e qualquer um continua.
+- **Continuar:** voltar ao menu pela pausa (ou fechar a página) deixa a partida salva. O menu principal mostra **Continuar** no topo, com a wave, o mapa, o operador e o tempo, e retoma do começo dessa wave com os mesmos aprimoramentos. Ao abrir o jogo, a partida salva não começa sozinha: ela espera no menu. Começar uma partida nova substitui a salva.
 
 ## Multijogador online
 
@@ -213,17 +218,32 @@ A cada nível a partida pausa e aparecem **3 cartas de aprimoramento** para esco
 | Matilha | 2: pets +30% de dano · 3: pets atacam 30% mais rápido · 5: todos os pets +1 nível |
 | Bastião | 2: −10% de dano recebido · 4: +25 de escudo por wave |
 | Agilidade | 2: +8% de velocidade · 4: +20% de cadência enquanto se move |
+| Praga | 2: infecção dura 50% mais · 3: infectados recebem +20% de dano |
 
-- **Combos:** cartas que só aparecem quando você já tem outra, e têm prioridade de aparecer quando liberadas: Tempestade Elétrica (Bobina de Tesla), Chão em Chamas (Combustão), Eco Crítico (Disparo Eco + Ponto Fraco), Carapaça Reativa (Gerador de Escudo), Ímã Total (Ímã de Dados), Lâminas Sanguinárias (Lâminas Orbitais), Chuva Torrencial (Chuva de Meteoros), Alfa da Matilha (2 pets) e Treinador de Campo (qualquer pet).
+- **Combos:** cartas que só aparecem quando você já tem outra, e têm prioridade de aparecer quando liberadas: Tempestade Elétrica (Bobina de Tesla), Chão em Chamas (Combustão), Eco Crítico (Disparo Eco + Ponto Fraco), Carapaça Reativa (Gerador de Escudo), Ímã Total (Ímã de Dados), Lâminas Sanguinárias (Lâminas Orbitais), Chuva Torrencial (Chuva de Meteoros), Pandemia (Nanovírus), Alfa da Matilha (2 pets) e Treinador de Campo (qualquer pet).
 
 | Raridade | Aprimoramentos |
 | --- | --- |
 | Prata | Calibre Pesado, Gatilho Sensível, Botas Propulsoras, Placas Reforçadas, Ímã de Dados, Resfriador Criogênico, Mira Telemétrica, Nanorreparo, Análise de Campo, Amplificador, Olho de Águia, Adrenalina, Coletor Vital, Trevo Quântico, Treinador de Campo*, Ímã Total* |
-| Ouro | Ponto Fraco, Sifão Vital, **Vampirismo** (roubo de vida), Disparo Eco, Blindagem Titânica, Executor, Caçador de Gigantes, Combustão, Bobina de Tesla, Gerador de Escudo, Munição Perfurante, Munição Incendiária, Munição Criogênica, Arco Condutor, Carapaça de Espinhos, **Disparo Múltiplo**, **Campo Radiante**, **Frenesi**, Tempestade Elétrica*, Chão em Chamas*, Eco Crítico*, Carapaça Reativa* e os pets Drone Sentinela, Faro, Drone Médico, Espírito Gélido e Enxame de Nanobots |
-| Prismático | Anjo da Guarda, Lâminas Orbitais, Sobrecarga Infinita, Fúria Berserker, Núcleo Colossal, Chuva de Meteoros, **Pacto de Sangue** (roubo de vida + escudo), Nevasca, **Supernova**, **Chuva Estelar**, **Singularidade**, **Coração Estelar**, Alfa da Matilha*, Lâminas Sanguinárias*, Chuva Torrencial* e os pets Dragãozinho de Plasma e Golias |
+| Ouro | Ponto Fraco, Sifão Vital, **Vampirismo** (roubo de vida), Disparo Eco, Blindagem Titânica, Executor, Caçador de Gigantes, Combustão, Bobina de Tesla, Gerador de Escudo, Munição Perfurante, Munição Incendiária, Munição Criogênica, Arco Condutor, Carapaça de Espinhos, **Disparo Múltiplo**, **Campo Radiante**, **Frenesi**, **Gatilho de Arco**, **Gatilho de Estilhaços**, **Gatilho de Marca**, **Gatilho de Ritmo**, **Nanovírus**, Tempestade Elétrica*, Chão em Chamas*, Eco Crítico*, Carapaça Reativa* e os pets Drone Sentinela, Faro, Drone Médico, Espírito Gélido e Enxame de Nanobots |
+| Prismático | Anjo da Guarda, Lâminas Orbitais, Sobrecarga Infinita, Fúria Berserker, Núcleo Colossal, Chuva de Meteoros, **Pacto de Sangue** (roubo de vida + escudo), Nevasca, **Supernova**, **Chuva Estelar**, **Singularidade**, **Coração Estelar**, **Exército Reanimado**, **Pandemia***, Alfa da Matilha*, Lâminas Sanguinárias*, Chuva Torrencial* e os pets Dragãozinho de Plasma e Golias |
 | Estelar | **Arsenal Estelar**, **Avatar Imortal**, **Cataclismo**, **Eclipse** |
 
 \* combo (exige outra carta).
+
+Inspirados no **Bioprototype** (órgãos ligados em "SE isso, ENTÃO aquilo", vírus que se espalha e exército de carne), com ideias e nomes próprios do Starfall:
+
+| Aprimoramento | Raridade | Efeito |
+| --- | --- | --- |
+| Gatilho de Arco | Ouro | SE a arma der crítico, ENTÃO um arco salta para 3 inimigos (5 no nível 2) com 60% do dano |
+| Gatilho de Estilhaços | Ouro | SE você abater um inimigo, ENTÃO ele solta 4 estilhaços (6 no nível 2) que atravessam 2 inimigos; estilhaço que abate não solta outros |
+| Gatilho de Marca | Ouro | SE for o primeiro acerto num inimigo, ENTÃO ele recebe +35% de dano por 4 s |
+| Gatilho de Ritmo | Ouro | A cada 8 disparos (6 no nível 2), 8 estilhaços (10) saem em volta de você |
+| Nanovírus | Ouro | Acertos da arma infectam (2 de dano por segundo por nível, 4 s); quando um infectado cai, a infecção pula para 2 vizinhos |
+| Pandemia | Prismático (combo do Nanovírus) | Infecção com o dobro de dano, pula para 4 vizinhos e o infectado estoura em esporos |
+| Exército Reanimado | Prismático | 12% de chance de o inimigo abatido voltar como aliado por 10 s (até 8 ao mesmo tempo); não dá experiência |
+
+Nova sinergia **Praga** (Nanovírus, Pandemia, Exército Reanimado e Enxame de Nanobots): 2 cartas, infecção dura 50% mais; 3 cartas, infectados recebem +20% de dano.
 
 Aprimoramentos feitos para enfrentar as hordas:
 
@@ -274,7 +294,7 @@ A tela **Configurações** do menu inicial guarda as preferências no navegador 
 
 - **Interface:** reduzir movimento e tela cheia.
 - **Vídeo:** qualidade gráfica (a baixa desliga luzes, sombras, holofotes, poeira e vinheta dos mapas em pixel art) e contador de FPS.
-- **Combate e HUD:** números de dano, quando exibir a vida dos inimigos (ao sofrer dano, sempre ou nunca), seta do aliado e etiquetas "VOCÊ"/"ALIADO" no co-op.
+- **Combate e HUD:** números de dano, quando exibir a vida dos inimigos (ao sofrer dano, sempre ou nunca), minimapa, seta do aliado e etiquetas "VOCÊ"/"ALIADO" no co-op.
 - **Dados:** restaurar os padrões e apagar o progresso solo (pede um segundo clique para confirmar).
 
 O código fica em `src/core/Settings.js` (valores, validação e salvamento) e `src/ui/SettingsScreen.js` (liga a tela aos valores).
@@ -360,6 +380,9 @@ Os sprites são desenhados por código na **forja de sprites** (`tools/sprite-fo
 - **Desbloqueio de mobs:** Brute desde a wave 1; Spitter entra na 4; Crawler na 16; Bloater na 26, cada um com chance crescente de aparecer.
 - **Chefes:** a cada 5 waves aparece um chefe (Colosso I, II, III…), no canto mais distante do esquadrão. A wave só termina quando ele cai, e cada chefe tem 55% mais vida e 15% mais dano que o anterior. Uma barra de vida aparece no alto da tela.
 - **HUD de wave:** painel fixo no alto, ao centro, com o número da wave, quantos inimigos faltam (ou "derrote o chefe") e a contagem do intervalo.
+- **Minimapa:** no canto superior direito, a arena inteira com as estruturas, a área que a câmera mostra, inimigos (vermelho; Spitters em laranja; grandes e elites maiores, elites em dourado; aliados reanimados em verde), quedas a caminho piscando, hordas com anel âmbar, o chefe como um losango vermelho pulsando, você em ciano e o aliado em amarelo. Dá para desligar nas configurações.
+- **Seta do chefe:** com o Colosso fora da tela, uma seta vermelha maior na borda aponta para ele, com "CHEFE" e a distância.
+- **Elites e Núcleos Estelares:** a partir da wave 3, de 2,5% a 6% dos inimigos que caem são elites (aviso dourado no chão, aura dourada, 3,5× vida, +30% de dano, 20% maiores, barra de vida sempre visível). Ao cair, o elite solta um **Núcleo Estelar**: recolher dá uma escolha extra de aprimoramento para o esquadrão (com mais chance de cartas raras) e cura 2 de vida. A ideia vem dos órgãos que se tira dos inimigos no Bioprototype.
 - **Experiência:** inimigos derrotados soltam bolinhas pequenas de XP (mais bolinhas nos inimigos fortes, 16 no chefe). Perto do operador elas são puxadas como um ímã; no intervalo entre waves, todas vêm sozinhas. Cada nível vale uma escolha de aprimoramento (veja abaixo).
 - **Spawn pelo mapa inteiro (`src/core/enemyDrops.js`):** cada inimigo cai do céu como uma estrela, num ponto sorteado entre três tipos: em volta do esquadrão, logo fora da tela (40%); à vista, a 300–560 de distância (25%); ou em qualquer lugar da arena (35%). Nada cai a menos de 260 de um operador, dentro de estruturas ou em áreas fechadas. Antes da queda aparece uma marca vermelha no chão (~1 s), depois o rastro da estrela e o impacto; o inimigo chega atordoado por 0,35 s.
 - **Multidões:** inimigos vizinhos se afastam um pouco (grade espacial, custo linear), então hordas ficam espalhadas em vez de empilhadas. Inimigos longe recalculam a rota a cada poucos quadros, só o que está na tela é desenhado e, no co-op, o convidado só recebe os inimigos a até 1500 dele. Com mais de 24 inimigos na tela, as barras de vida escondem o texto "vida / máx.".

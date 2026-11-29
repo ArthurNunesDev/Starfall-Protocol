@@ -20,6 +20,7 @@ function target() {
 }
 
 export function updateMusic() {
+  audio.setDucked(document.body.classList.contains("game-paused") && document.body.dataset.activeScreen === "game-screen");
   const id = target();
   if (!id || id === requested) return;
   requested = id;

@@ -121,3 +121,4 @@ body.touch-mode .augment-hint { display: none; }
   .augment-card__tags, .augment-card__traits, .augment-card__requires { display: none; }
   .augment-card__unlock { grid-column: 2; font-size: .6rem; }
 }
+.augment-eyebrow--core { color: #ffd36b; text-shadow: 0 0 12px rgba(255, 211, 107, .45); }

@@ -30,6 +30,21 @@ export class GameSession {
     }
   }
 
+  // Resumo da partida salva para o botão "Continuar" do menu (ou null).
+  summary() {
+    const session = this.load();
+    if (!session) return null;
+    return {
+      characterId: session.characterId || "operator-01",
+      mapId: session.mapId || "containment",
+      mapSizeId: session.mapSizeId || "medium",
+      elapsedTime: session.elapsedTime,
+      wave: Number.isFinite(session.experience?.wave) ? session.experience.wave : 1,
+      level: Number.isFinite(session.experience?.level) ? session.experience.level : 1,
+      kills: Number.isFinite(session.experience?.kills) ? session.experience.kills : 0,
+    };
+  }
+
   save(session) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({

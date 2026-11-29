@@ -1,6 +1,7 @@
 import { OPERATORS } from "../data/operators.js";
 import { MAPS } from "../data/maps.js";
 import { OperatorSheet } from "./OperatorSheet.js";
+import { pauseMenu } from "./PauseMenu.js";
 
 export class MainMenu {
   #screenManager;
@@ -21,6 +22,16 @@ export class MainMenu {
     document.addEventListener("click", this.#handleClick);
     document.addEventListener("keydown", this.#handleKeydown);
     document.addEventListener("fullscreenchange", this.#handleFullscreenChange);
+    // Trocar de aba ou minimizar no meio da partida solo: pausa sozinha.
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden" && !this.#onlineMatch && this.#game.isRunning && !this.#game.isPaused
+        && this.#screenManager.currentScreen === "game-screen") this.#pauseGame();
+    });
+    pauseMenu.bind({
+      resume: () => this.#resumeGame(),
+      restart: () => this.#restartFromPause(),
+      menu: () => this.#menuFromPause(),
+    });
     this.#renderCharacterSelection();
     this.#refreshArchives();
 
@@ -52,6 +63,31 @@ export class MainMenu {
     }
 
     const actionButton = event.target.closest("[data-action]");
+    if (actionButton?.dataset.action === "pause-game") {
+      if (pauseMenu.isOpen) this.#resumeGame();
+      else this.#pauseGame();
+      return;
+    }
+
+    // Volta para a última partida salva (mesmo operador, mapa, wave e aprimoramentos).
+    if (actionButton?.dataset.action === "continue-game") {
+      this.#game.endSession({ keepSaved: true });
+      if (!this.#game.restoreSession()) {
+        this.#refreshContinue();
+        return;
+      }
+      this.#screenManager.show("game-screen");
+      try {
+        this.#game.start();
+      } catch (error) {
+        this.#game.endSession();
+        this.#screenManager.show("main-menu");
+        this.#refreshContinue();
+        console.error("Não foi possível retomar a partida:", error);
+      }
+      return;
+    }
+
     if (actionButton?.dataset.action === "enter-game") {
       this.#renderCharacterSelection();
       this.#screenManager.show("character-select-screen");
@@ -100,6 +136,8 @@ export class MainMenu {
       }
       this.#screenManager.show("game-screen");
       try {
+        // Partida nova substitui a que estava salva em "Continuar".
+        this.#game.endSession();
         this.#game.start(profile.selectedCharacter, this.#selectedMapId, this.#selectedMapSizeId);
       } catch (error) {
         this.#game.endSession();
@@ -145,9 +183,18 @@ export class MainMenu {
       }
     }
 
+    // Esc ou P na partida: abre ou fecha a pausa.
+    if (this.#screenManager.currentScreen === "game-screen" && !event.repeat
+      && (event.key === "Escape" || event.code === "KeyP")) {
+      event.preventDefault();
+      if (pauseMenu.isOpen) this.#resumeGame();
+      else this.#pauseGame();
+      return;
+    }
+
     if (event.key === "Escape" && this.#screenManager.currentScreen !== "main-menu"
       && this.#screenManager.currentScreen !== "startup-screen") {
-      if (["game-screen", "death-screen"].includes(this.#screenManager.currentScreen)) this.#leaveMatch();
+      if (this.#screenManager.currentScreen === "death-screen") this.#leaveMatch();
       else if (this.#screenManager.currentScreen === "multiplayer-screen") this.#multiplayer?.leave();
       this.#refreshArchives();
       this.#screenManager.show("main-menu");
@@ -172,6 +219,63 @@ export class MainMenu {
     button.textContent = isFullscreen ? "SAIR DA TELA CHEIA" : "TELA CHEIA";
     button.setAttribute("aria-label", isFullscreen ? "Sair da tela cheia" : "Expandir mapa para tela cheia");
   };
+
+  get #onlineMatch() { return this.#multiplayer?.active === true && this.#multiplayer.inMatch === true; }
+
+  #pauseGame() {
+    if (this.#screenManager.currentScreen !== "game-screen") return;
+    if (this.#onlineMatch) {
+      this.#multiplayer.setPaused(true);
+      pauseMenu.open({ stats: this.#multiplayer.pauseSummary, online: true });
+      return;
+    }
+    if (!this.#game.isRunning) return;
+    this.#game.setPaused(true);
+    pauseMenu.open({ stats: this.#game.pauseSummary });
+  }
+
+  #resumeGame() {
+    if (this.#onlineMatch) this.#multiplayer.setPaused(false);
+    else this.#game.setPaused(false);
+    pauseMenu.close();
+  }
+
+  #restartFromPause() {
+    pauseMenu.close();
+    if (this.#onlineMatch) {
+      this.#multiplayer.requestRestart();
+      return;
+    }
+    this.#game.restart();
+  }
+
+  // Voltar ao menu: no solo a partida fica salva para "Continuar".
+  #menuFromPause() {
+    pauseMenu.close();
+    if (this.#onlineMatch) this.#leaveMatch();
+    else this.#game.suspend();
+    this.#refreshArchives();
+    this.#screenManager.show("main-menu");
+  }
+
+  // Botão "Continuar": aparece com o resumo da partida salva e vira a opção principal.
+  #refreshContinue() {
+    const button = document.querySelector('[data-action="continue-game"]');
+    const play = document.querySelector("[data-play-button]");
+    if (!button) return;
+    const saved = this.#game.savedSession;
+    button.hidden = !saved;
+    play?.classList.toggle("home-item--primary", !saved);
+    const playHint = document.querySelector("[data-play-hint]");
+    if (playHint) playHint.textContent = saved ? "Nova partida (substitui a salva)" : "Escolha um operador e um mapa";
+    if (!saved) return;
+    const map = MAPS.find((entry) => entry.id === saved.mapId);
+    const operator = OPERATORS.find((entry) => entry.id === saved.characterId);
+    const total = Math.floor(saved.elapsedTime);
+    const time = `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+    const hint = button.querySelector("[data-continue-hint]");
+    if (hint) hint.textContent = `Wave ${saved.wave} em ${map?.name ?? "arena"}, com ${operator?.name ?? "operador"} (${time})`;
+  }
 
   // Sai da partida atual, avisando o aliado se for uma partida online.
   #leaveMatch() {
@@ -226,6 +330,7 @@ export class MainMenu {
   }
 
   #refreshArchives() {
+    this.#refreshContinue();
     const profile = this.#profile.getProfile();
     this.#renderArchive("weapons", profile.unlockedWeapons);
     this.#renderArchive("enemies", profile.defeatedEnemies);

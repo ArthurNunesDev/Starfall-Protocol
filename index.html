@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="./styles/multiplayer.css">
   <link rel="stylesheet" href="./styles/touch.css">
   <link rel="stylesheet" href="./styles/augments.css">
+  <link rel="stylesheet" href="./styles/pause.css">
   <link rel="stylesheet" href="./styles/home.css">
   <link rel="stylesheet" href="./styles/flow.css">
 </head>
@@ -48,10 +49,15 @@
           <p class="home__tagline">Meteoros trazem criaturas para a arena. Segure a linha wave após wave e escolha como ficar mais forte.</p>
         </header>
         <nav class="home-nav" aria-label="Menu principal">
-          <button class="home-item home-item--primary" type="button" data-action="enter-game">
+          <button class="home-item home-item--primary home-item--continue" type="button" data-action="continue-game" hidden>
+            <span class="home-item__cursor" aria-hidden="true"></span>
+            <span class="home-item__label">Continuar</span>
+            <small class="home-item__hint" data-continue-hint>Volta para a última partida</small>
+          </button>
+          <button class="home-item home-item--primary" type="button" data-action="enter-game" data-play-button>
             <span class="home-item__cursor" aria-hidden="true"></span>
             <span class="home-item__label">Jogar</span>
-            <small class="home-item__hint">Escolha um operador e um mapa</small>
+            <small class="home-item__hint" data-play-hint>Escolha um operador e um mapa</small>
           </button>
           <button class="home-item" type="button" data-screen="multiplayer-screen">
             <span class="home-item__cursor" aria-hidden="true"></span>
@@ -100,7 +106,8 @@
         <dl class="rules-list">
           <div><dt>Objetivo</dt><dd>Cada wave termina quando você elimina a cota de inimigos mostrada no topo da tela. Depois vem uma pausa curta e a próxima wave, com cada vez mais inimigos. Se o tempo da wave acabar, ela avança mesmo assim e quem sobrou continua na arena.</dd></div>
           <div><dt>Quedas e hordas</dt><dd>Os inimigos caem do céu em qualquer ponto do mapa, muitos de uma vez no começo de cada wave. Uma marca vermelha no chão mostra onde cada um vai cair. Hordas caem juntas com marcas âmbar, um aviso no topo da tela e setas na borda apontando para elas.</dd></div>
-          <div><dt>Controles</dt><dd>Mova com <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> ou as setas. A arma mira e atira sozinha no inimigo mais próximo (nas configurações dá para trocar por mira com o mouse). As habilidades do operador ficam em <kbd>Q</kbd> <kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd>. No celular, use o direcional e os botões na tela.</dd></div>
+          <div><dt>Controles</dt><dd>Mova com <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> ou as setas. A arma mira e atira sozinha no inimigo mais próximo (nas configurações dá para trocar por mira com o mouse). As habilidades do operador ficam em <kbd>Q</kbd> <kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd>. <kbd>Esc</kbd> ou <kbd>P</kbd> pausam a partida. No celular, use o direcional, os botões na tela e PAUSAR no alto.</dd></div>
+          <div><dt>Pausa e continuar</dt><dd>Na pausa dá para continuar, reiniciar ou voltar ao menu. Ao voltar ao menu (ou fechar a página), a partida fica salva e aparece em <strong>Continuar</strong> no menu principal. No cooperativo a pausa vale para os dois.</dd></div>
           <div><dt>Experiência</dt><dd>Inimigos derrotados deixam orbes de experiência no chão. Passe perto para coletar. A cada nível, escolha um entre três aprimoramentos; se nenhum servir, sorteie outros. O jogo para enquanto você escolhe. As cartas vão de Prata a Estelar, a mais forte, garantida a cada 10 níveis.</dd></div>
           <div><dt>Chefes</dt><dd>A cada 5 waves surge um Colosso, mais forte a cada aparição. Derrotá-lo dá mais um sorteio de aprimoramentos.</dd></div>
           <div><dt>Pontuação</dt><dd>Sua pontuação é a wave alcançada e o total de eliminações. Derrotar um tipo de inimigo pela primeira vez o registra no índice e pode liberar um novo operador.</dd></div>
@@ -419,6 +426,10 @@
                 <button class="small-action" type="button" data-setting-choice="enemyHealthBars" data-value="never">NUNCA</button>
               </span>
             </div>
+            <label class="setting-row" for="setting-minimap">
+              <span><strong>MINIMAPA</strong><small>Mostra a arena inteira no canto: inimigos, chefe, hordas e aliado.</small></span>
+              <input id="setting-minimap" type="checkbox" data-setting-toggle="minimap">
+            </label>
             <label class="setting-row" for="setting-arrow">
               <span><strong>SETA DO ALIADO</strong><small>No co-op, indica a direção do aliado quando ele sai da tela.</small></span>
               <input id="setting-arrow" type="checkbox" data-setting-toggle="allyArrow">
@@ -463,11 +474,12 @@
     <section class="screen game-screen" id="game-screen" aria-labelledby="game-title" hidden>
       <div class="game-topbar">
         <div><p class="eyebrow">PROTOCOLO // ÁREA DE TESTE</p><h2 class="game-title" id="game-title">ZONA DE OPERAÇÃO <span>01</span></h2></div>
-        <button class="game-exit-button" type="button" data-screen="main-menu">ABORTAR TESTE <span aria-hidden="true">×</span></button>
+        <button class="game-exit-button" type="button" data-action="pause-game" aria-label="Pausar a partida">PAUSAR <span aria-hidden="true">❚❚</span></button>
       </div>
       <div class="game-viewport">
         <canvas id="game-canvas" aria-label="Arena de combate. Use W, A, S, D ou as setas para movimentar. Use WASD para mover e Q, Z, X, C e V para as habilidades do operador selecionado."></canvas>
         <button class="game-fullscreen-button" type="button" data-action="game-fullscreen" aria-label="Expandir mapa para tela cheia">TELA CHEIA <span aria-hidden="true">⛶</span></button>
+        <button class="game-pause-button" type="button" data-action="pause-game" aria-label="Pausar a partida">PAUSAR <span aria-hidden="true">❚❚</span></button>
         <div class="game-viewport__corner game-viewport__corner--tl" aria-hidden="true"></div>
         <div class="game-viewport__corner game-viewport__corner--tr" aria-hidden="true"></div>
         <div class="game-viewport__corner game-viewport__corner--bl" aria-hidden="true"></div>

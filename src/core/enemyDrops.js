@@ -5,13 +5,14 @@ import { additive, glow, ring, rgba, sparks, easeOut, TAU } from "./fx.js";
 
 const WARN = "255,92,80";
 const HORDE = "255,176,64";
+const ELITE = "255,214,110";
 const STREAK_SHARE = 0.42;
 
 // Marca no chão: elipse tracejada que se fecha sobre o ponto de queda.
 export function drawDropMarker(ctx, drop, time) {
   const t = Math.max(0, Math.min(1, 1 - drop.timer / drop.duration));
-  const rgb = drop.horde ? HORDE : WARN;
-  const base = drop.horde ? 26 : 18;
+  const rgb = drop.elite ? ELITE : drop.horde ? HORDE : WARN;
+  const base = drop.horde || drop.elite ? 26 : 18;
   const radius = base * (1.7 - 0.7 * easeOut(t));
   const pulse = 0.5 + 0.5 * Math.sin(time * 14 + drop.x * 0.05);
   ctx.save();
@@ -48,8 +49,8 @@ export function drawDropStreak(ctx, drop) {
   const fall = 1 - p * p;
   const x = drop.x + fall * 150;
   const y = drop.y - fall * 380;
-  const rgb = drop.horde ? HORDE : WARN;
-  const size = drop.horde ? 1.3 : 1;
+  const rgb = drop.elite ? ELITE : drop.horde ? HORDE : WARN;
+  const size = drop.horde || drop.elite ? 1.3 : 1;
   additive(ctx, () => {
     ctx.lineCap = "round";
     ctx.strokeStyle = rgba(rgb, 0.22);
@@ -80,6 +81,27 @@ export function drawImpact(ctx, impact) {
     ring(ctx, impact.x, impact.y, size * easeOut(t), 3, impact.horde ? HORDE : "255,150,120", 1 - t);
     sparks(ctx, impact.x, impact.y, impact.seed, impact.horde ? 10 : 6, t, size, "255,220,190", 2);
   });
+}
+
+// Núcleo Estelar (solto por elites): losango dourado girando, com brilho.
+export function drawCore(ctx, core) {
+  const bob = Math.sin(core.phase * 1.4) * 3;
+  const spin = Math.cos(core.phase);
+  const x = Math.round(core.x); const y = Math.round(core.y - 10 + bob);
+  const half = Math.max(1.5, Math.abs(spin) * 7);
+  ctx.save();
+  ctx.fillStyle = "rgba(0, 0, 0, .3)";
+  ctx.beginPath(); ctx.ellipse(core.x, core.y + 4, 8, 3, 0, 0, TAU); ctx.fill();
+  additive(ctx, () => glow(ctx, x, y, 26, ELITE, 0.55 + 0.2 * Math.sin(core.phase * 3)));
+  ctx.fillStyle = spin > 0 ? "#ffd56b" : "#e9a93a";
+  ctx.beginPath(); ctx.moveTo(x, y - 11); ctx.lineTo(x + half, y); ctx.lineTo(x, y + 11); ctx.lineTo(x - half, y); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#fff6d8";
+  ctx.beginPath(); ctx.moveTo(x, y - 7); ctx.lineTo(x + half * 0.45, y - 1); ctx.lineTo(x, y + 2); ctx.lineTo(x - half * 0.45, y - 1); ctx.closePath(); ctx.fill();
+  // Faísca girando em volta.
+  const angle = core.phase * 2.2;
+  ctx.fillStyle = "#fffbe8";
+  ctx.fillRect(Math.round(x + Math.cos(angle) * 15) - 1, Math.round(y + Math.sin(angle) * 6) - 1, 2, 2);
+  ctx.restore();
 }
 
 // Ponto fica dentro da área visível (com folga)?

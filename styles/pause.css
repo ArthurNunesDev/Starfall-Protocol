@@ -1,0 +1,63 @@
+/* Menu de pausa (sobre a arena, dentro da área do jogo). */
+.pause-overlay {
+  position: absolute; inset: 0; z-index: 12; display: grid; place-items: center; padding: 16px;
+  background: radial-gradient(circle at 50% 45%, rgba(8, 20, 38, .74), rgba(2, 6, 12, .92));
+  backdrop-filter: blur(3px);
+  overflow-y: auto;
+}
+.pause-overlay[hidden] { display: none; }
+.pause-panel {
+  position: relative; display: grid; gap: 18px; width: min(420px, 100%); padding: 24px 24px 20px;
+  border: 1px solid rgba(105, 229, 245, .4); background: rgba(4, 10, 20, .94);
+  box-shadow: 0 0 40px rgba(105, 229, 245, .1), inset 0 0 0 1px rgba(255, 255, 255, .03);
+  animation: pause-in .18s ease-out both;
+}
+/* Cantoneiras, como as da área do jogo. */
+.pause-panel::before, .pause-panel::after { position: absolute; width: 14px; height: 14px; content: ""; border: 2px solid var(--color-cyan, #69e5f5); }
+.pause-panel::before { top: -2px; left: -2px; border-right: 0; border-bottom: 0; }
+.pause-panel::after { right: -2px; bottom: -2px; border-left: 0; border-top: 0; }
+
+.pause-header { display: flex; align-items: center; gap: 14px; }
+.pause-glyph { display: flex; gap: 5px; }
+.pause-glyph i { display: block; width: 7px; height: 24px; background: var(--color-cyan, #69e5f5); box-shadow: 0 0 12px rgba(105, 229, 245, .55); }
+.pause-title { margin: 0; color: #f0f8ff; font-family: "Barlow Condensed", sans-serif; font-size: 2.1rem; font-weight: 700; letter-spacing: .12em; line-height: 1; text-transform: uppercase; }
+
+.pause-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin: 0; background: rgba(105, 229, 245, .16); border: 1px solid rgba(105, 229, 245, .16); }
+.pause-stat { display: grid; gap: 3px; padding: 9px 8px; background: rgba(6, 14, 27, .96); text-align: center; }
+.pause-stat__label { color: #7f93a6; font-size: .6rem; font-weight: 600; }
+.pause-stat__value { margin: 0; color: #e8f6ff; font-family: "Rajdhani", sans-serif; font-size: 1.25rem; font-weight: 700; line-height: 1; }
+
+.pause-actions { display: grid; gap: 8px; }
+.pause-button {
+  display: grid; gap: 2px; padding: 11px 14px; border: 1px solid rgba(165, 190, 210, .28); background: rgba(10, 22, 38, .8);
+  color: #d6e4ef; font: inherit; text-align: left; cursor: pointer; transition: border-color .12s ease, background .12s ease, transform .12s ease;
+}
+.pause-button__label { font-family: "Barlow Condensed", sans-serif; font-size: 1.25rem; font-weight: 600; letter-spacing: .04em; line-height: 1.1; }
+.pause-button__hint { color: #7f93a6; font-size: .68rem; }
+.pause-button:hover, .pause-button:focus-visible { border-color: rgba(164, 245, 255, .8); background: rgba(16, 44, 62, .85); transform: translateX(3px); outline: none; }
+.pause-button:focus-visible { box-shadow: inset 0 0 0 1px rgba(164, 245, 255, .6); }
+.pause-button--primary { border-color: rgba(105, 229, 245, .75); background: linear-gradient(90deg, rgba(36, 120, 140, .55), rgba(12, 40, 58, .8)); }
+.pause-button--primary .pause-button__label { color: #f2feff; }
+.pause-button--primary .pause-button__hint { color: #9fdbe6; }
+.pause-button.is-confirming { border-color: rgba(255, 150, 90, .9); background: rgba(70, 26, 16, .75); }
+.pause-button.is-confirming .pause-button__label { color: #ffd2b0; }
+.pause-button.is-confirming .pause-button__hint { color: #ffb38a; }
+.pause-note { margin: 0; color: #8fa6b8; font-size: .72rem; line-height: 1.4; }
+
+@keyframes pause-in { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
+body.reduce-motion .pause-panel { animation: none; }
+
+/* Em tela cheia a barra de cima some: o botão de pausa aparece dentro da arena. */
+.game-pause-button { display: none; }
+.game-viewport:fullscreen .game-pause-button {
+  position: absolute; z-index: 20; top: 20px; right: 168px; display: inline-flex; align-items: center; gap: 7px; padding: 9px 13px;
+  border: 1px solid rgba(105, 229, 245, .72); background: rgba(5, 11, 22, .96); color: #e8fbff; cursor: pointer; font-size: .68rem; font-weight: 700; letter-spacing: .12em;
+}
+
+@media (max-height: 520px) {
+  .pause-panel { gap: 12px; padding: 16px 18px 14px; }
+  .pause-title { font-size: 1.6rem; }
+  .pause-button { padding: 8px 12px; }
+  .pause-button__label { font-size: 1.05rem; }
+  .pause-note { display: none; }
+}

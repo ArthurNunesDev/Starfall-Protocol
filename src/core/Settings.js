@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   enemyHealthBars: "damaged",
   allyArrow: true,
   nameTags: true,
+  minimap: true,
   // "auto": mira sozinha no inimigo mais próximo; "mouse": a arma segue o cursor.
   // (Chave nova: quem tinha salvo a opção antiga volta para o padrão automático.)
   weaponAim: "auto",

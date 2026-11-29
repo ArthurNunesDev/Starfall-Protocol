@@ -1,7 +1,7 @@
 import { Enemy } from "./Enemy.js";
 import { drawXpGem } from "./xpGems.js";
 import { seedFrom } from "./fx.js";
-import { drawDropMarker, drawDropStreak, drawImpact, inView } from "./enemyDrops.js";
+import { drawCore, drawDropMarker, drawDropStreak, drawImpact, inView } from "./enemyDrops.js";
 import { WaveDirector, WAVE_PHASES, bossNumber, bossTitle, isBossWave, pickEnemyType, MAX_WAVES } from "./WaveDirector.js";
 
 // Spawn pelo mapa inteiro: cada inimigo cai do céu num ponto sorteado.
@@ -30,6 +30,11 @@ const SEPARATION_CELL = 56;
 const SEPARATION_STRENGTH = 0.35;
 // No co-op, o convidado só recebe inimigos até esta distância dele.
 const NET_RADIUS = 1500;
+// Elites (a partir da wave 3) e o Núcleo Estelar que eles soltam: recolher um
+// núcleo dá uma escolha de aprimoramento extra para o esquadrão (como um nível).
+const ELITE_FROM_WAVE = 3;
+const CORE_MAGNET = 170;
+const CORE_HEAL = 2;
 
 // Experiência para passar do nível atual: rápido no começo, mais longo depois.
 export function xpForLevel(level) {
@@ -95,6 +100,9 @@ export class EnemyManager {
   #hordes = 0;
   #nextDropId = 1;
   #landedIds = new Set();
+  #cores = [];
+  #pendingBonus = 0;
+  #coresCollected = 0;
 
   constructor(assets, onEnemyDefeated = null, mapMultiplier = 1) {
     this.#assets = assets;
@@ -146,7 +154,14 @@ export class EnemyManager {
       if (enemy.isAlly && !enemy.dead) {
         enemy.allyTimer = Math.max(0, enemy.allyTimer - deltaTime);
         if (enemy.allyTimer <= 0) {
+          // Reanimado: o tempo acabou e ele se desfaz (sem experiência).
+          if (enemy.summoned && enemy.type !== "bloater") {
+            enemy.dead = true; enemy.removed = true; enemy.defeatReported = true; enemy.killCounted = true;
+            this.#addImpact(enemy.x, enemy.y, false);
+            continue;
+          }
           if (enemy.type === "bloater") {
+            if (enemy.summoned) { enemy.defeatReported = true; enemy.killCounted = true; }
             this.#reportDefeat(enemy);
             for (const target of this.#enemies) {
               if (target === enemy || target.isAlly || target.dead) continue;
@@ -237,7 +252,9 @@ export class EnemyManager {
   #reportDefeat(enemy) {
     if (!enemy || enemy.defeatReported) return;
     enemy.defeatReported = true;
+    if (enemy.summoned) return;
     this.#dropExperience(enemy);
+    if (enemy.elite) this.#cores.push({ x: enemy.x, y: enemy.y, vx: (Math.random() - 0.5) * 120, vy: -60 - Math.random() * 60, phase: Math.random() * 6, pulled: false });
     this.#onEnemyDefeated?.(enemy);
   }
 
@@ -294,6 +311,52 @@ export class EnemyManager {
       }
     }
     this.#xpOrbs = this.#xpOrbs.filter((orb) => !orb.collected);
+    this.#updateCores(players, deltaTime, vacuum);
+  }
+
+  // Núcleo Estelar: puxado de mais longe, cura um pouco e vale uma escolha extra.
+  #updateCores(players, deltaTime, vacuum) {
+    if (!this.#cores.length) return;
+    for (const core of this.#cores) {
+      core.phase += deltaTime * 3;
+      const player = nearestPlayer(core, players);
+      const distance = player ? Math.hypot(player.x - core.x, player.y - core.y) : Infinity;
+      if (player && (vacuum || core.pulled || distance <= CORE_MAGNET * (player.magnetMultiplier ?? 1))) {
+        core.pulled = true;
+        core.pullSpeed = Math.min(700, (core.pullSpeed ?? 120) + deltaTime * 700);
+        const step = Math.min(distance, core.pullSpeed * deltaTime);
+        core.x += ((player.x - core.x) / Math.max(0.001, distance)) * step;
+        core.y += ((player.y - core.y) / Math.max(0.001, distance)) * step;
+      } else {
+        core.x += core.vx * deltaTime; core.y += core.vy * deltaTime;
+        const drag = Math.exp(-4 * deltaTime); core.vx *= drag; core.vy *= drag;
+      }
+      if (!player || Math.hypot(player.x - core.x, player.y - core.y) > player.radius + 14) continue;
+      core.collected = true;
+      player.heal?.(CORE_HEAL);
+      this.#pendingBonus += 1;
+      this.#coresCollected += 1;
+    }
+    this.#cores = this.#cores.filter((core) => !core.collected);
+  }
+
+  // Escolhas extras vindas de núcleos recolhidos desde a última consulta.
+  takeBonusPicks() {
+    const count = this.#pendingBonus;
+    this.#pendingBonus = 0;
+    return count;
+  }
+
+  // Reanimação: um inimigo abatido volta como aliado temporário.
+  raiseAlly(enemy, duration = 10) {
+    if (!enemy || enemy.type === "boss" || enemy.summoned) return null;
+    const ally = this.spawn(enemy.type, enemy.x, enemy.y);
+    if (!ally) return null;
+    ally.summoned = true;
+    ally.convertToAlly(duration);
+    ally.health = ally.maxHealth * 0.6;
+    this.#addImpact(enemy.x, enemy.y, false);
+    return ally;
   }
 
   // Ímã Total: todas as bolinhas do mapa passam a voar até o operador mais próximo.
@@ -360,7 +423,8 @@ export class EnemyManager {
   #queueDrop(players, world, type, delay = 0) {
     const option = this.#pickMode();
     const point = this.#findDropPoint(players, world, option.mode, option.min, option.max);
-    this.#drops.push({ id: this.#nextDropId++, type, x: point.x, y: point.y, timer: DROP_TIME + delay, duration: DROP_TIME + delay, horde: false });
+    const elite = this.wave >= ELITE_FROM_WAVE && type !== "boss" && Math.random() < Math.min(0.06, 0.022 + this.wave * 0.0012);
+    this.#drops.push({ id: this.#nextDropId++, type, x: point.x, y: point.y, timer: DROP_TIME + delay, duration: DROP_TIME + delay, horde: false, elite });
   }
 
   // Horda: um grupo grande cai junto, num círculo, com aviso maior.
@@ -388,6 +452,7 @@ export class EnemyManager {
       drop.timer -= deltaTime;
       if (drop.timer > 0) continue;
       const enemy = this.spawn(drop.type, drop.x, drop.y);
+      if (drop.elite) enemy?.makeElite();
       enemy?.applyStun(LANDING_STUN);
       this.#addImpact(drop.x, drop.y, drop.horde);
     }
@@ -530,6 +595,7 @@ export class EnemyManager {
 
   renderGroundLayer(ctx, view = null) {
     for (const orb of this.#xpOrbs) if (inView(view, orb.x, orb.y, 20)) this.#renderOrb(ctx, orb);
+    for (const core of this.#cores) if (inView(view, core.x, core.y, 40)) drawCore(ctx, core);
     const time = performance.now() / 1000;
     for (const drop of this.#drops) if (inView(view, drop.x, drop.y, 60)) drawDropMarker(ctx, drop, time);
   }
@@ -544,6 +610,7 @@ export class EnemyManager {
   // Hordas avisadas há pouco (para o HUD apontar onde vão cair).
   get hordeMarkers() { return this.#hordeMarkers; }
   get pendingDrops() { return this.#drops.length; }
+  get drops() { return this.#drops; }
 
   // Cristal de experiência (ver xpGems.js).
   #renderOrb(ctx, orb) {
@@ -576,7 +643,9 @@ export class EnemyManager {
     const near = (x, y) => !viewer || Math.hypot(x - viewer.x, y - viewer.y) <= NET_RADIUS;
     return {
       e: this.#enemies.filter((enemy) => !enemy.removed && (enemy.type === "boss" || near(enemy.x, enemy.y))).map((enemy) => enemy.netState),
-      d: this.#drops.filter((drop) => near(drop.x, drop.y)).map((drop) => [drop.id, Math.round(drop.x), Math.round(drop.y), Math.round(drop.timer * 100) / 100, Math.round(drop.duration * 100) / 100, drop.horde ? 1 : 0]),
+      d: this.#drops.filter((drop) => near(drop.x, drop.y)).map((drop) => [drop.id, Math.round(drop.x), Math.round(drop.y), Math.round(drop.timer * 100) / 100, Math.round(drop.duration * 100) / 100, drop.horde ? 1 : 0, drop.elite ? 1 : 0]),
+      cr: this.#cores.map((core) => [Math.round(core.x), Math.round(core.y)]),
+      cc: this.#coresCollected,
       hm: this.#hordeMarkers.map((marker) => [Math.round(marker.x), Math.round(marker.y), Math.round(marker.timer * 10) / 10]),
       hz: this.#hordes,
       p: this.#projectiles.map((projectile) => [
@@ -627,10 +696,15 @@ export class EnemyManager {
         this.#addImpact(drop.x, drop.y, drop.horde);
         this.#landedIds.add(drop.id);
       }
-      this.#drops = state.d.filter((data) => Array.isArray(data) && !this.#landedIds.has(data[0])).map(([id, x, y, timer, duration, horde]) => ({
-        id, x: Number(x) || 0, y: Number(y) || 0, timer: Math.max(0, Number(timer) || 0), duration: Math.max(0.1, Number(duration) || DROP_TIME), horde: horde === 1,
+      this.#drops = state.d.filter((data) => Array.isArray(data) && !this.#landedIds.has(data[0])).map(([id, x, y, timer, duration, horde, elite]) => ({
+        id, x: Number(x) || 0, y: Number(y) || 0, timer: Math.max(0, Number(timer) || 0), duration: Math.max(0.1, Number(duration) || DROP_TIME), horde: horde === 1, elite: elite === 1,
       }));
     }
+    if (Array.isArray(state.cr)) {
+      const previous = this.#cores;
+      this.#cores = state.cr.map(([x, y], index) => ({ x: Number(x) || 0, y: Number(y) || 0, phase: previous[index]?.phase ?? Math.random() * 6 }));
+    }
+    if (Number.isFinite(state.cc)) this.#coresCollected = state.cc;
     if (Array.isArray(state.hm)) {
       this.#hordeMarkers = state.hm.map(([x, y, timer]) => ({ x: Number(x) || 0, y: Number(y) || 0, timer: Math.max(0, Number(timer) || 0) }));
     }
@@ -664,6 +738,7 @@ export class EnemyManager {
       projectile.y += projectile.vy * deltaTime;
     }
     for (const orb of this.#xpOrbs) orb.phase += deltaTime * 3;
+    for (const core of this.#cores) core.phase += deltaTime * 3;
     for (const drop of this.#drops) {
       drop.timer -= deltaTime;
       if (drop.timer > 0) continue;
@@ -709,7 +784,7 @@ export class EnemyManager {
   get allTargets() { return this.#enemies.filter((enemy) => !enemy.dead && !enemy.removed); }
   get count() { return this.#enemies.length; }
   get experienceSnapshot() { return { experience: this.#experience, level: this.#level, xpToNext: this.#xpToNext, wave: this.wave, kills: this.#kills }; }
-  get experienceState() { return { current: Math.floor(this.#experience), required: this.#xpToNext, level: this.#level, multiplier: this.#mapMultiplier, orbs: this.#xpOrbs.length, levelUpTimer: this.#levelUpTimer }; }
+  get experienceState() { return { current: Math.floor(this.#experience), required: this.#xpToNext, level: this.#level, multiplier: this.#mapMultiplier, orbs: this.#xpOrbs.length, levelUpTimer: this.#levelUpTimer, cores: this.#coresCollected }; }
   get level() { return this.#level; }
   restoreExperience(snapshot) {
     if (!snapshot || !Number.isFinite(snapshot.experience) || !Number.isFinite(snapshot.level) || !Number.isFinite(snapshot.xpToNext)) return false;

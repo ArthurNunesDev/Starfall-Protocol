@@ -34,6 +34,14 @@ class AudioEngine {
 
   get unlocked() { return this.#unlocked && this.context?.state === "running"; }
   get musicBus() { return this.#music; }
+
+  // Música mais baixa enquanto a partida está pausada.
+  #ducked = false;
+  setDucked(value) {
+    if (this.#ducked === (value === true)) return;
+    this.#ducked = value === true;
+    this.#applyVolumes();
+  }
   get effectsBus() { return this.#effects; }
   get echoBus() { return this.#echo; }
   get now() { return this.context?.currentTime ?? 0; }
@@ -90,7 +98,7 @@ class AudioEngine {
       else node.gain.setTargetAtTime(value, time, 0.04);
     };
     set(this.#master, curve(settings.get("masterVolume")) * 0.9);
-    set(this.#music, curve(settings.get("musicVolume")) * 0.55);
+    set(this.#music, curve(settings.get("musicVolume")) * 0.55 * (this.#ducked ? 0.35 : 1));
     set(this.#effects, curve(settings.get("effectsVolume")) * 0.75);
   }
 

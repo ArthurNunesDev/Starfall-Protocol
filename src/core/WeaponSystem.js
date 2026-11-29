@@ -115,6 +115,8 @@ export class WeaponSystem {
     } else this.#echoShot = false;
     mods.isEcho = isEcho;
     this.#shotCount += 1;
+    // Aprimoramentos que contam disparos (Gatilho de Ritmo).
+    modifiers.onFire?.(player);
     if (weapon.mode === "cone") this.#fireCone(player, visible, weapon, angle, enemyManager, mods);
     else if (weapon.mode === "chain") this.#fireChain(player, target, visible, targets, weapon, enemyManager, obstacles, mods);
     else this.#fireProjectiles(player, weapon, mods, angle, target);

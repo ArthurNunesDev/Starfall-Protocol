@@ -17,6 +17,7 @@ import { smoothTowards } from "./wire.js";
 import { createObstacles } from "../maps/obstacles.js";
 import { showMapInfo } from "../ui/mapInfo.js";
 import { AugmentLoadout } from "../core/Augments.js";
+import { pauseMenu } from "../ui/PauseMenu.js";
 import { augmentPicker } from "../ui/AugmentPicker.js";
 
 const MOVEMENT_KEYS = Object.freeze(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"]);
@@ -60,6 +61,8 @@ export class GuestGame {
   // Aprimoramentos: oferta vinda do anfitrião e pausa do esquadrão.
   #offer = null;
   #paused = false;
+  // Pausa pelo menu (de qualquer um dos dois); o anfitrião avisa no snapshot.
+  #menuPaused = false;
 
   constructor(canvas) {
     this.#canvas = canvas;
@@ -94,11 +97,19 @@ export class GuestGame {
     this.#self.player.x = this.#world.width / 2 + 70;
     this.#self.player.y = this.#world.height / 2;
     this.#enemies = this.#enemyAssets ? new EnemyManager(this.#enemyAssets, null, mapSize.multiplier) : null;
+    // Só para o minimapa desenhar as estruturas (o convidado não simula inimigos).
+    this.#enemies?.setObstacles(this.#obstacles);
     this.#renderer.resize();
     this.#camera.snapTo(this.#self.player, this.#renderer.width, this.#renderer.height, this.#world);
     this.#input.attach(this.#canvas);
     this.#running = true;
     this.#loop.start();
+  }
+
+  get isPaused() { return this.#menuPaused; }
+  get pauseSummary() {
+    const enemies = this.#enemies;
+    return { wave: enemies?.wave ?? 1, kills: enemies?.kills ?? 0, elapsed: enemies?.elapsed ?? 0, level: enemies?.level ?? 1 };
   }
 
   receiveSnapshot(message) {
@@ -130,6 +141,8 @@ export class GuestGame {
     this.#lastSequence = 0;
     this.#offer = null;
     this.#paused = false;
+    this.#menuPaused = false;
+    pauseMenu.close();
     this.#camera = new Camera();
   }
 
@@ -231,6 +244,11 @@ export class GuestGame {
       this.#ally.augments.applyNetState(host.au);
     }
     this.#paused = snapshot.pz === true;
+    const menuPaused = snapshot.pp === 1;
+    if (menuPaused !== this.#menuPaused) {
+      this.#menuPaused = menuPaused;
+      this.#network?.onPauseChange?.(menuPaused);
+    }
     this.#enemies?.applyNetState(snapshot.en);
   }
 
@@ -242,8 +260,9 @@ export class GuestGame {
     if (offer && Array.isArray(offer.o)) {
       loadout.offer = offer.o;
       loadout.offerLevel = offer.l ?? 1;
+      loadout.offerBonus = offer.b === 1;
       loadout.rerolls = offer.r ?? 0;
-      augmentPicker.open({ level: loadout.offerLevel, cards: loadout.offerCards(), rerolls: loadout.rerolls, owned: loadout.summary, synergies: loadout.synergies }, {
+      augmentPicker.open({ level: loadout.offerLevel, cards: loadout.offerCards(), rerolls: loadout.rerolls, owned: loadout.summary, synergies: loadout.synergies, bonus: loadout.offerBonus }, {
         onPick: (index) => this.#network?.send({ t: "aug", i: index }),
         onReroll: () => this.#network?.send({ t: "aug", r: 1 }),
       });

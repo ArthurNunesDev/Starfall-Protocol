@@ -58,9 +58,17 @@ export class Renderer {
   get abilityHud() { return this.#abilityHud; }
 
   #lastCamera = null;
+  #lastWorld = null;
+  #lastMap = null;
+  #lastEnemies = null;
+  #lastAllies = [];
 
   render({ world, map, player, enemies, weapons, abilities, camera, experience = null, elapsedTime = 0, enemyCount = 0, kills = 0, wave = 1, waveInfo = null, waveAnnouncementRemaining = 0, allies = [], squad = false, augments = null }) {
     this.#lastCamera = camera;
+    this.#lastWorld = world;
+    this.#lastMap = map;
+    this.#lastEnemies = enemies;
+    this.#lastAllies = allies;
     // Sons da partida (anfitrião e convidado desenham pelo mesmo caminho).
     observeGameFrame({ map, player, enemies, weapons, allies, waveInfo, experience, kills, augments });
     const ctx = this.#context;
@@ -229,25 +237,30 @@ export class Renderer {
     ctx.restore();
   }
 
-  // Indica a direção do aliado quando ele está fora da área visível.
-  #renderOffscreenArrow(target, camera, color = "#ffcf7a") {
+  // Seta na borda da tela apontando para algo fora da visão (aliado, horda, chefe).
+  // A seta fica abaixo da faixa do HUD no alto, para não cobrir o painel da wave.
+  #renderOffscreenArrow(target, camera, color = "#ffcf7a", { label = "", size = 1 } = {}) {
     const ctx = this.#context;
     const screenX = target.x - camera.x;
     const screenY = target.y - camera.y;
-    const margin = 28;
     if (screenX >= 0 && screenX <= this.#width && screenY >= 0 && screenY <= this.#height) return;
+    const left = 28; const right = this.#width - 28;
+    const top = Math.min(this.#height / 2 - 20, touchHud.active ? 96 : 70); const bottom = this.#height - 28;
     const centerX = this.#width / 2;
-    const centerY = this.#height / 2;
-    const angle = Math.atan2(screenY - centerY, screenX - centerX);
-    const scale = Math.min(
-      Math.abs((centerX - margin) / (Math.cos(angle) || 0.0001)),
-      Math.abs((centerY - margin) / (Math.sin(angle) || 0.0001)),
-    );
-    const x = centerX + Math.cos(angle) * scale;
-    const y = centerY + Math.sin(angle) * scale;
+    const centerY = (top + bottom) / 2;
+    const dx = screenX - centerX; const dy = screenY - centerY;
+    const angle = Math.atan2(dy, dx);
+    // Interseção do raio (centro → alvo) com o retângulo das bordas.
+    const tx = dx > 0 ? (right - centerX) / dx : dx < 0 ? (left - centerX) / dx : Infinity;
+    const ty = dy > 0 ? (bottom - centerY) / dy : dy < 0 ? (top - centerY) / dy : Infinity;
+    const t = Math.min(tx, ty);
+    const x = centerX + dx * t;
+    const y = centerY + dy * t;
     ctx.save();
     ctx.translate(x, y);
+    ctx.save();
     ctx.rotate(angle);
+    ctx.scale(size, size);
     ctx.fillStyle = color;
     ctx.shadowColor = color;
     ctx.shadowBlur = 12;
@@ -258,6 +271,107 @@ export class Renderer {
     ctx.lineTo(-8, 8);
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
+    if (label) {
+      // Rótulo do lado de dentro da tela, com a distância em metros de jogo.
+      const distance = Math.round(Math.hypot(screenX - this.#width / 2, screenY - this.#height / 2) / 10) * 10;
+      ctx.font = "700 10px Rajdhani, sans-serif";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "rgba(3, 8, 16, .95)";
+      ctx.shadowBlur = 4;
+      ctx.fillStyle = color;
+      const lx = -Math.cos(angle) * 30 * size; const ly = -Math.sin(angle) * 30 * size + 3;
+      ctx.fillText(label, lx, ly);
+      ctx.font = "600 9px Rajdhani, sans-serif";
+      ctx.fillStyle = "#e6eef7";
+      ctx.fillText(`${distance} m`, lx, ly + 11);
+    }
+    ctx.restore();
+  }
+
+  // Minimapa no canto: arena inteira, estruturas, inimigos, chefe, hordas e o esquadrão.
+  #minimapBase = { key: "", canvas: null };
+  #renderMinimap({ world, map, enemies, player, allies, camera }) {
+    if (!settings.get("minimap") || !world) return;
+    const ctx = this.#context;
+    const width = Math.round(Math.max(120, Math.min(190, this.#width * 0.14)));
+    const height = Math.round(width * world.height / world.width);
+    const x = this.#width - width - 14;
+    const y = touchHud.active ? 62 : 110;
+    if (y + height > this.#height * 0.6) return;
+    const scaleX = width / world.width; const scaleY = height / world.height;
+    const accent = map?.colors?.accent ?? "#69e5f5";
+    const boxes = enemies?.obstacles?.boxes ?? [];
+    // Fundo e estruturas mudam só com o mapa: desenhados uma vez numa imagem.
+    const key = `${map?.id}:${world.width}x${world.height}:${width}:${boxes.length}`;
+    if (this.#minimapBase.key !== key) {
+      const base = this.#minimapBase.canvas ?? document.createElement("canvas");
+      base.width = width; base.height = height;
+      const g = base.getContext("2d");
+      g.clearRect(0, 0, width, height);
+      g.fillStyle = "rgba(3, 9, 18, .82)";
+      g.fillRect(0, 0, width, height);
+      g.fillStyle = "rgba(160, 185, 210, .22)";
+      for (const box of boxes) {
+        g.fillRect(Math.floor(box.x0 * scaleX), Math.floor(box.y0 * scaleY), Math.max(1, Math.ceil((box.x1 - box.x0) * scaleX)), Math.max(1, Math.ceil((box.y1 - box.y0) * scaleY)));
+      }
+      this.#minimapBase = { key, canvas: base };
+    }
+    const time = performance.now() / 1000;
+    ctx.save();
+    ctx.shadowBlur = 0;
+    ctx.drawImage(this.#minimapBase.canvas, x, y);
+    // Área que a câmera mostra agora.
+    ctx.strokeStyle = "rgba(232, 246, 255, .45)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(Math.round(x + camera.x * scaleX) + 0.5, Math.round(y + camera.y * scaleY) + 0.5,
+      Math.max(2, Math.round(this.#width * scaleX)), Math.max(2, Math.round(this.#height * scaleY)));
+    // Quedas a caminho piscam; hordas ganham um anel âmbar pulsando.
+    const blink = Math.floor(time * 4) % 2 === 0;
+    if (blink) {
+      ctx.fillStyle = "rgba(255, 110, 90, .55)";
+      for (const drop of enemies?.drops ?? []) ctx.fillRect(Math.floor(x + drop.x * scaleX), Math.floor(y + drop.y * scaleY), 1, 1);
+    }
+    for (const marker of enemies?.hordeMarkers ?? []) {
+      ctx.strokeStyle = `rgba(255, 176, 64, ${0.5 + 0.4 * Math.sin(time * 10)})`;
+      ctx.beginPath(); ctx.arc(x + marker.x * scaleX, y + marker.y * scaleY, 5 + 2 * Math.sin(time * 10), 0, Math.PI * 2); ctx.stroke();
+    }
+    let boss = null;
+    for (const enemy of enemies?.renderables ?? []) {
+      if (enemy.dead) continue;
+      if (enemy.type === "boss") { boss = enemy; continue; }
+      const px = Math.floor(x + enemy.x * scaleX); const py = Math.floor(y + enemy.y * scaleY);
+      const big = enemy.type === "bloater" || enemy.type === "crawler" || enemy.elite;
+      ctx.fillStyle = enemy.isAlly ? "#7df0b0" : enemy.elite ? "#ffd36b" : enemy.type === "spitter" ? "#ffad5c" : "#ff5f6a";
+      ctx.fillRect(px - (big ? 1 : 0), py - (big ? 1 : 0), big ? 3 : 2, big ? 3 : 2);
+    }
+    for (const ally of allies) {
+      if (ally.player.health <= 0) continue;
+      ctx.fillStyle = "#ffcf7a";
+      ctx.fillRect(Math.floor(x + ally.player.x * scaleX) - 2, Math.floor(y + ally.player.y * scaleY) - 2, 4, 4);
+    }
+    if (player && player.health > 0) {
+      const px = Math.floor(x + player.x * scaleX); const py = Math.floor(y + player.y * scaleY);
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(px - 3, py - 3, 6, 6);
+      ctx.fillStyle = "#4fe6ff"; ctx.fillRect(px - 2, py - 2, 4, 4);
+    }
+    if (boss) {
+      // Chefe: losango vermelho pulsando, com anel.
+      const bx = x + boss.x * scaleX; const by = y + boss.y * scaleY;
+      const pulse = 0.5 + 0.5 * Math.sin(time * 6);
+      ctx.strokeStyle = `rgba(255, 93, 108, ${0.4 + 0.4 * pulse})`;
+      ctx.beginPath(); ctx.arc(bx, by, 7 + 3 * pulse, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = "#ff5d6c";
+      ctx.beginPath(); ctx.moveTo(bx, by - 5); ctx.lineTo(bx + 5, by); ctx.lineTo(bx, by + 5); ctx.lineTo(bx - 5, by); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#fff1f2"; ctx.fillRect(Math.round(bx) - 1, Math.round(by) - 1, 2, 2);
+    }
+    ctx.strokeStyle = accent;
+    ctx.globalAlpha = 0.55;
+    ctx.strokeRect(x - 0.5, y - 0.5, width + 1, height + 1);
+    ctx.globalAlpha = 1;
+    // Cantoneiras, como as da área do jogo.
+    ctx.fillStyle = accent;
+    for (const [cx, cy, w, h] of [[x - 2, y - 2, 8, 2], [x - 2, y - 2, 2, 8], [x + width - 6, y + height, 8, 2], [x + width, y + height - 6, 2, 8]]) ctx.fillRect(cx, cy, w, h);
     ctx.restore();
   }
 
@@ -317,6 +431,12 @@ export class Renderer {
     ctx.shadowBlur = 0;
     this.#renderWavePanel(info);
     if (info.boss) this.#renderBossBar(info);
+    this.#renderMinimap({ world: this.#lastWorld, map: this.#lastMap, enemies: this.#lastEnemies, player, allies: this.#lastAllies, camera: this.#lastCamera ?? { x: 0, y: 0 } });
+    // Chefe fora da tela: seta vermelha maior, com o nome e a distância.
+    if (info.boss && this.#lastCamera) {
+      const boss = this.#lastEnemies?.renderables?.find((enemy) => enemy.type === "boss" && !enemy.dead);
+      if (boss) this.#renderOffscreenArrow(boss, this.#lastCamera, "#ff5d6c", { label: "CHEFE", size: 1.5 });
+    }
     if (info.phase === "combat" && info.hordeMarkers?.length) this.#renderHordeAlert(info);
     if (waveAnnouncementRemaining > 0) this.#renderWaveAnnouncement(info, waveAnnouncementRemaining);
     this.#renderAbilityHud(abilities, operatorId, player, weaponName);

@@ -38,10 +38,8 @@ await Promise.all([game.loadAssets(), guestGame.loadAssets()]);
 
 if (multiplayer.consumeInviteLink()) {
   // Aberto por um link de sala ou de convite: vai direto ao multijogador.
-} else if (game.restoreSession()) {
-  screenManager.show("game-screen", { announce: false });
-  game.start();
 } else {
+  // A partida salva não abre sozinha: fica em "Continuar" no menu principal.
   screenManager.show("startup-screen", { announce: false });
   startupScreen.start();
 }

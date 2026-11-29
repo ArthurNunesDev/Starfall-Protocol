@@ -1,3 +1,4 @@
+import { pauseMenu } from "../ui/PauseMenu.js";
 import { MULTIPLAYER_ROSTER, findRosterEntry } from "../data/roster.js";
 import { openOperatorDialog } from "../ui/OperatorSheet.js";
 import { MAPS, MAP_SIZES, resolveMap, resolveMapSize } from "../data/maps.js";
@@ -114,6 +115,16 @@ export class MultiplayerController {
     if (!this.#link) this.#reset();
     this.#renderRoom();
   }
+
+  // Pausa compartilhada: o anfitrião para a partida; o convidado pede ao anfitrião.
+  setPaused(on) {
+    if (!this.#inMatch || !this.#connected) return;
+    if (this.#role === "host") this.#game.setPaused(on === true);
+    else this.#link?.send({ t: "pause", on: on ? 1 : 0 });
+  }
+
+  get inMatch() { return this.#inMatch; }
+  get pauseSummary() { return this.#role === "host" ? this.#game.pauseSummary : this.#guestGame.pauseSummary; }
 
   requestRestart() {
     if (!this.#connected) return;
@@ -371,6 +382,12 @@ export class MultiplayerController {
       }
       this.#allyPick = findRosterEntry(message.op) ? message.op : null;
       this.#renderRoom();
+    } else if (message.t === "pause") {
+      if (!this.#inMatch) return;
+      const on = message.on === 1;
+      this.#game.setPaused(on);
+      if (on) pauseMenu.open({ stats: this.#game.pauseSummary, online: true, note: "O aliado pausou a partida. Qualquer um dos dois pode continuar." });
+      else pauseMenu.close();
     } else if (message.t === "restart") {
       this.#launch();
     } else if (message.t === "leave") {
@@ -436,7 +453,14 @@ export class MultiplayerController {
       mapSizeId: settings.size,
       hostCharacterId: settings.hostOp,
       guestCharacterId: settings.guestOp,
-      network: { send: (message) => this.#link?.send(message) },
+      network: {
+        send: (message) => this.#link?.send(message),
+        // O anfitrião (ou este convidado) pausou/retomou pelo menu.
+        onPauseChange: (paused) => {
+          if (!paused) { pauseMenu.close(); return; }
+          if (!pauseMenu.isOpen) pauseMenu.open({ stats: this.#guestGame.pauseSummary, online: true, note: "O aliado pausou a partida. Qualquer um dos dois pode continuar." });
+        },
+      },
     });
   }
 

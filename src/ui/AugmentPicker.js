@@ -31,7 +31,8 @@ class AugmentPicker {
   #signature = "";
 
   #handleKey = (event) => {
-    if (!this.#handlers || this.#root?.hidden) return;
+    // Com o menu de pausa aberto por cima, as teclas são dele.
+    if (!this.#handlers || this.#root?.hidden || document.body.classList.contains("game-paused")) return;
     const index = ["Digit1", "Digit2", "Digit3"].indexOf(event.code) >= 0
       ? ["Digit1", "Digit2", "Digit3"].indexOf(event.code)
       : ["Numpad1", "Numpad2", "Numpad3"].indexOf(event.code);
@@ -67,7 +68,7 @@ class AugmentPicker {
     if (!this.#root) return;
     this.#handlers = handlers;
     // Mesma oferta de antes (o convidado recebe a oferta a cada snapshot): não redesenha.
-    const signature = JSON.stringify([data.level, data.cards.map((card) => card.id), data.rerolls, data.owned.map((item) => `${item.id}${item.rank}`)]);
+    const signature = JSON.stringify([data.level, data.bonus === true, data.cards.map((card) => card.id), data.rerolls, data.owned.map((item) => `${item.id}${item.rank}`)]);
     if (this.isOpen && signature === this.#signature) return;
     const rerolled = this.isOpen && this.#signature && signature !== this.#signature;
     this.#signature = signature;
@@ -108,10 +109,11 @@ class AugmentPicker {
     this.#handlers.onReroll?.();
   }
 
-  #render({ level, cards, rerolls, owned, synergies = [] }, rerolled) {
+  #render({ level, cards, rerolls, owned, synergies = [], bonus = false }, rerolled) {
     const panel = element("div", "augment-panel");
     const header = element("div", "augment-header");
-    header.append(element("p", "augment-eyebrow", `NÍVEL ${level} ALCANÇADO`), element("h3", "augment-title", "ESCOLHA UM APRIMORAMENTO"));
+    // Núcleo Estelar (solto por elites) dá uma escolha extra, com mais chance de cartas raras.
+    header.append(element("p", `augment-eyebrow${bonus ? " augment-eyebrow--core" : ""}`, bonus ? "NÚCLEO ESTELAR RECOLHIDO · ESCOLHA EXTRA" : `NÍVEL ${level} ALCANÇADO`), element("h3", "augment-title", "ESCOLHA UM APRIMORAMENTO"));
     const list = element("div", "augment-cards");
     cards.forEach((card, index) => {
       const rarity = RARITIES[card.rarity] ?? RARITIES.silver;

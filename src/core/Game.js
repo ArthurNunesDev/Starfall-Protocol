@@ -11,6 +11,7 @@ import { EnemyManager } from "./EnemyManager.js";
 import { AugmentLoadout } from "./Augments.js";
 import { Enemy } from "./Enemy.js";
 import { augmentPicker } from "../ui/AugmentPicker.js";
+import { pauseMenu } from "../ui/PauseMenu.js";
 import { WeaponSystem } from "./WeaponSystem.js";
 import { AbilitySystem } from "./AbilitySystem.js";
 import { SpecialistAbilitySystem } from "./SpecialistAbilitySystem.js";
@@ -68,6 +69,8 @@ export class Game {
   #augments = new AugmentLoadout("host");
   #pendingAugments = null;
   #paused = false;
+  // Pausa pelo menu (Esc/P). No co-op vale para os dois operadores.
+  #userPaused = false;
   // Estruturas sólidas do mapa atual (null nos mapas sem colisão).
   #obstacles = null;
 
@@ -146,6 +149,8 @@ export class Game {
     if (this.#pendingAugments) this.#augments.restore(this.#pendingAugments, this.#player);
     this.#pendingAugments = null;
     this.#paused = false;
+    this.#userPaused = false;
+    pauseMenu.close();
     if (this.#remote) this.#placeRemote();
     if (this.#enemyAssets) {
       this.#enemies = new EnemyManager(this.#enemyAssets, this.#handleEnemyDefeated, this.#mapSize.multiplier);
@@ -196,6 +201,34 @@ export class Game {
   }
 
   get isMultiplayer() { return this.#network !== null; }
+  get isPaused() { return this.#userPaused; }
+
+  // Pausa/retoma pelo menu. A partida para de avançar, mas segue desenhada.
+  setPaused(value) {
+    if (!this.#running) return;
+    const paused = value === true;
+    if (paused === this.#userPaused) return;
+    this.#userPaused = paused;
+    if (paused) {
+      this.#abilities.cancelCharge();
+      this.#saveSession();
+    }
+  }
+
+  // Números da partida para o menu de pausa.
+  get pauseSummary() {
+    return { wave: this.#enemies?.wave ?? 1, kills: this.#enemies?.kills ?? 0, elapsed: this.#elapsedTime, level: this.#enemies?.level ?? 1 };
+  }
+
+  // Resumo da partida salva (botão "Continuar" do menu principal).
+  get savedSession() { return this.#session.summary(); }
+
+  // Volta ao menu sem perder a partida: grava e libera o jogo para outra coisa.
+  // O "Continuar" do menu retoma daqui.
+  suspend() {
+    if (this.#network) { this.endSession(); return; }
+    this.endSession({ keepSaved: true });
+  }
 
   // Partidas online não gravam progresso: no multijogador todos os operadores
   // ficam liberados, e isso não pode desbloquear nada no modo solo.
@@ -221,14 +254,16 @@ export class Game {
     this.#input.detach();
   }
 
-  endSession() {
+  endSession({ keepSaved = false } = {}) {
     this.stop();
+    pauseMenu.close();
+    this.#userPaused = false;
     this.#network = null;
     this.#remote = null;
     this.#snapshotTimer = 0;
     this.#lastWave = 1;
     this.#obstacles = null;
-    this.#session.clear();
+    if (!keepSaved) this.#session.clear();
     this.#elapsedTime = 0;
     this.#saveAccumulator = 0;
     this.#pendingCamera = null;
@@ -250,6 +285,11 @@ export class Game {
 
   update(deltaTime) {
     if (!this.#running) return;
+    // Pausa pelo menu: nada avança (no co-op o convidado continua recebendo o estado).
+    if (this.#userPaused) {
+      if (this.#remote) this.#sendSnapshot(deltaTime);
+      return;
+    }
     // Alguém escolhendo aprimoramento: a partida fica parada para todos.
     if (this.#updateAugmentChoice()) {
       if (this.#remote) this.#sendSnapshot(deltaTime);
@@ -296,6 +336,12 @@ export class Game {
     if (levelUps > 0) {
       this.#augments.addLevels(levelUps);
       remote?.augments.addLevels(levelUps);
+    }
+    // Núcleo Estelar recolhido (elite): escolha extra para cada operador.
+    const bonusPicks = this.#enemies?.takeBonusPicks() ?? 0;
+    if (bonusPicks > 0) {
+      this.#augments.addBonus(bonusPicks);
+      remote?.augments.addBonus(bonusPicks);
     }
     this.#weapons.update(this.#player, this.#enemies, deltaTime, mouseWorldPosition,
       localAlive ? { ...this.#augments.weaponModifiers(this.#abilities.weaponModifiers, this.#player), aimMode: settings.get("weaponAim") } : { paused: true });
@@ -429,7 +475,8 @@ export class Game {
       n: ++this.#snapshotSequence,
       host: { pl: this.#player.netState, w: this.#weapons.netState, a: this.#abilities.netState, au: this.#augments.netState },
       guest: { pl: remote.player.netState, w: remote.weapons.netState, a: remote.abilities.netState, ep: remote.epoch, au: remote.augments.netState, of: remote.augments.offerWire },
-      pz: this.#paused,
+      pz: this.#paused || this.#userPaused,
+      pp: this.#userPaused ? 1 : 0,
       // Só os inimigos perto do convidado (ou do anfitrião, se o convidado caiu e está assistindo).
       en: this.#enemies?.netStateFor(remote.player.health > 0 ? remote.player : this.#player) ?? null,
     });
@@ -466,7 +513,7 @@ export class Game {
   #showLocalPicker() {
     const loadout = this.#augments;
     augmentPicker.open({
-      level: loadout.offerLevel, cards: loadout.offerCards(), rerolls: loadout.rerolls, owned: loadout.summary, synergies: loadout.synergies,
+      level: loadout.offerLevel, cards: loadout.offerCards(), rerolls: loadout.rerolls, owned: loadout.summary, synergies: loadout.synergies, bonus: loadout.offerBonus,
     }, {
       onPick: (index) => {
         if (loadout !== this.#augments || !loadout.offer) return;

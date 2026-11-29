@@ -31,6 +31,10 @@ const NET_TYPES = Object.freeze(["brute", "crawler", "spitter", "bloater", "boss
 const NET_ANIMATIONS = Object.freeze(["idle", "run", "melee", "spit", "slam", "roar", "hurt", "death", "explode"]);
 const NET_DIRECTIONS = Object.freeze(["N", "NE", "E", "SE", "S", "SW", "W", "NW"]);
 const NET_SNAP_DISTANCE = 160;
+// Elite: vida ×3,5, dano +30%, 20% maior.
+export const ELITE_HEALTH = 3.5;
+export const ELITE_DAMAGE = 1.3;
+const ELITE_SCALE = 1.2;
 let nextNetId = 1;
 
 function round(value, decimals = 1) {
@@ -90,8 +94,14 @@ export class Enemy {
     this.burnKind = "fire";
     this.burnPending = 0;
     this.rangedDisabledTimer = 0;
+    // Infecção (Nanovírus): só para o desenho e a rede; o dano é contado pelos aprimoramentos.
+    this.infectTimer = 0;
+    // Elite: mais forte, maior, com aura dourada; solta um Núcleo Estelar.
+    this.elite = false;
     this.isAlly = false;
     this.allyTimer = 0;
+    // Reanimado por um aprimoramento: some quando o tempo de aliado acaba.
+    this.summoned = false;
     this.netId = nextNetId++;
     // Definidos pelo EnemyManager quando o mapa tem obstáculos.
     this.pathDirection = null;
@@ -102,7 +112,8 @@ export class Enemy {
   get netState() {
     const flags = (this.dead ? 1 : 0) | (this.isAlly ? 2 : 0) | (this.hitFlash > 0 ? 4 : 0)
       | (this.exploding ? 8 : 0) | (this.animator.finished ? 16 : 0) | (this.lastCrit ? 32 : 0)
-      | (this.burnTimer > 0 ? (this.burnKind === "shock" ? 256 : 64) : 0) | (this.chillTimer > 0 ? 128 : 0);
+      | (this.burnTimer > 0 ? (this.burnKind === "shock" ? 256 : 64) : 0) | (this.chillTimer > 0 ? 128 : 0)
+      | (this.infectTimer > 0 ? 512 : 0) | (this.elite ? 1024 : 0);
     return [
       this.netId, NET_TYPES.indexOf(this.type), Math.round(this.x), Math.round(this.y),
       round(this.health), round(this.maxHealth), NET_ANIMATIONS.indexOf(this.animator.name),
@@ -135,6 +146,9 @@ export class Enemy {
     this.burnTimer = (flags & (64 | 256)) !== 0 ? 0.3 : 0;
     this.burnKind = (flags & 256) !== 0 ? "shock" : "fire";
     this.chillTimer = (flags & 128) !== 0 ? 0.3 : 0;
+    this.infectTimer = (flags & 512) !== 0 ? 0.3 : 0;
+    const elite = (flags & 1024) !== 0;
+    if (elite !== this.elite) { this.elite = elite; this.scale = (ENEMY_CONFIG[this.type]?.scale ?? 1.5) * (elite ? ELITE_SCALE : 1); }
     this.exploding = (flags & 8) !== 0;
     this.lastDamage = Number(data[10]) || 0;
     this.damageTextTimer = Number(data[11]) || 0;
@@ -179,6 +193,16 @@ export class Enemy {
     this.damageTakenMultiplier = Math.max(1, ...[...this.#damageModifiers.values()].map((modifier) => modifier.multiplier));
   }
   convertToAlly(duration) { this.isAlly = true; this.allyTimer = duration; }
+  makeElite() {
+    if (this.elite || this.type === "boss") return;
+    this.elite = true;
+    this.maxHealth *= ELITE_HEALTH;
+    this.health = this.maxHealth;
+    this.damage *= ELITE_DAMAGE;
+    this.damageMultiplier *= ELITE_DAMAGE;
+    this.radius *= ELITE_SCALE;
+    this.scale *= ELITE_SCALE;
+  }
 
   update(target, deltaTime, world) {
     if (this.removed) return [];
@@ -187,6 +211,7 @@ export class Enemy {
     this.trappedTimer = Math.max(0, this.trappedTimer - deltaTime);
     this.tauntTimer = Math.max(0, this.tauntTimer - deltaTime);
     this.chillTimer = Math.max(0, this.chillTimer - deltaTime);
+    this.infectTimer = Math.max(0, this.infectTimer - deltaTime);
     // Dano contínuo aplicado em pulsos de 0,5 s (o número de dano não pisca a cada quadro).
     if (this.burnTimer > 0 && !this.dead) {
       this.burnTimer = Math.max(0, this.burnTimer - deltaTime);
@@ -363,10 +388,23 @@ export class Enemy {
 
   // Fogo (laranja), choque (ciano) e gelo (azul) sobre o inimigo.
   #renderStatus(ctx) {
-    if (this.dead || (this.burnTimer <= 0 && this.chillTimer <= 0)) return;
+    if (this.dead || (this.burnTimer <= 0 && this.chillTimer <= 0 && this.infectTimer <= 0)) return;
     const time = performance.now() / 1000;
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
+    if (this.infectTimer > 0) {
+      // Infecção: bolhas verdes subindo e um halo esverdeado no chão.
+      ctx.fillStyle = "rgba(120, 230, 90, .16)";
+      ctx.beginPath(); ctx.ellipse(this.x, this.y + this.radius * 0.5, this.radius * 0.95, this.radius * 0.4, 0, 0, Math.PI * 2); ctx.fill();
+      for (let i = 0; i < 3; i += 1) {
+        const phase = (time * 1.6 + i * 0.33 + this.y * 0.013) % 1;
+        const x = this.x + Math.sin(i * 2.4 + time * 2) * this.radius * 0.55;
+        const y = this.y - phase * this.radius * 1.5;
+        ctx.strokeStyle = `rgba(150, 255, 110, ${0.75 * (1 - phase)})`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.arc(x, y, 2.2 + phase * 1.5, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
     if (this.burnTimer > 0) {
       const shock = this.burnKind === "shock";
       for (let i = 0; i < 4; i += 1) {
@@ -387,8 +425,25 @@ export class Enemy {
     ctx.restore();
   }
 
+  // Elite: aura dourada pulsando sob o inimigo.
+  #renderEliteAura(ctx) {
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 160 + this.netId);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const gradient = ctx.createRadialGradient(this.x, this.y + this.radius * 0.4, 0, this.x, this.y + this.radius * 0.4, this.radius * 1.6);
+    gradient.addColorStop(0, `rgba(255, 210, 110, ${0.28 + 0.12 * pulse})`);
+    gradient.addColorStop(1, "rgba(255, 180, 80, 0)");
+    ctx.fillStyle = gradient;
+    ctx.beginPath(); ctx.ellipse(this.x, this.y + this.radius * 0.4, this.radius * 1.6, this.radius * 0.8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = `rgba(255, 220, 130, ${0.55 + 0.3 * pulse})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(this.x, this.y + this.radius * 0.55, this.radius * 1.1, this.radius * 0.45, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+
   render(ctx) {
     if (this.removed) return;
+    if (this.elite && !this.dead) this.#renderEliteAura(ctx);
     ctx.save();
     if (this.hitFlash > 0) ctx.globalAlpha = 0.65;
     // Inimigo convertido (Protocolo Hackear): folha recolorida uma vez, sem
@@ -400,10 +455,10 @@ export class Enemy {
 
     if (this.dead) return;
     const barMode = settings.get("enemyHealthBars");
-    const showBar = barMode === "always" || (barMode === "damaged" && this.health < this.maxHealth);
+    const showBar = barMode === "always" || (barMode === "damaged" && (this.health < this.maxHealth || this.elite));
     const showDamage = settings.get("damageNumbers") && this.damageTextTimer > 0;
     if (!showBar && !showDamage) return;
-    const width = this.type === "boss" ? 92 : 48;
+    const width = this.type === "boss" ? 92 : this.elite ? 62 : 48;
     const barY = this.y - this.radius - 12;
     ctx.save();
     ctx.textAlign = "center";
@@ -411,7 +466,7 @@ export class Enemy {
       const ratio = Math.max(0, Math.min(1, this.health / this.maxHealth));
       ctx.fillStyle = "rgba(3, 8, 16, 0.88)";
       ctx.fillRect(this.x - width / 2, barY, width, 5);
-      ctx.fillStyle = this.type === "boss" ? "#f36b75" : "#f0ad61";
+      ctx.fillStyle = this.type === "boss" ? "#f36b75" : this.elite ? "#ffd36b" : "#f0ad61";
       ctx.fillRect(this.x - width / 2, barY, width * ratio, 5);
       ctx.strokeStyle = "rgba(235, 245, 255, 0.55)";
       ctx.lineWidth = 0.7;

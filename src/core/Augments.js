@@ -1,5 +1,5 @@
 import { MAX_HEALTH } from "./Player.js";
-import { bolt, glow, ring, sparks, additive, rgba, seedFrom, TAU, easeOut } from "./fx.js";
+import { bolt, brackets, glow, ring, sparks, additive, rgba, seedFrom, TAU, easeOut } from "./fx.js";
 import { MAX_WEAPON_LEVEL, nextEvolution } from "./WeaponEvolution.js";
 import { Pet, PET_KINDS, renderPetEffect } from "./Pets.js";
 
@@ -10,7 +10,9 @@ import { Pet, PET_KINDS, renderPetEffect } from "./Pets.js";
 //   • sinergias: cartas do mesmo elemento (Fogo, Gelo, Elétrico…) ativam bônus
 //     extras quando você junta 2, 3 ou 4 delas;
 //   • combos: cartas que só aparecem quando você já tem outra (Tesla → Tempestade);
-//   • pets: companheiros que lutam com você e sobem de nível.
+//   • pets: companheiros que lutam com você e sobem de nível;
+//   • gatilhos "SE → ENTÃO" e a praga (infecção que pula de inimigo em inimigo),
+//     inspirados na lógica de órgãos do Bioprototype.
 
 export const RARITIES = Object.freeze({
   silver: { label: "PRATA", rgb: "201,211,222" },
@@ -47,6 +49,9 @@ export const TRAITS = Object.freeze({
   agilidade: { name: "AGILIDADE", rgb: "125,255,176", tiers: [
     { count: 2, text: "+8% de velocidade" },
     { count: 4, text: "+20% de cadência enquanto se move" }] },
+  praga: { name: "PRAGA", rgb: "150,235,95", tiers: [
+    { count: 2, text: "A infecção dura 50% mais" },
+    { count: 3, text: "Infectados recebem +20% de dano" }] },
 });
 
 const BASE_STATS = Object.freeze({
@@ -61,6 +66,8 @@ const BASE_STATS = Object.freeze({
   elecTargets: 0, elecDamage: 1, elecStun: 0, moveFireRate: 0,
   petPower: 1, petRate: 1, petBonusRank: 0,
   multishot: 0, aura: 0, frenzy: 0, supernova: 0, starfall: 0, singularity: 0, waveHeal: false, cataclysm: 0,
+  critArc: 0, killShards: 0, firstMark: 0, rhythm: 0,
+  virus: 0, virusJumps: 0, virusDuration: 4, virusBoost: 1, virusSpores: false, virusVulnerable: 0, raise: 0,
 });
 
 const dec = (value) => value.toFixed(2).replace(/0$/, "").replace(".", ",");
@@ -161,7 +168,7 @@ export const AUGMENTS = Object.freeze([
     text: "Cura 1 de vida a cada 7 s. A partir do nível 2, também dá escudo.", total: (r) => `Médico nível ${r}`, stats: () => {} },
   { id: "pet-gelo", name: "Espírito Gélido", rarity: "gold", tag: "PET", traits: ["matilha", "gelo"], icon: "frostpet", max: 3, pet: "frost",
     text: "Deixa lentos os inimigos perto de você e atira estilhaços de gelo.", total: (r) => `Espírito nível ${r}`, stats: () => {} },
-  { id: "pet-enxame", name: "Enxame de Nanobots", rarity: "gold", tag: "PET", traits: ["matilha"], icon: "swarm", max: 3, pet: "swarm",
+  { id: "pet-enxame", name: "Enxame de Nanobots", rarity: "gold", tag: "PET", traits: ["matilha", "praga"], icon: "swarm", max: 3, pet: "swarm",
     text: "Uma nuvem de nanorrobôs gruda no inimigo mais próximo e o desmonta.", total: (r) => `Enxame nível ${r}`, stats: () => {} },
   { id: "multitiro", name: "Disparo Múltiplo", rarity: "gold", tag: "ARMA", traits: ["agilidade"], icon: "multishot", max: 2,
     text: "A arma também dispara em +1 inimigo próximo, com 75% do dano.", total: (r) => `+${r} alvo${r > 1 ? "s" : ""} por disparo`, stats: (s, r) => { s.multishot += r; } },
@@ -169,6 +176,18 @@ export const AUGMENTS = Object.freeze([
     text: "Uma aura de calor queima os inimigos colados em você: 3 de dano por segundo num raio de 110.", total: (r) => `${3 * r} de dano por segundo`, stats: (s, r) => { s.aura += r; } },
   { id: "frenesi", name: "Frenesi", rarity: "gold", tag: "ARMA", traits: ["agilidade"], icon: "frenzy", max: 2,
     text: "Cada abate dá +5% de cadência por 4 s, acumulando até +50%.", total: (r) => `Até +${50 * r}% de cadência`, stats: (s, r) => { s.frenzy += r; } },
+  // Gatilhos: uma condição liga um efeito, como os órgãos encadeados do Bioprototype.
+  { id: "gatilho-arco", name: "Gatilho de Arco", rarity: "gold", tag: "GATILHO", traits: ["precisao", "eletrico"], icon: "critarc", max: 2,
+    text: "SE a arma acertar um crítico, ENTÃO um arco salta para 3 inimigos próximos com 60% do dano.", total: (r) => `Arco em ${1 + 2 * r} inimigos`, stats: (s, r) => { s.critArc += r; } },
+  { id: "gatilho-estilhaco", name: "Gatilho de Estilhaços", rarity: "gold", tag: "GATILHO", traits: [], icon: "shards", max: 2,
+    text: "SE você abater um inimigo, ENTÃO ele solta 4 estilhaços em cruz que atravessam 2 inimigos.", total: (r) => `${2 + 2 * r} estilhaços por abate`, stats: (s, r) => { s.killShards += r; } },
+  { id: "gatilho-marca", name: "Gatilho de Marca", rarity: "gold", tag: "GATILHO", traits: ["precisao"], icon: "mark", max: 1,
+    text: "SE for o primeiro acerto num inimigo, ENTÃO ele fica marcado e recebe +35% de dano por 4 s.", total: () => "Primeiro acerto marca", stats: (s) => { s.firstMark = 0.35; } },
+  { id: "gatilho-ritmo", name: "Gatilho de Ritmo", rarity: "gold", tag: "GATILHO", traits: ["agilidade"], icon: "rhythm", max: 2,
+    text: "A cada 8 disparos da arma, ENTÃO 8 estilhaços saem em volta de você.", total: (r) => `${6 + 2 * r} estilhaços a cada ${10 - 2 * r} disparos`, stats: (s, r) => { s.rhythm += r; } },
+  { id: "nanovirus", name: "Nanovírus", rarity: "gold", tag: "ARMA", traits: ["praga"], icon: "virus", max: 2,
+    text: "Acertos da arma infectam: 2 de dano por segundo por 4 s. Quando um infectado cai, a infecção pula para 2 inimigos próximos.", total: (r) => `Infecção de ${2 * r} por segundo`,
+    stats: (s, r) => { s.virus += 2 * r; s.virusJumps = Math.max(s.virusJumps, 2); } },
 
   // ---------- Prismático ----------
   { id: "anjo", name: "Anjo da Guarda", rarity: "prismatic", tag: "DEFESA", traits: ["bastiao"], icon: "angel", max: 1,
@@ -213,6 +232,12 @@ export const AUGMENTS = Object.freeze([
   { id: "coracao", name: "Coração Estelar", rarity: "prismatic", tag: "DEFESA", traits: ["bastiao"], icon: "core", max: 1,
     text: "+6 de vida máxima e, no começo de cada wave, recupera toda a vida.", total: () => "Vida cheia a cada wave", stats: (s) => { s.maxHealth += 6; s.waveHeal = true; },
     onPick: (player) => player.heal(player.maxHealth) },
+
+  { id: "pandemia", name: "Pandemia", rarity: "prismatic", tag: "COMBO", traits: ["praga"], icon: "pandemic", max: 1, combo: true,
+    requires: (l) => l.rank("nanovirus") > 0, requiresText: "Nanovírus",
+    text: "A infecção causa o dobro de dano e pula para 4 inimigos. Infectados explodem em esporos ao cair.", total: () => "Pandemia", stats: (s) => { s.virusBoost = 2; s.virusJumps = 4; s.virusSpores = true; } },
+  { id: "reanimar", name: "Exército Reanimado", rarity: "prismatic", tag: "PET", traits: ["praga", "matilha"], icon: "raise", max: 1,
+    text: "Inimigos que você abate têm 12% de chance de voltar como aliados por 10 s e lutar por você (até 8 ao mesmo tempo).", total: () => "Abatidos voltam do seu lado", stats: (s) => { s.raise = 0.12; } },
 
   // ---------- Estelar (a raridade mais forte; rara, garantida a cada 10 níveis) ----------
   { id: "arsenal", name: "Arsenal Estelar", rarity: "stellar", tag: "ARMA", traits: ["precisao"], icon: "arsenal", max: 1,
@@ -298,6 +323,14 @@ export class AugmentLoadout {
   #auraTick = 0;
   // Quantas supernovas/cataclismos já explodiram (o som lê este contador).
   novaCount = 0;
+  // Gatilhos e praga.
+  #touched = new WeakSet();
+  #shardKills = new WeakSet();
+  #infections = new Map();
+  #rhythmShots = 0;
+  // Escolhas extras de Núcleos Estelares (elites).
+  #bonusPending = 0;
+  offerBonus = false;
   #lastWave = 0;
   #enemyManager = null;
   #player = null;
@@ -347,6 +380,8 @@ export class AugmentLoadout {
       if (level("bastiao") >= 2) stats.waveShield += 25;
       if (level("agilidade") >= 1) stats.speed += 0.08;
       if (level("agilidade") >= 2) stats.moveFireRate += 0.2;
+      if (level("praga") >= 1) stats.virusDuration *= 1.5;
+      if (level("praga") >= 2) stats.virusVulnerable = 0.2;
       this.#stats = stats;
     }
     return this.#stats;
@@ -375,6 +410,12 @@ export class AugmentLoadout {
   // ---------- Escolha ----------
 
   addLevels(count) { this.pending += Math.max(0, count); }
+  // Núcleo Estelar: uma escolha extra, com mais chance de cartas raras.
+  addBonus(count) {
+    const amount = Math.max(0, Math.floor(count));
+    this.pending += amount;
+    this.#bonusPending += amount;
+  }
 
   #available() {
     return AUGMENTS.filter((augment) => this.rank(augment.id) < augment.max && (!augment.requires || augment.requires(this)));
@@ -382,8 +423,12 @@ export class AugmentLoadout {
 
   // Sorteia 3 cartas. A cada 5 níveis uma é Prismática; a Evolução da Arma
   // aparece com frequência e é garantida se ficar 2 ofertas sem aparecer.
-  rollOffer(level, random = Math.random, avoid = []) {
-    const luck = this.stats.luck;
+  rollOffer(level, random = Math.random, avoid = [], keepBonus = false) {
+    if (!keepBonus) {
+      this.offerBonus = this.#bonusPending > 0;
+      if (this.offerBonus) this.#bonusPending -= 1;
+    }
+    const luck = this.stats.luck + (this.offerBonus ? 0.15 : 0);
     const available = this.#available();
     const fresh = available.filter((augment) => !avoid.includes(augment.id));
     const source = fresh.length >= 3 ? fresh : available;
@@ -444,7 +489,7 @@ export class AugmentLoadout {
     const previous = this.offer;
     this.rerolls -= 1;
     this.#offersWithoutEvolution = Math.max(0, this.#offersWithoutEvolution - 1);
-    this.rollOffer(this.offerLevel, random, previous);
+    this.rollOffer(this.offerLevel, random, previous, true);
     return true;
   }
 
@@ -519,7 +564,8 @@ export class AugmentLoadout {
       bonusPierce: stats.pierce,
       weaponLevel: stats.weaponLevel,
       owner: this.owner,
-      onHit: (enemy, damage) => this.#onWeaponHit(enemy, damage),
+      onHit: (enemy, damage, crit) => this.#onWeaponHit(enemy, damage, crit),
+      onFire: (player) => this.#onWeaponFire(player),
     };
   }
 
@@ -549,8 +595,29 @@ export class AugmentLoadout {
     this.#heal(heal);
   }
 
-  #onWeaponHit(enemy, damage) {
+  #onWeaponHit(enemy, damage, crit = false) {
     const stats = this.stats;
+    // Gatilho de Marca: o primeiro acerto em cada inimigo deixa ele vulnerável.
+    if (stats.firstMark > 0 && !this.#touched.has(enemy)) {
+      this.#touched.add(enemy);
+      if (!enemy.dead) {
+        enemy.applyDamageTakenMultiplier(1 + stats.firstMark, 4, "gatilho-marca");
+        this.#effect("mark", enemy.x, enemy.y, 0, 0, enemy.radius + 10, 0.6, "255,214,120");
+      }
+    }
+    if (stats.virus > 0) this.#infect(enemy);
+    // Gatilho de Arco: crítico solta um arco elétrico.
+    if (crit && stats.critArc > 0 && this.#enemyManager) {
+      const near = (this.#enemyManager.targets ?? [])
+        .filter((other) => other !== enemy && Math.hypot(other.x - enemy.x, other.y - enemy.y) <= 170)
+        .sort((a, b) => Math.hypot(a.x - enemy.x, a.y - enemy.y) - Math.hypot(b.x - enemy.x, b.y - enemy.y))
+        .slice(0, 1 + 2 * stats.critArc + stats.elecTargets);
+      for (const other of near) {
+        this.#hurt(other, damage * 0.6 * stats.elecDamage);
+        if (stats.elecStun) other.applyStun(stats.elecStun);
+        this.#effect("zap", enemy.x, enemy.y, other.x, other.y, 0, 0.25, "160,230,255");
+      }
+    }
     if (enemy.dead) return;
     if (stats.burnOnHit > 0) this.#burn(enemy, stats.burnOnHit, 3);
     if (stats.chillOnHit > 0) this.#chill(enemy, stats.chillOnHit, 2);
@@ -564,6 +631,70 @@ export class AugmentLoadout {
         if (stats.elecStun) other.applyStun(stats.elecStun);
         this.#effect("zap", enemy.x, enemy.y, other.x, other.y, 0, 0.25, "125,220,255");
       }
+    }
+  }
+
+  // Gatilho de Ritmo: a cada N disparos, estilhaços em volta do operador.
+  #onWeaponFire(player) {
+    const stats = this.stats;
+    if (stats.rhythm <= 0 || !player) return;
+    this.#rhythmShots += 1;
+    if (this.#rhythmShots < 10 - 2 * stats.rhythm) return;
+    this.#rhythmShots = 0;
+    const wave = this.#enemyManager?.wave ?? 1;
+    this.#shards(player.x, player.y, 6 + 2 * stats.rhythm, 5 * (1 + 0.1 * (wave - 1)) * stats.abilityDamage, Math.random() * TAU, "120,255,190");
+  }
+
+  // Estilhaços em linha reta a partir de um ponto; cada um atravessa 2 inimigos.
+  #shards(x, y, count, damage, offset = 0, rgb = "255,220,170") {
+    const targets = this.#enemyManager?.targets ?? [];
+    const length = 210;
+    for (let i = 0; i < count; i += 1) {
+      const angle = offset + (i / count) * TAU;
+      const dx = Math.cos(angle); const dy = Math.sin(angle);
+      const hits = [];
+      for (const enemy of targets) {
+        if (enemy.dead) continue;
+        const ex = enemy.x - x; const ey = enemy.y - y;
+        const along = ex * dx + ey * dy;
+        if (along < 0 || along > length + enemy.radius) continue;
+        if (Math.abs(ex * dy - ey * dx) > enemy.radius + 6) continue;
+        hits.push({ enemy, along });
+      }
+      hits.sort((a, b) => a.along - b.along);
+      for (const { enemy } of hits.slice(0, 2)) {
+        this.#hurt(enemy, damage);
+        if (enemy.dead) this.#shardKills.add(enemy);
+      }
+      this.#effect("shard", x, y, x + dx * length, y + dy * length, 0, 0.28, rgb);
+    }
+  }
+
+  // Nanovírus: infecta (ou renova a infecção); o dano é contado em update().
+  #infect(enemy) {
+    const stats = this.stats;
+    if (!enemy || enemy.dead || enemy.isAlly || stats.virus <= 0) return;
+    const duration = stats.virusDuration;
+    const current = this.#infections.get(enemy);
+    if (current) current.timer = duration;
+    else this.#infections.set(enemy, { timer: duration, tick: 0.5 });
+    enemy.infectTimer = duration;
+    if (stats.virusVulnerable > 0) enemy.applyDamageTakenMultiplier(1 + stats.virusVulnerable, duration, "praga");
+  }
+
+  #updateInfections(deltaTime, scale) {
+    if (!this.#infections.size) return;
+    const stats = this.stats;
+    for (const [enemy, infection] of this.#infections) {
+      if (enemy.dead || enemy.removed) { this.#infections.delete(enemy); continue; }
+      infection.timer -= deltaTime;
+      infection.tick -= deltaTime;
+      enemy.infectTimer = Math.max(enemy.infectTimer, infection.timer);
+      if (infection.tick <= 0) {
+        infection.tick = 0.5;
+        this.#hurt(enemy, stats.virus * stats.virusBoost * 0.5 * scale);
+      }
+      if (infection.timer <= 0) this.#infections.delete(enemy);
     }
   }
 
@@ -630,6 +761,7 @@ export class AugmentLoadout {
     const obstacles = enemyManager.obstacles ?? null;
     const visible = (from, enemy, range) => Math.hypot(enemy.x - from.x, enemy.y - from.y) <= range && (!obstacles || obstacles.lineClear(from, enemy, 2));
     this.#updateFires(deltaTime, targets, scale);
+    this.#updateInfections(deltaTime, scale);
     this.#updateMeteors(deltaTime, targets);
     this.#updateWells(deltaTime, targets, scale);
     this.#updatePets(deltaTime, player, targets, visible, wave);
@@ -903,6 +1035,34 @@ export class AugmentLoadout {
       this.#frenzy = Math.min(0.5 * stats.frenzy, this.#frenzy + 0.05 * stats.frenzy);
       this.#frenzyTimer = 4;
     }
+    const waveScale = 1 + 0.1 * ((enemyManager?.wave ?? 1) - 1);
+    // Gatilho de Estilhaços (estilhaço que abate não solta outros: sem reação em cadeia infinita).
+    if (stats.killShards > 0 && enemyManager && !this.#shardKills.has(enemy)) {
+      this.#shards(enemy.x, enemy.y, 2 + 2 * stats.killShards, 4 * waveScale * stats.abilityDamage, Math.PI / 4);
+    }
+    // Praga: a infecção pula para os vizinhos; na Pandemia, o infectado estoura em esporos.
+    if (this.#infections.has(enemy) && enemyManager) {
+      this.#infections.delete(enemy);
+      const near = (enemyManager.targets ?? [])
+        .filter((other) => other !== enemy && !this.#infections.has(other) && Math.hypot(other.x - enemy.x, other.y - enemy.y) <= 170)
+        .sort((a, b) => Math.hypot(a.x - enemy.x, a.y - enemy.y) - Math.hypot(b.x - enemy.x, b.y - enemy.y))
+        .slice(0, stats.virusJumps);
+      for (const other of near) {
+        this.#infect(other);
+        this.#effect("zap", enemy.x, enemy.y, other.x, other.y, 0, 0.3, "150,240,100");
+      }
+      if (stats.virusSpores) {
+        for (const other of enemyManager.targets ?? []) {
+          if (other !== enemy && Math.hypot(other.x - enemy.x, other.y - enemy.y) <= 90 + other.radius) this.#hurt(other, 5 * waveScale * stats.abilityDamage);
+        }
+        this.#effect("boom", enemy.x, enemy.y, 0, 0, 90, 0.4, "130,230,90");
+      }
+    }
+    // Exército Reanimado: chance de o abatido voltar lutando do seu lado.
+    if (stats.raise > 0 && enemyManager && enemy.type !== "boss" && !enemy.summoned && Math.random() < stats.raise) {
+      const summoned = (enemyManager.allTargets ?? []).filter((other) => other.summoned && other.isAlly).length;
+      if (summoned < 8) enemyManager.raiseAlly?.(enemy, 10);
+    }
     // Supernova: a cada 25 abates, explosão enorme ao redor do operador.
     if (stats.supernova > 0 && player?.health > 0 && enemyManager) {
       this.#novaKills += 1;
@@ -1058,6 +1218,22 @@ export class AugmentLoadout {
             sparks(ctx, effect.x, effect.y, effect.seed, 16, p, effect.radius * 1.2, "236,224,255", 2.5);
           });
         }
+      } else if (effect.kind === "shard") {
+        // Estilhaço: traço que corre do ponto de origem para fora.
+        const head = easeOut(Math.min(1, t * 2.2));
+        const tail = Math.max(0, head - 0.35);
+        const hx = effect.x + (effect.x2 - effect.x) * head; const hy = effect.y + (effect.y2 - effect.y) * head;
+        const tx = effect.x + (effect.x2 - effect.x) * tail; const ty = effect.y + (effect.y2 - effect.y) * tail;
+        additive(ctx, () => {
+          ctx.lineCap = "round";
+          ctx.strokeStyle = rgba(effect.rgb, 0.85 * (1 - t));
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(hx, hy); ctx.stroke();
+          glow(ctx, hx, hy, 8, effect.rgb, 0.8 * (1 - t));
+        });
+      } else if (effect.kind === "mark") {
+        // Marca do gatilho: cantoneiras douradas fechando sobre o alvo.
+        additive(ctx, () => brackets(ctx, effect.x, effect.y, effect.radius * (1.4 - 0.4 * easeOut(t)), t * 2, effect.rgb, 1 - t, 2.5));
       } else if (effect.kind === "nova") {
         // Supernova: clarão branco, anel grosso dourado e faíscas por toda a área.
         additive(ctx, () => {
@@ -1142,7 +1318,7 @@ export class AugmentLoadout {
 
   // Oferta para o convidado escolher (vai junto do snapshot).
   get offerWire() {
-    return this.offer ? { o: this.offer, r: this.rerolls, l: this.offerLevel } : null;
+    return this.offer ? { o: this.offer, r: this.rerolls, l: this.offerLevel, b: this.offerBonus ? 1 : 0 } : null;
   }
 
   serialize(player) {
