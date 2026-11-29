@@ -57,7 +57,10 @@ export class Renderer {
   // Avisos do HUD de habilidades (ex.: tecla apertada sem a habilidade pronta).
   get abilityHud() { return this.#abilityHud; }
 
+  #lastCamera = null;
+
   render({ world, map, player, enemies, weapons, abilities, camera, experience = null, elapsedTime = 0, enemyCount = 0, kills = 0, wave = 1, waveInfo = null, waveAnnouncementRemaining = 0, allies = [], squad = false, augments = null }) {
+    this.#lastCamera = camera;
     // Sons da partida (anfitrião e convidado desenham pelo mesmo caminho).
     observeGameFrame({ map, player, enemies, weapons, allies, waveInfo, experience, kills });
     const ctx = this.#context;
@@ -299,14 +302,8 @@ export class Renderer {
     ctx.shadowColor = "rgba(3, 8, 16, .95)";
     ctx.shadowBlur = 4;
     ctx.textAlign = "left";
-    if (experience) this.#renderExperience(experience);
+    if (experience) this.#renderExperience(experience, player);
     if (augments?.picks.size) this.#renderAugmentIcons(augments.summary);
-    // No computador, vida, escudo e arma ficam junto da barra de habilidades.
-    if (touchHud.active && player?.totalShield > 0) {
-      ctx.font = "700 11px Rajdhani, sans-serif";
-      ctx.fillStyle = player.emergencyShield > 0 ? "#ffd170" : "#75eaff";
-      ctx.fillText("ESCUDO  " + Math.ceil(player.totalShield), 20, 30);
-    }
     const total = Math.max(0, Math.floor(elapsedTime));
     ctx.textAlign = "right";
     ctx.font = "700 11px Rajdhani, sans-serif";
@@ -319,28 +316,159 @@ export class Renderer {
     this.#renderWavePanel(info);
     if (info.boss) this.#renderBossBar(info);
     if (waveAnnouncementRemaining > 0) this.#renderWaveAnnouncement(info, waveAnnouncementRemaining);
-    if (experience?.levelUpTimer > 0) this.#renderLevelUp(experience);
     this.#renderAbilityHud(abilities, operatorId, player, weaponName);
     ctx.restore();
   }
 
-  #renderExperience(experience) {
+  // Experiência: trilho em toda a largura no topo da tela (segmentado, com o
+  // ganho recente em branco "puxando" a barra) e um selo com o nível.
+  #xpView = { shown: 0, ghost: 0, level: 0, gain: 0, levelFlash: 0, last: 0 };
+  #renderExperience(experience, player) {
     const ctx = this.#context;
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#8ceeff";
-    ctx.font = "700 11px Rajdhani, sans-serif";
-    ctx.fillText(`NÍVEL ${experience.level}  ·  XP ${experience.current}/${experience.required}`, 20, 54);
-    ctx.fillStyle = "rgba(4, 13, 25, .9)";
-    ctx.fillRect(20, 62, 170, 5);
-    ctx.fillStyle = "#65e8ff";
-    ctx.fillRect(20, 62, 170 * Math.max(0, Math.min(1, experience.current / experience.required)), 5);
+    const view = this.#xpView;
+    const now = performance.now() / 1000;
+    const deltaTime = view.last ? Math.min(0.1, now - view.last) : 0;
+    view.last = now;
+    const required = Math.max(1, experience.required);
+    const ratio = Math.max(0, Math.min(1, experience.current / required));
+    if (experience.level !== view.level) {
+      if (view.level && experience.level > view.level) view.levelFlash = 0.9;
+      view.level = experience.level; view.shown = ratio; view.ghost = ratio;
+    }
+    if (ratio > view.ghost + 0.0005) { view.ghost = ratio; view.gain = 0.3; }
+    if (ratio < view.ghost) { view.ghost = ratio; view.shown = Math.min(view.shown, ratio); }
+    view.shown += (view.ghost - view.shown) * (1 - Math.exp(-7 * deltaTime));
+    view.gain = Math.max(0, view.gain - deltaTime);
+    view.levelFlash = Math.max(0, view.levelFlash - deltaTime);
+
+    const width = this.#width; const barHeight = 9;
+    ctx.save();
+    ctx.shadowBlur = 0;
+    // Trilho
+    ctx.fillStyle = "rgba(3, 8, 18, .9)";
+    ctx.fillRect(0, 0, width, barHeight + 1);
+    ctx.fillStyle = "rgba(105, 229, 245, .35)";
+    ctx.fillRect(0, barHeight + 1, width, 1);
+    // Preenchimento em dois tons + brilho no topo
+    const filled = Math.round(width * view.shown);
+    const nearLevel = ratio >= 0.9;
+    const pulse = nearLevel ? 0.5 + 0.5 * Math.sin(now * 9) : 0;
+    ctx.fillStyle = nearLevel ? `rgb(${Math.round(79 + 120 * pulse)}, ${Math.round(216 + 30 * pulse)}, 255)` : "#4fd8ff";
+    ctx.fillRect(0, 0, filled, 6);
+    ctx.fillStyle = "#1a9dc8";
+    ctx.fillRect(0, 6, filled, barHeight - 6);
+    ctx.fillStyle = "rgba(220, 250, 255, .85)";
+    ctx.fillRect(0, 0, filled, 1);
+    // Ganho recente (branco) até o valor real
+    const ghost = Math.round(width * view.ghost);
+    if (ghost > filled) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${0.55 + 0.4 * Math.min(1, view.gain / 0.3)})`;
+      ctx.fillRect(filled, 0, ghost - filled, barHeight);
+    }
+    // Ponta acesa
+    if (ghost > 0 && ghost < width) {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(ghost - 2, 0, 2, barHeight);
+      if (view.gain > 0) {
+        ctx.fillStyle = `rgba(160, 245, 255, ${view.gain * 1.6})`;
+        ctx.fillRect(ghost - 6, 0, 4, barHeight);
+      }
+    }
+    // Divisões a cada 10% (escuras na parte cheia, claras na vazia)
+    for (let i = 1; i < 10; i += 1) {
+      const notch = Math.round((width * i) / 10);
+      ctx.fillStyle = notch < ghost ? "rgba(3, 8, 18, .75)" : "rgba(79, 216, 255, .22)";
+      ctx.fillRect(notch, 0, 1, barHeight);
+    }
+    // Subiu de nível: o trilho pisca branco
+    if (view.levelFlash > 0) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.85, view.levelFlash)})`;
+      ctx.fillRect(0, 0, width, barHeight);
+    }
+
+    // Placa escura atrás do selo e do texto (legível em chão claro).
+    const size = 36;
+    ctx.font = "700 13px Rajdhani, sans-serif";
+    const missingText = `Faltam ${Math.max(0, Math.ceil(experience.required - experience.current))} para o nível ${experience.level + 1}`;
+    const amountText = `${Math.floor(experience.current)} / ${experience.required} XP`;
+    const amountWidth = ctx.measureText(amountText).width;
+    ctx.font = "600 11px Rajdhani, sans-serif";
+    const plateWidth = 14 + size + 12 + Math.max(amountWidth, ctx.measureText(missingText).width) + 14 - 6;
+    ctx.fillStyle = "rgba(3, 10, 21, .78)";
+    ctx.fillRect(6, 12, plateWidth, size + 8);
+    ctx.fillStyle = "rgba(79, 216, 255, .28)";
+    ctx.fillRect(6, 12, plateWidth, 1);
+
+    // Selo do nível
+    const pop = view.levelFlash > 0.5 ? 1 + (view.levelFlash - 0.5) * 0.6 : 1;
+    const bx = 14 + size / 2; const by = 16 + size / 2;
+    ctx.save();
+    ctx.translate(bx, by); ctx.scale(pop, pop);
+    const half = size / 2;
+    ctx.fillStyle = "rgba(4, 10, 22, .94)";
+    ctx.fillRect(-half, -half, size, size);
+    const frame = view.levelFlash > 0 ? "#ffffff" : nearLevel ? "#9af3ff" : "#4fd8ff";
+    ctx.fillStyle = frame;
+    ctx.fillRect(-half + 2, -half - 2, size - 4, 2); ctx.fillRect(-half + 2, half, size - 4, 2);
+    ctx.fillRect(-half - 2, -half + 2, 2, size - 4); ctx.fillRect(half, -half + 2, 2, size - 4);
+    ctx.fillRect(-half, -half, 2, 2); ctx.fillRect(half - 2, -half, 2, 2); ctx.fillRect(-half, half - 2, 2, 2); ctx.fillRect(half - 2, half - 2, 2, 2);
+    // Anel do selo com o progresso (volta completa = próximo nível)
+    ctx.fillStyle = "rgba(79, 216, 255, .22)";
+    ctx.fillRect(-half + 3, half - 6, size - 6, 3);
+    ctx.fillStyle = "#4fd8ff";
+    ctx.fillRect(-half + 3, half - 6, Math.round((size - 6) * view.shown), 3);
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "#7fa8c4"; ctx.font = "700 8px Rajdhani, sans-serif";
+    ctx.fillText("NV", 0, -half + 8);
+    ctx.fillStyle = "#ffffff"; ctx.font = `700 ${experience.level >= 100 ? 14 : 18}px Rajdhani, sans-serif`;
+    ctx.shadowColor = "rgba(79, 216, 255, .8)"; ctx.shadowBlur = view.levelFlash > 0 ? 12 : 4;
+    ctx.fillText(String(experience.level), 0, 3);
+    ctx.restore();
+
+    // Texto ao lado do selo
+    const textX = 14 + size + 12;
+    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    ctx.shadowColor = "rgba(3, 8, 16, .95)"; ctx.shadowBlur = 4;
+    ctx.font = "700 13px Rajdhani, sans-serif"; ctx.fillStyle = "#e8f7ff";
+    ctx.fillText(amountText, textX, 31);
+    ctx.font = "600 11px Rajdhani, sans-serif"; ctx.fillStyle = "#8fb3cc";
+    if (touchHud.active && player?.totalShield > 0) {
+      ctx.fillStyle = player.emergencyShield > 0 ? "#ffd170" : "#75eaff";
+      ctx.fillText(`Escudo ${Math.ceil(player.totalShield)}`, textX, 46);
+    } else ctx.fillText(missingText, textX, 46);
+    ctx.restore();
+
+    // Explosão de luz em volta do operador ao subir de nível
+    if (view.levelFlash > 0 && player && this.#lastCamera) this.#renderLevelBurst(player, view.levelFlash);
+  }
+
+  #renderLevelBurst(player, remaining) {
+    const ctx = this.#context;
+    const t = 1 - remaining / 0.9;
+    const x = player.x - this.#lastCamera.x; const y = player.y - this.#lastCamera.y;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = `rgba(120, 236, 255, ${0.9 * (1 - t)})`;
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(x, y, 18 + t * 90, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = `rgba(255, 255, 255, ${0.7 * (1 - t)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, 10 + t * 55, 0, Math.PI * 2); ctx.stroke();
+    // Faíscas em pixel subindo
+    for (let i = 0; i < 14; i += 1) {
+      const angle = (i / 14) * Math.PI * 2;
+      const distance = 20 + t * 70 + (i % 3) * 8;
+      ctx.fillStyle = `rgba(${i % 2 ? "255, 240, 180" : "160, 245, 255"}, ${1 - t})`;
+      ctx.fillRect(Math.round(x + Math.cos(angle) * distance), Math.round(y + Math.sin(angle) * distance * 0.7 - t * 30), 3, 3);
+    }
+    ctx.restore();
   }
 
   // Aprimoramentos escolhidos: um ícone por carta, com a borda da raridade e o nível.
   #iconPaths = new Map();
   #renderAugmentIcons(summary) {
     const ctx = this.#context;
-    const size = 20; const gap = 3; const x0 = 20; const y = 72;
+    const size = 20; const gap = 3; const x0 = 8; const y = 64;
     const perRow = Math.max(4, Math.floor((Math.min(this.#width * 0.4, 360)) / (size + gap)));
     ctx.save();
     ctx.shadowBlur = 0;
@@ -453,26 +581,6 @@ export class Renderer {
     ctx.font = "600 9px Rajdhani, sans-serif";
     ctx.fillStyle = "#f3f7ff";
     ctx.fillText(`${Math.ceil(info.boss.health)} / ${Math.ceil(info.boss.maxHealth)}`, this.#width / 2, y + 27);
-    ctx.restore();
-  }
-
-  #renderLevelUp(experience) {
-    const ctx = this.#context;
-    const remaining = experience.levelUpTimer;
-    const alpha = Math.min(1, remaining * 2, (2.6 - remaining) * 4);
-    const y = this.#height * 0.62;
-    ctx.save();
-    ctx.globalAlpha = Math.max(0, alpha);
-    ctx.textAlign = "center";
-    ctx.shadowColor = "#48dff5";
-    ctx.shadowBlur = 14;
-    ctx.font = "700 20px Rajdhani, sans-serif";
-    ctx.fillStyle = "#9af3ff";
-    ctx.fillText(`NÍVEL ${experience.level}`, this.#width / 2, y - (2.6 - remaining) * 6);
-    ctx.shadowBlur = 0;
-    ctx.font = "700 10px Rajdhani, sans-serif";
-    ctx.fillStyle = "#79e8c5";
-    ctx.fillText("NOVO APRIMORAMENTO", this.#width / 2, y + 16 - (2.6 - remaining) * 6);
     ctx.restore();
   }
 

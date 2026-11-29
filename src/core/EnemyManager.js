@@ -1,4 +1,5 @@
 import { Enemy } from "./Enemy.js";
+import { drawXpGem } from "./xpGems.js";
 import { WaveDirector, WAVE_PHASES, bossNumber, bossTitle, isBossWave, pickEnemyType, MAX_WAVES } from "./WaveDirector.js";
 
 const SPAWN_GRID_COLUMNS = 5;
@@ -375,29 +376,9 @@ export class EnemyManager {
     for (const projectile of this.#projectiles) this.#renderProjectile(ctx, projectile);
   }
 
-  // Bolinha pequena de experiência: núcleo claro, halo suave e um leve flutuar.
+  // Cristal de experiência (ver xpGems.js).
   #renderOrb(ctx, orb) {
-    const big = orb.value >= 2.5;
-    const mid = orb.value >= 1.5;
-    const color = big ? "255, 208, 112" : mid ? "126, 240, 176" : "120, 236, 255";
-    const size = big ? 3.5 : mid ? 3 : 2.5;
-    const bob = orb.pulled ? 0 : Math.sin(orb.phase) * 1.5;
-    const x = orb.x;
-    const y = orb.y + bob;
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    ctx.fillStyle = `rgba(${color}, ${0.18 + Math.sin(orb.phase * 1.3) * 0.06})`;
-    ctx.beginPath(); ctx.arc(x, y, size * 3.2, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = `rgba(${color}, .55)`;
-    ctx.beginPath(); ctx.arc(x, y, size * 1.7, 0, Math.PI * 2); ctx.fill();
-    ctx.globalCompositeOperation = "source-over";
-    ctx.fillStyle = "rgba(4, 10, 20, .55)";
-    ctx.beginPath(); ctx.arc(x, y, size + 1, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = `rgb(${color})`;
-    ctx.beginPath(); ctx.arc(x, y, size, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "rgba(255, 255, 255, .9)";
-    ctx.fillRect(x - size * 0.45, y - size * 0.55, size * 0.6, size * 0.6);
-    ctx.restore();
+    drawXpGem(ctx, orb);
   }
 
   #renderProjectile(ctx, projectile) {
@@ -467,6 +448,7 @@ export class EnemyManager {
     const previousOrbs = this.#xpOrbs;
     this.#xpOrbs = (Array.isArray(state.o) ? state.o : []).map(([x, y, value, pulled], index) => ({
       x: Number(x) || 0, y: Number(y) || 0, value: Number(value) || 1, pulled: pulled === 1, phase: previousOrbs[index]?.phase ?? 0, collected: false,
+      trailX: previousOrbs[index]?.trailX, trailY: previousOrbs[index]?.trailY,
     }));
     this.#kills = Number(state.k) || 0;
     this.#elapsed = Math.max(0, Number(state.el) || 0);
