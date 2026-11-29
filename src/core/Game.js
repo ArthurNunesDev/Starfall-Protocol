@@ -14,6 +14,7 @@ import { SpecialistAbilitySystem } from "./SpecialistAbilitySystem.js";
 import { OPERATORS } from "../data/operators.js";
 import { RemoteInput } from "../net/RemoteInput.js";
 import { createObstacles } from "../maps/obstacles.js";
+import { showMapInfo } from "../ui/mapInfo.js";
 
 const PLAYER_RADIUS = 15;
 const SAVE_INTERVAL = 1;
@@ -112,6 +113,7 @@ export class Game {
     this.#mapSize = resolveMapSize(mapSizeId);
     this.#world = createWorld(this.#mapSize);
     this.#obstacles = createObstacles(this.#map.id, this.#world);
+    showMapInfo(this.#map, this.#mapSize);
     if (!this.#pendingCamera) {
       this.#player.x = this.#world.width / 2;
       this.#player.y = this.#world.height / 2;

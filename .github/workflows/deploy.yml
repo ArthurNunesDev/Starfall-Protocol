@@ -60,6 +60,7 @@ jobs:
           test -f src/core/Obstacles.js
           test -f src/core/fx.js
           test -f src/data/roster.js
+          test -f src/ui/mapInfo.js
           test -f src/maps/MapScenery.js
           test -f src/maps/scenery.js
           test -f src/maps/lunar/layout.js

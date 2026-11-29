@@ -13,6 +13,7 @@ import { OPERATORS } from "../data/operators.js";
 import { createWorld, resolveMap, resolveMapSize } from "../data/maps.js";
 import { smoothTowards } from "./wire.js";
 import { createObstacles } from "../maps/obstacles.js";
+import { showMapInfo } from "../ui/mapInfo.js";
 
 const MOVEMENT_KEYS = Object.freeze(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"]);
 const ABILITY_KEYS = Object.freeze(["KeyQ", "KeyZ", "KeyX", "KeyC", "KeyV"]);
@@ -76,6 +77,7 @@ export class GuestGame {
     this.#world = createWorld(mapSize);
     // Mesmas estruturas do anfitrião: a previsão do movimento já respeita as paredes.
     this.#obstacles = createObstacles(this.#map.id, this.#world);
+    showMapInfo(this.#map, mapSize);
     this.#network = network;
     this.#self = createSlot(guestCharacterId, this.#spriteAssets);
     this.#ally = createSlot(hostCharacterId, this.#spriteAssets);
