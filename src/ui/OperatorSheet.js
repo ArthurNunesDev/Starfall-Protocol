@@ -155,6 +155,32 @@ function renderPreview(operator) {
   return { preview, button };
 }
 
+function buildDialog(operator) {
+  const dialog = createElement("dialog", "operator-sheet-dialog");
+  dialog.setAttribute("aria-label", `Ficha completa de ${operator.name}`);
+  const dialogHeader = createElement("header", "operator-sheet-dialog__header");
+  const title = createElement("span", "operator-sheet-dialog__eyebrow", "ARQUIVO DE OPERADOR // FICHA TÉCNICA");
+  const closeButton = createElement("button", "operator-sheet-dialog__close", "FECHAR");
+  closeButton.type = "button";
+  closeButton.setAttribute("aria-label", "Fechar ficha do operador");
+  closeButton.addEventListener("click", () => dialog.close());
+  dialogHeader.append(title, closeButton);
+  dialog.append(dialogHeader, renderOperator(operator));
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  return dialog;
+}
+
+// Abre a ficha completa de um operador em qualquer tela (usado no lobby online).
+export function openOperatorDialog(operator) {
+  const dialog = buildDialog(operator);
+  dialog.addEventListener("close", () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+  return dialog;
+}
+
 export class OperatorSheet {
   #container;
 
@@ -172,21 +198,7 @@ export class OperatorSheet {
     }
 
     const { preview, button } = renderPreview(operator);
-    const dialog = createElement("dialog", "operator-sheet-dialog");
-    dialog.setAttribute("aria-label", `Ficha completa de ${operator.name}`);
-
-    const dialogHeader = createElement("header", "operator-sheet-dialog__header");
-    const title = createElement("span", "operator-sheet-dialog__eyebrow", "ARQUIVO DE OPERADOR // FICHA TÉCNICA");
-    const closeButton = createElement("button", "operator-sheet-dialog__close", "FECHAR");
-    closeButton.type = "button";
-    closeButton.setAttribute("aria-label", "Fechar ficha do operador");
-    closeButton.addEventListener("click", () => dialog.close());
-    dialogHeader.append(title, closeButton);
-
-    dialog.append(dialogHeader, renderOperator(operator));
-    dialog.addEventListener("click", (event) => {
-      if (event.target === dialog) dialog.close();
-    });
+    const dialog = buildDialog(operator);
 
     button.addEventListener("click", () => {
       if (!dialog.open) dialog.showModal();
