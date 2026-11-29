@@ -171,7 +171,7 @@ O código fica em `src/core/Settings.js` (valores, validação e salvamento) e `
 
 ### Setor de Contenção
 
-Primeiro mapa com cenário completo em pixel art própria, no lugar das formas geométricas.
+Primeiro mapa com cenário completo em pixel art própria, no lugar das formas geométricas. Hoje os seis mapas têm cenário próprio.
 
 - **Planta:** avenidas em cruz com faixa central, praça com heliponto no centro (área livre onde os operadores começam), passarela de grade e faixa de perigo no perímetro, e passarelas de serviço ligando cada complexo às avenidas.
 - **Zonas:** Laboratórios (NO), Hangar e garagem (NE), Comando (SO) e Quarentena cercada (SE). Nos mapas maiores aparecem postos avançados: posto de controle, depósito, posto de comunicação, cela de contenção e pátio de veículos.
@@ -215,13 +215,22 @@ Setor de pesquisa tomado pelo gelo, com poucos pontos de calor.
 - **Ambiente:** neve caindo devagar, aquecedores âmbar, cristais e cápsulas brilhando em ciano, marcas de botas e de trenó.
 - **Colisão:** módulos, cápsulas, tanques, cristais e rochas de gelo são sólidos, e as fendas no gelo não podem ser atravessadas.
 
+### Cemitério Orbital
+
+Asteroide onde naves destruídas e sucata foram largadas, sob o brilho violeta de uma nebulosa.
+
+- **Terreno:** rocha cinza-violeta com campos de cascalho metálico, placas de casco enterradas e uma muralha de sucata no perímetro.
+- **Locais:** plataforma de resgate com balizas violetas no centro; pátio de sucata com contêineres empilhados, guindaste magnético e compactador (NO); uma fragata partida ao meio sobre uma cratera, com cabine e propulsor arrancados (NE); um reator exposto vazando energia, com células de combustível e um robô de carga desativado (SO); e um campo de satélites caídos ao redor de uma torre de retransmissão (SE). Vias de arrasto ligam o centro a cada área.
+- **Ambiente:** energia violeta pulsando, crateras de impacto, fios e parafusos espalhados, marcas de arrasto, sinais piscando e poeira flutuando.
+- **Colisão:** naves, contêineres, máquinas, pilhas de sucata e rochas são sólidos.
+
 O gerador de planta compartilhado (`src/maps/siteLayout.js`) monta os mapas novos a partir de uma configuração: chão base, camadas de terreno, locais, trilhas, objetos espalhados, luzes e colisões.
 
 ### Profundidade
 
 Nos mapas com cenário próprio, estruturas, inimigos e operadores são desenhados na ordem da posição no chão: quem está atrás de uma torre ou prédio fica escondido por ele, e o operador encoberto aparece como silhueta translúcida.
 
-Os sprites são desenhados por código na **forja de sprites** (`tools/sprite-forge/`), também em JavaScript puro, com um arquivo por mapa (`containment.js`, `lunar.js`, `forest.js`, `magma.js`, `cryo.js`…). Abra `tools/sprite-forge/index.html?map=forest` (ou `?map=lunar`, `?map=containment`…) pelo servidor local para ver os sprites e baixar o atlas, que fica em `assets/sprites/maps/<mapa>/`.
+Os sprites são desenhados por código na **forja de sprites** (`tools/sprite-forge/`), também em JavaScript puro, com um arquivo por mapa (`containment.js`, `lunar.js`, `forest.js`, `magma.js`, `cryo.js`, `wreck.js`). Abra `tools/sprite-forge/index.html?map=forest` (ou `?map=lunar`, `?map=containment`…) pelo servidor local para ver os sprites e baixar o atlas, que fica em `assets/sprites/maps/<mapa>/`.
 
 ## Status
 

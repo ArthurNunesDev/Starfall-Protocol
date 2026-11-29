@@ -1,0 +1,404 @@
+{
+  "image": "atlas.png",
+  "scale": 2,
+  "frames": {
+    "magnet-crane": {
+      "x": 2,
+      "y": 2,
+      "w": 90,
+      "h": 120,
+      "kind": "prop",
+      "ax": 45,
+      "ay": 118
+    },
+    "relay-tower": {
+      "x": 94,
+      "y": 2,
+      "w": 40,
+      "h": 104,
+      "kind": "prop",
+      "ax": 20,
+      "ay": 102
+    },
+    "frigate": {
+      "x": 136,
+      "y": 2,
+      "w": 170,
+      "h": 90,
+      "kind": "prop",
+      "ax": 85,
+      "ay": 88
+    },
+    "reactor-core": {
+      "x": 308,
+      "y": 2,
+      "w": 72,
+      "h": 84,
+      "kind": "prop",
+      "ax": 36,
+      "ay": 82
+    },
+    "loader-husk": {
+      "x": 382,
+      "y": 2,
+      "w": 70,
+      "h": 74,
+      "kind": "prop",
+      "ax": 35,
+      "ay": 72
+    },
+    "container-stack": {
+      "x": 454,
+      "y": 2,
+      "w": 68,
+      "h": 70,
+      "kind": "prop",
+      "ax": 34,
+      "ay": 68
+    },
+    "decal-impact-l": {
+      "x": 524,
+      "y": 2,
+      "w": 94,
+      "h": 65,
+      "kind": "decal"
+    },
+    "compactor": {
+      "x": 620,
+      "y": 2,
+      "w": 76,
+      "h": 62,
+      "kind": "prop",
+      "ax": 38,
+      "ay": 60
+    },
+    "satellite": {
+      "x": 698,
+      "y": 2,
+      "w": 72,
+      "h": 56,
+      "kind": "prop",
+      "ax": 36,
+      "ay": 54
+    },
+    "satellite-b": {
+      "x": 772,
+      "y": 2,
+      "w": 72,
+      "h": 56,
+      "kind": "prop",
+      "ax": 36,
+      "ay": 54
+    },
+    "cockpit": {
+      "x": 846,
+      "y": 2,
+      "w": 76,
+      "h": 52,
+      "kind": "prop",
+      "ax": 38,
+      "ay": 50
+    },
+    "thruster": {
+      "x": 924,
+      "y": 2,
+      "w": 60,
+      "h": 50,
+      "kind": "prop",
+      "ax": 30,
+      "ay": 48
+    },
+    "void-crystal": {
+      "x": 986,
+      "y": 2,
+      "w": 34,
+      "h": 44,
+      "kind": "prop",
+      "ax": 17,
+      "ay": 42
+    },
+    "container-rust": {
+      "x": 2,
+      "y": 124,
+      "w": 64,
+      "h": 40,
+      "kind": "prop",
+      "ax": 32,
+      "ay": 38
+    },
+    "container-blue": {
+      "x": 68,
+      "y": 124,
+      "w": 64,
+      "h": 40,
+      "kind": "prop",
+      "ax": 32,
+      "ay": 38
+    },
+    "container-green": {
+      "x": 134,
+      "y": 124,
+      "w": 64,
+      "h": 40,
+      "kind": "prop",
+      "ax": 32,
+      "ay": 38
+    },
+    "scrap-pile-l": {
+      "x": 200,
+      "y": 124,
+      "w": 70,
+      "h": 40,
+      "kind": "prop",
+      "ax": 35,
+      "ay": 38
+    },
+    "asteroid-l": {
+      "x": 272,
+      "y": 124,
+      "w": 50,
+      "h": 36,
+      "kind": "prop",
+      "ax": 25,
+      "ay": 34
+    },
+    "violet-beacon": {
+      "x": 324,
+      "y": 124,
+      "w": 14,
+      "h": 36,
+      "kind": "prop",
+      "ax": 7,
+      "ay": 34
+    },
+    "decal-impact-m": {
+      "x": 340,
+      "y": 124,
+      "w": 47,
+      "h": 34,
+      "kind": "decal"
+    },
+    "fuel-cell": {
+      "x": 389,
+      "y": 124,
+      "w": 20,
+      "h": 34,
+      "kind": "prop",
+      "ax": 10,
+      "ay": 32
+    },
+    "tile-rock-a": {
+      "x": 411,
+      "y": 124,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-rock-b": {
+      "x": 445,
+      "y": 124,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-rock-c": {
+      "x": 479,
+      "y": 124,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-plating-a": {
+      "x": 513,
+      "y": 124,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-plating-b": {
+      "x": 547,
+      "y": 124,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-gravel-a": {
+      "x": 581,
+      "y": 124,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-gravel-b": {
+      "x": 615,
+      "y": 124,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-road-a": {
+      "x": 649,
+      "y": 124,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-road-b": {
+      "x": 683,
+      "y": 124,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-deck-a": {
+      "x": 717,
+      "y": 124,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-deck-b": {
+      "x": 751,
+      "y": 124,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-pad": {
+      "x": 785,
+      "y": 124,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-pad-strip": {
+      "x": 819,
+      "y": 124,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-pad-light": {
+      "x": 853,
+      "y": 124,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-scrapwall-a": {
+      "x": 887,
+      "y": 124,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-scrapwall-b": {
+      "x": 921,
+      "y": 124,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "decal-leak": {
+      "x": 955,
+      "y": 124,
+      "w": 48,
+      "h": 30,
+      "kind": "decal"
+    },
+    "decal-hull": {
+      "x": 2,
+      "y": 166,
+      "w": 46,
+      "h": 28,
+      "kind": "decal"
+    },
+    "decal-oil": {
+      "x": 50,
+      "y": 166,
+      "w": 44,
+      "h": 26,
+      "kind": "decal"
+    },
+    "decal-cables": {
+      "x": 96,
+      "y": 166,
+      "w": 70,
+      "h": 26,
+      "kind": "decal"
+    },
+    "scrap-pile-m": {
+      "x": 168,
+      "y": 166,
+      "w": 42,
+      "h": 26,
+      "kind": "prop",
+      "ax": 21,
+      "ay": 24
+    },
+    "decal-bolts": {
+      "x": 212,
+      "y": 166,
+      "w": 40,
+      "h": 24,
+      "kind": "decal"
+    },
+    "asteroid-m": {
+      "x": 254,
+      "y": 166,
+      "w": 32,
+      "h": 24,
+      "kind": "prop",
+      "ax": 16,
+      "ay": 22
+    },
+    "drum": {
+      "x": 288,
+      "y": 166,
+      "w": 18,
+      "h": 24,
+      "kind": "prop",
+      "ax": 9,
+      "ay": 22
+    },
+    "drum-violet": {
+      "x": 308,
+      "y": 166,
+      "w": 18,
+      "h": 24,
+      "kind": "prop",
+      "ax": 9,
+      "ay": 22
+    },
+    "decal-drag": {
+      "x": 328,
+      "y": 166,
+      "w": 96,
+      "h": 18,
+      "kind": "decal"
+    },
+    "decal-drag-b": {
+      "x": 426,
+      "y": 166,
+      "w": 96,
+      "h": 18,
+      "kind": "decal"
+    },
+    "decal-impact-s": {
+      "x": 524,
+      "y": 166,
+      "w": 24,
+      "h": 16,
+      "kind": "decal"
+    },
+    "asteroid-s": {
+      "x": 550,
+      "y": 166,
+      "w": 18,
+      "h": 14,
+      "kind": "prop",
+      "ax": 9,
+      "ay": 12
+    }
+  }
+}

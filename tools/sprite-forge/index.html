@@ -17,7 +17,7 @@
 <body>
   <h1 id="title">FORJA DE SPRITES</h1>
   <p>Os sprites são desenhados por código (um arquivo por mapa). Troque de mapa:
-    <a href="?map=containment">Setor de Contenção</a> · <a href="?map=lunar">Ermos Lunares</a> · <a href="?map=forest">Floresta Bioluminescente</a> · <a href="?map=magma">Forja Magmática</a> · <a href="?map=cryo">Laboratório Criogênico</a>.
+    <a href="?map=containment">Setor de Contenção</a> · <a href="?map=lunar">Ermos Lunares</a> · <a href="?map=forest">Floresta Bioluminescente</a> · <a href="?map=magma">Forja Magmática</a> · <a href="?map=cryo">Laboratório Criogênico</a> · <a href="?map=wreck">Cemitério Orbital</a>.
     Baixe o atlas e salve em <code>assets/sprites/maps/&lt;mapa&gt;/</code>.</p>
   <button id="download-png">Baixar atlas.png</button>
   <button id="download-json">Baixar atlas.json</button>
@@ -29,6 +29,7 @@
     import { buildForestSprites } from "./forest.js";
     import { buildMagmaSprites } from "./magma.js";
     import { buildCryoSprites } from "./cryo.js";
+    import { buildWreckSprites } from "./wreck.js";
 
     const sets = {
       containment: { title: "SETOR DE CONTENÇÃO", build: buildContainmentSprites },
@@ -36,6 +37,7 @@
       forest: { title: "FLORESTA BIOLUMINESCENTE", build: buildForestSprites },
       magma: { title: "FORJA MAGMÁTICA", build: buildMagmaSprites },
       cryo: { title: "LABORATÓRIO CRIOGÊNICO", build: buildCryoSprites },
+      wreck: { title: "CEMITÉRIO ORBITAL", build: buildWreckSprites },
     };
     const set = sets[new URLSearchParams(location.search).get("map")] ?? sets.containment;
     document.querySelector("#title").textContent = "FORJA DE SPRITES — " + set.title;

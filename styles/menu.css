@@ -238,7 +238,7 @@ button.character-card:hover,button.character-card:focus-visible,.character-card.
 .map-card__visual--forest{background-color:#071a19;background-image:url("../assets/sprites/maps/forest/card.png");background-size:cover;background-position:center;image-rendering:pixelated}
 .map-card__visual--magma{background-color:#21100f;background-image:url("../assets/sprites/maps/magma/card.png");background-size:cover;background-position:center;image-rendering:pixelated}
 .map-card__visual--cryo{background-color:#0b1b2b;background-image:url("../assets/sprites/maps/cryo/card.png");background-size:cover;background-position:center;image-rendering:pixelated}
-.map-card__visual--wreck{background-color:#15151f;background-image:linear-gradient(25deg,transparent 35%,rgba(191,164,231,.55) 36% 39%,transparent 40%),linear-gradient(145deg,transparent 60%,rgba(191,164,231,.4) 61% 65%,transparent 66%)}
+.map-card__visual--wreck{background-color:#15151f;background-image:url("../assets/sprites/maps/wreck/card.png");background-size:cover;background-position:center;image-rendering:pixelated}
 .map-card strong{color:#eaf6ff;font-size:.78rem;letter-spacing:.1em}
 .map-card small{margin-top:5px;color:#91a7ba;font-size:.72rem;line-height:1.35}
 .map-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;margin:22px 0 8px}

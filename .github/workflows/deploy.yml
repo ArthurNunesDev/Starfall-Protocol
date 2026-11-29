@@ -84,6 +84,9 @@ jobs:
           test -f assets/sprites/maps/cryo/atlas.png
           test -f assets/sprites/maps/cryo/atlas.json
           test -f src/maps/cryo/layout.js
+          test -f assets/sprites/maps/wreck/atlas.png
+          test -f assets/sprites/maps/wreck/atlas.json
+          test -f src/maps/wreck/layout.js
 
       - name: Validar sintaxe dos módulos JavaScript
         run: |

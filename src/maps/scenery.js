@@ -4,8 +4,9 @@ import { getLunarLayout } from "./lunar/layout.js";
 import { getForestLayout } from "./forest/layout.js";
 import { getMagmaLayout } from "./magma/layout.js";
 import { getCryoLayout } from "./cryo/layout.js";
+import { getWreckLayout } from "./wreck/layout.js";
 
-// Cenários em pixel art já prontos. Mapas fora desta lista usam o desenho original.
+// Cenários em pixel art dos seis mapas (um mapa fora desta lista usaria o desenho original).
 // Uma instância por mapa: o atlas é carregado uma vez para os dois modos de jogo.
 const SCENERIES = Object.freeze({
   containment: new MapScenery({
@@ -40,6 +41,14 @@ const SCENERIES = Object.freeze({
     getLayout: getCryoLayout,
     shadow: { alpha: 0.3, skew: -0.55, squash: -0.3 },
     vignette: "2, 8, 20",
+    dust: true,
+  }),
+  // Asteroide sem ar: sombras longas e duras e brilho violeta da nebulosa nas bordas.
+  "orbital-graveyard": new MapScenery({
+    atlasUrl: new URL("../../assets/sprites/maps/wreck/atlas.json", import.meta.url),
+    getLayout: getWreckLayout,
+    shadow: { alpha: 0.4, skew: -0.8, squash: -0.4 },
+    vignette: "12, 4, 24",
     dust: true,
   }),
 });
