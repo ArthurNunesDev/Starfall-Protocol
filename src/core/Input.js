@@ -47,6 +47,9 @@ export class Input {
     };
   };
 
+  #contextTarget = null;
+  #blockContextMenu = (event) => { event.preventDefault(); };
+
   #handlePointerLeave = () => {
     this.#mousePosition = null;
   };
@@ -63,6 +66,9 @@ export class Input {
     window.addEventListener("blur", this.#clearPressedKeys);
     canvas.addEventListener("pointermove", this.#handlePointerMove);
     canvas.addEventListener("pointerleave", this.#handlePointerLeave);
+    // Botão direito na área do jogo não abre o menu do navegador.
+    this.#contextTarget = canvas.closest(".game-screen") ?? canvas;
+    this.#contextTarget.addEventListener("contextmenu", this.#blockContextMenu);
     this.#attached = true;
     Input.active = this;
   }
@@ -74,6 +80,8 @@ export class Input {
     window.removeEventListener("blur", this.#clearPressedKeys);
     this.#canvas?.removeEventListener("pointermove", this.#handlePointerMove);
     this.#canvas?.removeEventListener("pointerleave", this.#handlePointerLeave);
+    this.#contextTarget?.removeEventListener("contextmenu", this.#blockContextMenu);
+    this.#contextTarget = null;
     this.#clearPressedKeys();
     this.#justPressed.clear();
     this.#justReleased.clear();

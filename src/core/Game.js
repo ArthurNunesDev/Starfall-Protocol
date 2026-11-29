@@ -19,6 +19,7 @@ import { RemoteInput } from "../net/RemoteInput.js";
 import { createObstacles } from "../maps/obstacles.js";
 import { showMapInfo } from "../ui/mapInfo.js";
 import { bufferAbilityPresses, normalizeSlots } from "../ui/abilityHud.js";
+import { settings } from "./Settings.js";
 
 // No toque, a mira fica à frente do operador, na direção do joystick.
 const TOUCH_AIM_DISTANCE = 240;
@@ -297,12 +298,12 @@ export class Game {
       remote?.augments.addLevels(levelUps);
     }
     this.#weapons.update(this.#player, this.#enemies, deltaTime, mouseWorldPosition,
-      localAlive ? this.#augments.weaponModifiers(this.#abilities.weaponModifiers, this.#player) : { paused: true });
+      localAlive ? { ...this.#augments.weaponModifiers(this.#abilities.weaponModifiers, this.#player), aimMode: settings.get("aimMode") } : { paused: true });
     this.#augments.update(deltaTime, this.#player, this.#enemies);
     if (remote) {
       const remoteAlive = remote.player.health > 0;
       remote.weapons.update(remote.player, this.#enemies, deltaTime, remote.input.mouseWorldPosition,
-        remoteAlive ? remote.augments.weaponModifiers(remote.abilities.weaponModifiers, remote.player) : { paused: true });
+        remoteAlive ? { ...remote.augments.weaponModifiers(remote.abilities.weaponModifiers, remote.player), aimMode: remote.input.aimMode } : { paused: true });
       remote.augments.update(deltaTime, remote.player, this.#enemies);
       // Se uma habilidade moveu o aliado (teleporte, investida), o convidado precisa
       // adotar a posição do anfitrião: a "época" avisa que a posição dele ficou velha.

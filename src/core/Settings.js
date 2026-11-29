@@ -11,11 +11,14 @@ export const DEFAULT_SETTINGS = Object.freeze({
   enemyHealthBars: "damaged",
   allyArrow: true,
   nameTags: true,
+  // "mouse": a arma segue o cursor; "auto": mira sozinha no inimigo mais próximo.
+  aimMode: "mouse",
 });
 
 const CHOICES = Object.freeze({
   quality: ["high", "low"],
   enemyHealthBars: ["damaged", "always", "never"],
+  aimMode: ["mouse", "auto"],
 });
 
 function sanitize(raw) {

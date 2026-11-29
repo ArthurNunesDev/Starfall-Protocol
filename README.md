@@ -156,7 +156,8 @@ Se o servidor de salas estiver fora do ar, a tela abre a **conexão sem servidor
 
 ## Movimento e habilidades
 
-- **Movimento:** aceleração e frenagem curtas (~0,08 s), sem deslizar. O corpo do operador vira para onde ele anda (nada de "andar de costas") e, parado, para onde mira; a arma sempre aponta para o alvo. A mira é definida num lugar só, então o operador não treme entre o cursor e o alvo travado.
+- **Mira:** a arma aponta exatamente para o mouse (o cursor vira uma mira em pixel) e atira sozinha quando há um inimigo nessa direção, com um ajuste leve de alguns graus para acertar quem está quase na linha. Em Configurações → Mira da arma dá para voltar à mira automática no inimigo mais próximo. O botão direito do mouse não abre o menu do navegador na área do jogo.
+- **Movimento:** aceleração e frenagem curtas (~0,08 s), sem deslizar. O corpo do operador vira para onde ele anda (nada de "andar de costas") e, parado, para onde mira.
 - **Animação:** os passos acompanham a velocidade real, há poeira nos pés ao correr e o golpe recebido dá um clarão branco curto.
 - **Câmera:** adianta-se um pouco na direção do movimento e treme de leve ao levar dano e ao soltar a ultimate (desligado com "reduzir movimento").
 - **Habilidades:** apertar a tecla até 0,35 s antes do fim da recarga guarda o comando, e a habilidade sai sozinha quando fica pronta. Os especialistas começam a partida com as habilidades prontas, como o Operador 01.

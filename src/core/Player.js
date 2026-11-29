@@ -179,8 +179,10 @@ export class Player {
   }
 
   // Ângulo da mira (arma). O corpo segue o movimento; ver #updateBody.
-  setFacingAngle(angle, deltaTime) {
+  setFacingAngle(angle, deltaTime, instant = false) {
     if (!Number.isFinite(angle)) return;
+    // Mira pelo mouse: a arma acompanha o cursor sem atraso.
+    if (instant) { this.#facingAngle = normalizeAngle(angle); return; }
     const difference = normalizeAngle(angle - this.#facingAngle);
     const response = 1 - Math.exp(-AIM_RESPONSE * Math.max(0, deltaTime));
     this.#facingAngle = normalizeAngle(this.#facingAngle + difference * response);
@@ -406,8 +408,7 @@ export class Player {
     this.#animate(deltaTime);
   }
 
-  render(ctx, weaponVisualState = null) {
-    this.#renderDust(ctx);
+  #renderBody(ctx) {
     ctx.save();
     if (this.#spriteAssets && this.#animator) {
       // Golpe recebido: clarão branco curto e depois pisca, em vez de ficar translúcido.
@@ -438,6 +439,11 @@ export class Player {
       ctx.restore();
     }
 
+    ctx.restore();
+  }
+
+  #renderWeapon(ctx, weaponVisualState) {
+    ctx.save();
     ctx.translate(Math.round(this.x), Math.round(this.y));
     ctx.rotate(this.#facingAngle);
     const chargedRed = weaponVisualState?.ultimateRed === true;
@@ -462,6 +468,14 @@ export class Player {
     ctx.fillStyle = "#172b3e";
     ctx.fillRect(5, 4, 7, 5);
     ctx.restore();
+
+  }
+
+  render(ctx, weaponVisualState = null) {
+    this.#renderDust(ctx);
+    this.#renderBody(ctx);
+    // A arma fica sempre por cima do corpo, para a direção da mira ser visível.
+    this.#renderWeapon(ctx, weaponVisualState);
 
     if (this.totalShield > 0) {
       ctx.save();

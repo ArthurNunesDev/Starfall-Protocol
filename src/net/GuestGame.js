@@ -4,6 +4,7 @@ import { Input } from "../core/Input.js";
 import { Player } from "../core/Player.js";
 import { Renderer } from "../core/Renderer.js";
 import { normalizeSlots } from "../ui/abilityHud.js";
+import { settings } from "../core/Settings.js";
 import { EnemyManager } from "../core/EnemyManager.js";
 import { WeaponSystem } from "../core/WeaponSystem.js";
 import { AbilitySystem } from "../core/AbilitySystem.js";
@@ -267,6 +268,7 @@ export class GuestGame {
     const mouse = this.#input.mousePosition;
     const me = this.#self.player;
     const message = { t: "in", keys, down, up };
+    if (settings.get("aimMode") === "auto") message.am = 1;
     if (mouse) {
       message.mx = Math.round(mouse.x + this.#camera.x);
       message.my = Math.round(mouse.y + this.#camera.y);

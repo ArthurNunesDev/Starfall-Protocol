@@ -95,7 +95,7 @@
         <p class="screen-description">Meteoros trazem criaturas para a arena. Sobreviva o máximo de waves que conseguir.</p>
         <dl class="rules-list">
           <div><dt>Objetivo</dt><dd>Cada wave termina quando você elimina a cota de inimigos mostrada no topo da tela. Depois vem uma pausa curta e a próxima wave, mais difícil.</dd></div>
-          <div><dt>Controles</dt><dd>Mova com <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> ou as setas. A arma atira sozinha no inimigo mais próximo. As habilidades do operador ficam em <kbd>Q</kbd> <kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd>. No celular, use o direcional e os botões na tela.</dd></div>
+          <div><dt>Controles</dt><dd>Mova com <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> ou as setas. A arma aponta para o mouse e atira sozinha quando há um inimigo nessa direção (nas configurações dá para trocar pela mira automática). As habilidades do operador ficam em <kbd>Q</kbd> <kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd>. No celular, use o direcional e os botões na tela.</dd></div>
           <div><dt>Experiência</dt><dd>Inimigos derrotados deixam orbes de experiência no chão. Passe perto para coletar. A cada nível, escolha um entre três aprimoramentos; se nenhum servir, sorteie outros. O jogo para enquanto você escolhe.</dd></div>
           <div><dt>Chefes</dt><dd>A cada 5 waves surge um Colosso, mais forte a cada aparição. Derrotá-lo dá mais um sorteio de aprimoramentos.</dd></div>
           <div><dt>Pontuação</dt><dd>Sua pontuação é a wave alcançada e o total de eliminações. Derrotar um tipo de inimigo pela primeira vez o registra no índice e pode liberar um novo operador.</dd></div>
@@ -379,6 +379,13 @@
 
           <h3 class="settings-group-title">COMBATE E HUD</h3>
           <div class="settings-panel">
+            <div class="setting-row">
+              <span><strong>MIRA DA ARMA</strong><small>Cursor: a arma aponta e atira para onde o mouse está. Automática: mira sozinha no inimigo mais próximo.</small></span>
+              <span class="setting-choices">
+                <button class="small-action" type="button" data-setting-choice="aimMode" data-value="mouse">CURSOR</button>
+                <button class="small-action" type="button" data-setting-choice="aimMode" data-value="auto">AUTOMÁTICA</button>
+              </span>
+            </div>
             <label class="setting-row" for="setting-damage">
               <span><strong>NÚMEROS DE DANO</strong><small>Mostra o dano causado acima dos inimigos.</small></span>
               <input id="setting-damage" type="checkbox" data-setting-toggle="damageNumbers">

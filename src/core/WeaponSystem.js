@@ -1,6 +1,12 @@
 import { toWireList } from "../net/wire.js";
 import { weaponEvolution } from "./WeaponEvolution.js";
 
+// Mira pelo cursor: só atira em quem está até ~40° da direção do mouse e
+// ajusta o tiro em no máximo ~7° para acertar quem está quase na linha.
+const AIM_CONE = 0.7;
+const AIM_ASSIST = 0.12;
+function normalizeAngle(angle) { return Math.atan2(Math.sin(angle), Math.cos(angle)); }
+
 const WEAPONS = Object.freeze({
   "operator-01": { id: "pulse-rifle", name: "Fuzil de Pulso", damage: 1, fireInterval: 1.5, targetRange: 300, projectileRange: 340, projectileSpeed: 680, projectileRadius: 4, mode: "projectile" },
   "operator-02": { id: "shock-cannon", name: "Canhão de Choque", damage: 3, fireInterval: 1.8, targetRange: 140, mode: "cone" },
@@ -66,7 +72,15 @@ export class WeaponSystem {
     const visible = obstacles
       ? targets.filter((enemy) => Math.hypot(enemy.x - player.x, enemy.y - player.y) <= weapon.targetRange + 160 && obstacles.lineClear(player, enemy, 2))
       : targets;
-    let target = this.#selectTarget(player, visible, weapon.targetRange, mouseWorldPosition);
+    // Mira pelo cursor: a arma aponta exatamente para o mouse e só escolhe
+    // inimigos que estejam nessa direção. Sem cursor (ou no modo automático),
+    // continua mirando sozinha no mais próximo.
+    const manual = modifiers.aimMode !== "auto" && mouseWorldPosition
+      && Math.hypot(mouseWorldPosition.x - player.x, mouseWorldPosition.y - player.y) > 4;
+    const aimAngle = manual ? Math.atan2(mouseWorldPosition.y - player.y, mouseWorldPosition.x - player.x) : null;
+    let target = manual
+      ? this.#selectAimedTarget(player, visible, weapon.targetRange, aimAngle, mouseWorldPosition)
+      : this.#selectTarget(player, visible, weapon.targetRange, mouseWorldPosition);
     if (modifiers.beacon) {
       const beaconTargets = visible.filter((enemy) =>
         Math.hypot(enemy.x - modifiers.beacon.x, enemy.y - modifiers.beacon.y) <= 150
@@ -78,14 +92,20 @@ export class WeaponSystem {
       }
     }
 
-    const aimTarget = target ?? mouseWorldPosition;
-    if (aimTarget) player.setFacingAngle(Math.atan2(aimTarget.y - player.y, aimTarget.x - player.x), deltaTime);
+    if (manual) player.setFacingAngle(aimAngle, deltaTime, true);
+    else {
+      const aimTarget = target ?? mouseWorldPosition;
+      if (aimTarget) player.setFacingAngle(Math.atan2(aimTarget.y - player.y, aimTarget.x - player.x), deltaTime);
+    }
     if (modifiers.paused === true || this.#cooldown > 0 || !target) {
       this.#updateProjectiles(targets, deltaTime, obstacles, enemyManager);
       return;
     }
 
-    const angle = Math.atan2(target.y - player.y, target.x - player.x);
+    // No modo cursor o tiro sai para onde a arma aponta; só corrige alguns
+    // graus quando o inimigo está quase na linha (ajuda leve de mira).
+    const targetAngle = Math.atan2(target.y - player.y, target.x - player.x);
+    const angle = manual && Math.abs(normalizeAngle(targetAngle - aimAngle)) > AIM_ASSIST ? aimAngle : targetAngle;
     this.#cooldown = weapon.fireInterval / Math.max(0.1, (modifiers.fireRate ?? 1) * evolution.fireRate);
     // Disparo Eco: chance de atirar de novo logo em seguida (o eco não ecoa).
     const isEcho = this.#echoShot;
@@ -100,6 +120,24 @@ export class WeaponSystem {
     else this.#fireProjectiles(player, weapon, mods, angle, target);
     this.#registerUnlock(base);
     this.#updateProjectiles(targets, deltaTime, obstacles, enemyManager);
+  }
+
+  // Inimigo mais alinhado com a mira (dentro do cone), preferindo o que está
+  // sob o cursor e, em empate de ângulo, o mais perto.
+  #selectAimedTarget(player, targets, range, aimAngle, mouse) {
+    let best = null; let bestScore = Infinity;
+    for (const enemy of targets) {
+      const d = Math.hypot(enemy.x - player.x, enemy.y - player.y);
+      if (d > range) continue;
+      if (Math.hypot(enemy.x - mouse.x, enemy.y - mouse.y) <= Math.max(enemy.radius, 18)) return enemy;
+      // Inimigo colado no operador: o ângulo varia muito, então o cone alarga.
+      const cone = AIM_CONE + Math.min(0.6, (enemy.radius ?? 14) / Math.max(d, 1));
+      const difference = Math.abs(normalizeAngle(Math.atan2(enemy.y - player.y, enemy.x - player.x) - aimAngle));
+      if (difference > cone) continue;
+      const score = difference + (d / range) * 0.25;
+      if (score < bestScore) { bestScore = score; best = enemy; }
+    }
+    return best;
   }
 
   #selectTarget(player, targets, range, mouse) {
