@@ -1,6 +1,7 @@
 import { WORLD } from "./World.js";
 import { createMapStructures, renderMapStructures } from "./MapStructures.js";
 import { MAX_HEALTH } from "./Player.js";
+import { containmentScenery } from "../maps/containment/ContainmentScenery.js";
 
 export class Renderer {
   #canvas;
@@ -24,6 +25,7 @@ export class Renderer {
       radius: i % 9 === 0 ? 1.7 : 0.8,
       alpha: 0.2 + ((i * 13) % 60) / 100,
     }));
+    containmentScenery.load();
     this.#observer = new ResizeObserver(() => this.resize());
     this.#observer.observe(canvas);
   }
@@ -52,9 +54,14 @@ export class Renderer {
     ctx.clearRect(0, 0, this.#width, this.#height);
     ctx.fillStyle = "#050b16";
     ctx.fillRect(0, 0, this.#width, this.#height);
+    // O Setor de Contenção tem cenário próprio em pixel art; os demais mapas seguem o desenho original.
+    const scenery = map?.id === "containment" && containmentScenery.ready ? containmentScenery : null;
+    const viewport = { width: this.#width, height: this.#height };
     ctx.save();
-    ctx.translate(-camera.x, -camera.y);
-    this.#renderWorld(world, camera, map);
+    // Pixel art exige deslocamento inteiro para não "tremer"; os outros mapas ficam como estavam.
+    ctx.translate(scenery ? -Math.round(camera.x) : -camera.x, scenery ? -Math.round(camera.y) : -camera.y);
+    if (scenery) scenery.renderGround(ctx, world, camera, viewport);
+    else this.#renderWorld(world, camera, map);
     enemies?.render(ctx);
     for (const ally of allies) {
       ally.abilities?.render(ctx);
@@ -72,7 +79,9 @@ export class Renderer {
       player.render(ctx, abilities?.weaponVisualState ?? null);
       if (squad) this.#renderNameTag(ctx, player, "VOCÊ", "#8ceeff");
     }
+    scenery?.renderLights(ctx, world, camera, viewport, performance.now() / 1000);
     ctx.restore();
+    scenery?.renderVignette(ctx, this.#width, this.#height);
     this.#renderHud({ elapsedTime, enemyCount, kills, wave, waveTimeRemaining, waveAnnouncementRemaining, player, experience, map, operatorId: player?.operatorId, weaponName: weapons?.weapon?.name, abilities: abilities?.hudState ?? null });
     if (squad) this.#renderSquadHud(player, allies, camera);
   }
