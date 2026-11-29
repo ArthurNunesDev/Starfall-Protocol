@@ -5,6 +5,7 @@
 // de habilidade (Operador 01 e especialistas) para um formato único.
 import { OPERATORS } from "../data/operators.js";
 import { ABILITY_ICONS } from "./abilityIcons.js";
+import { sfx } from "../audio/sfx.js";
 
 const TAU = Math.PI * 2;
 const COLORS = Object.freeze({
@@ -199,8 +200,14 @@ export class AbilityHud {
   #last = 0;
   #observed = new Map();
 
+  #observedAt = 0;
+  #operatorId = null;
+
   // Tecla apertada sem a habilidade disponível: o bloco treme e fica vermelho.
-  deny(key) { this.#state(key).denied = 0.32; }
+  deny(key) {
+    this.#state(key).denied = 0.32;
+    sfx.play("deny");
+  }
 
   #state(key) {
     if (!this.#fx.has(key)) this.#fx.set(key, { ready: true, cast: 0, readyFlash: 0, denied: 0, maxSeen: 0, lastCooldown: 0 });
@@ -210,6 +217,12 @@ export class AbilityHud {
   // Compara com o quadro anterior: ficou pronta (brilho), foi usada (clarão).
   observe(slots, deltaTime) {
     const casts = [];
+    // Partida nova, troca de operador ou volta de pausa longa: só registra o estado.
+    const now = performance.now();
+    const baseline = now - this.#observedAt > 1000 || slots[0]?.operatorId !== this.#operatorId;
+    this.#observedAt = now;
+    this.#operatorId = slots[0]?.operatorId ?? null;
+    if (baseline) this.#fx.clear();
     for (const slot of slots) {
       const fx = this.#state(slot.key);
       fx.cast = Math.max(0, fx.cast - deltaTime);
@@ -220,8 +233,12 @@ export class AbilityHud {
       fx.lastCooldown = slot.cooldown;
       const usedCharge = slot.charges !== null && !slot.chargesAreActive && this.#observed.get(slot.key) > slot.charges;
       const placedActive = slot.chargesAreActive && slot.charges > (this.#observed.get(slot.key) ?? slot.charges);
-      if ((fx.ready && !slot.ready) || usedCharge || placedActive || (slot.active > 0 && fx.lastActive <= 0)) { fx.cast = 0.22; casts.push(slot.key); }
-      if (!fx.ready && slot.ready) fx.readyFlash = 0.35;
+      if (baseline) { fx.ready = slot.ready; fx.lastActive = slot.active; if (slot.charges !== null) this.#observed.set(slot.key, slot.charges); continue; }
+      if ((fx.ready && !slot.ready) || usedCharge || placedActive || (slot.active > 0 && fx.lastActive <= 0)) {
+        fx.cast = 0.22; casts.push(slot.key);
+        sfx.play(slot.key === "V" ? "cast-ultimate" : `cast-${slot.category}`);
+      }
+      if (!fx.ready && slot.ready) { fx.readyFlash = 0.35; sfx.play("ready"); }
       fx.ready = slot.ready;
       fx.lastActive = slot.active;
       if (slot.charges !== null) this.#observed.set(slot.key, slot.charges);

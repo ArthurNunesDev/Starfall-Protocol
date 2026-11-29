@@ -48,6 +48,15 @@ Acesse `http://localhost:8000`.
 │       └── soldier.webp
 ├── src/
 │   ├── main.js
+│   ├── audio/
+│   │   ├── AudioEngine.js
+│   │   ├── MusicPlayer.js
+│   │   ├── gameSounds.js
+│   │   ├── musicDirector.js
+│   │   ├── sfx.js
+│   │   ├── synth.js
+│   │   ├── tracks.js
+│   │   └── uiSounds.js
 │   ├── core/
 │   │   ├── Camera.js
 │   │   ├── Game.js
@@ -164,6 +173,15 @@ Se o servidor de salas estiver fora do ar, a tela abre a **conexão sem servidor
 - **Habilidades:** apertar a tecla até 0,35 s antes do fim da recarga guarda o comando, e a habilidade sai sozinha quando fica pronta. Os especialistas começam a partida com as habilidades prontas, como o Operador 01.
 - **HUD de habilidades:** um bloco por tecla com o ícone próprio da habilidade (20 ícones em pixel art, um para cada habilidade de cada operador, na cor do tipo: mobilidade, ofensiva, defensiva, controle e ultimate), varredura da recarga com os segundos, cargas, barra do efeito em andamento, brilho quando fica pronta, clarão ao usar e tremor vermelho quando a tecla é apertada sem a habilidade disponível. Ao lado ficam arma, vida (com marcas por ponto) e escudo. No celular, os botões de toque mostram os mesmos ícones e a mesma varredura de recarga.
 - **Desempenho:** a cor de cada operador é aplicada uma vez numa cópia da folha de sprites, em vez de um filtro a cada quadro (que derrubava o jogo para ~10 FPS com Vanguarda, Espectro e Arquiteto em máquinas sem aceleração).
+
+## Música e sons
+
+Todo o áudio é gerado em tempo real com a Web Audio API, sem arquivos de som e sem bibliotecas, imitando o chip de som dos consoles de 8 bits: duas ondas de pulso (12,5 %, 25 % e 50 %), triângulo em degraus para o baixo e ruído para a bateria.
+
+- **Trilha (10 músicas originais):** "Queda Estelar" (abertura), "Estação Orbital" (menus), uma por mapa ("Protocolo de Contenção", "Mar da Tranquilidade", "Bosque de Luz", "Coração da Forja", "Zero Absoluto", "Sucata Estelar"), "Colosso" (enquanto um chefe está vivo) e "Sinal Perdido" (derrota). As músicas ficam em `src/audio/tracks.js` como acordes e melodias em texto; o sequenciador (`MusicPlayer.js`) gera baixo, arpejos e bateria a partir de estilos prontos.
+- **Abertura:** os navegadores só liberam som depois de um gesto, então a tela de abertura pede "Clique ou aperte qualquer tecla para começar"; o tema de abertura toca enquanto a barra de carga enche e termina já no menu, antes da música do menu entrar.
+- **Efeitos:** passar o mouse e clicar em qualquer botão, voltar, escolher, ligar opções, item bloqueado; tiros (um timbre por arma), acertos, abates, XP, subir de nível, escolher e sortear aprimoramentos, usar habilidade (som pelo tipo), habilidade pronta ou indisponível, dano, escudo, waves, alarme de chefe, derrota e revive. No co-op os sons do convidado saem do estado recebido do anfitrião.
+- **Volumes:** em Configurações → Áudio há controles de volume geral, música e efeitos (0 a 100 %), salvos no navegador.
 
 ## Celular e tablet
 

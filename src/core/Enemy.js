@@ -39,6 +39,8 @@ function round(value, decimals = 1) {
 }
 
 export class Enemy {
+  // Total de acertos em inimigos (som de impacto).
+  static hitCount = 0;
   #damageModifiers = new Map();
   #netTarget = null;
   constructor(type, x, y, assets, wave = 1, bossMultiplier = 1) {
@@ -333,6 +335,7 @@ export class Enemy {
     if (this.dead || this.exploding || !Number.isFinite(amount) || amount <= 0) return false;
     if (owner) this.lastHitBy = owner;
     this.lastCrit = crit === true;
+    Enemy.hitCount += 1;
     const previousHealth = this.health;
     const effectiveDamage = amount * this.damageTakenMultiplier;
     // Avisa quem estiver ouvindo (roubo de vida dos aprimoramentos).

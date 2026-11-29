@@ -43,6 +43,7 @@ export class EnemyManager {
   #projectiles = [];
   #elapsed = 0;
   #director = new WaveDirector();
+  #netHits = null;
   #net = null;
   #announcementTimer = 0;
   #levelUpTimer = 0;
@@ -438,12 +439,14 @@ export class EnemyManager {
       an: Math.round(this.#announcementTimer * 100) / 100,
       xp: [Math.round(this.#experience * 100) / 100, this.#level, this.#xpToNext, Math.round(this.#levelUpTimer * 100) / 100],
       wv: this.#waveWire(),
+      hc: Enemy.hitCount,
     };
   }
 
   // Convidado: reconstrói a cena a partir do snapshot, reaproveitando os inimigos já criados.
   applyNetState(state) {
     if (!state || !Array.isArray(state.e)) return;
+    if (Number.isFinite(state.hc)) this.#netHits = state.hc;
     const existing = new Map(this.#enemies.map((enemy) => [enemy.netId, enemy]));
     const enemies = [];
     for (const data of state.e) {
@@ -546,6 +549,7 @@ export class EnemyManager {
     return true;
   }
   get kills() { return this.#kills; }
+  get hitCount() { return this.#netHits ?? Enemy.hitCount; }
   get elapsed() { return this.#elapsed; }
   get wave() { return this.#net?.wave ?? this.#director.wave; }
   get waveTimeRemaining() { return this.waveInfo.timeLeft; }

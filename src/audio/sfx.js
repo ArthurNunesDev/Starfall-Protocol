@@ -1,0 +1,126 @@
+// Efeitos sonoros sintetizados (estilo 8 bits). sfx.play("nome", { volume, pitch }).
+// Cada efeito tem um intervalo mínimo entre repetições, para tiros e acertos
+// em sequência não virarem uma parede de ruído.
+import { audio } from "./AudioEngine.js";
+import { playVoice } from "./synth.js";
+
+const bus = () => audio.effectsBus;
+
+function tone(wave, freq, duration, volume, extra = {}) {
+  playVoice({ bus: bus(), wave, freq, duration, volume, time: audio.now + (extra.delay ?? 0), ...extra });
+}
+
+function arpeggio(wave, notes, step, volume, extra = {}) {
+  notes.forEach((freq, index) => tone(wave, freq, extra.length ?? step * 0.9, volume, { ...extra, delay: (extra.delay ?? 0) + index * step }));
+}
+
+// Receitas: (escala de volume, variação de tom) → sons.
+const RECIPES = {
+  // Interface
+  hover: (v) => tone("pulse25", 1318, 0.022, 0.05 * v, { release: 0.02 }),
+  click: (v) => { tone("pulse50", 880, 0.03, 0.07 * v); tone("pulse50", 1318, 0.04, 0.06 * v, { delay: 0.03 }); },
+  select: (v) => { tone("pulse25", 988, 0.035, 0.07 * v); tone("pulse25", 1480, 0.05, 0.06 * v, { delay: 0.035 }); },
+  confirm: (v) => arpeggio("pulse25", [659, 880, 1318], 0.04, 0.07 * v),
+  start: (v) => {
+    arpeggio("pulse25", [523, 659, 784, 1047, 1318], 0.05, 0.08 * v);
+    tone("noise", 300, 0.3, 0.05 * v, { endFreq: 2400, filter: "bandpass", filterFrequency: 1800, delay: 0.05 });
+  },
+  back: (v) => { tone("pulse50", 880, 0.035, 0.06 * v); tone("pulse50", 587, 0.05, 0.06 * v, { delay: 0.035 }); },
+  locked: (v) => tone("pulse50", 110, 0.12, 0.08 * v, { endFreq: 92 }),
+  toggleOn: (v) => { tone("pulse25", 740, 0.03, 0.06 * v); tone("pulse25", 1109, 0.04, 0.06 * v, { delay: 0.03 }); },
+  toggleOff: (v) => { tone("pulse25", 1109, 0.03, 0.06 * v); tone("pulse25", 740, 0.04, 0.06 * v, { delay: 0.03 }); },
+  tick: (v) => tone("pulse12", 1760, 0.015, 0.045 * v, { release: 0.01 }),
+  pressStart: (v) => {
+    arpeggio("pulse50", [392, 523, 659, 784, 1047], 0.06, 0.08 * v);
+    tone("pulse25", 1568, 0.25, 0.06 * v, { delay: 0.3, vibrato: 20 });
+  },
+
+  // Tiros (um timbre por arma)
+  "shot-operator-01": (v, p) => tone("pulse12", 1500 * p, 0.05, 0.05 * v, { endFreq: 520 * p, release: 0.02 }),
+  "shot-operator-02": (v, p) => {
+    tone("noise", 520 * p, 0.09, 0.07 * v, { endFreq: 180, filter: "lowpass", filterFrequency: 2400 });
+    tone("pulse50", 220 * p, 0.07, 0.05 * v, { endFreq: 70 });
+  },
+  "shot-operator-03": (v, p) => {
+    tone("pulse25", 2400 * p, 0.07, 0.05 * v, { endFreq: 700 * p });
+    tone("metal", 1400, 0.02, 0.03 * v, { filter: "highpass", filterFrequency: 3000 });
+  },
+  "shot-operator-04": (v, p) => tone("metal", 900 * p, 0.07, 0.05 * v, { endFreq: 2400, filter: "bandpass", filterFrequency: 2600 }),
+
+  // Combate
+  hit: (v) => tone("noise", 1200, 0.018, 0.035 * v, { filter: "highpass", filterFrequency: 2500, release: 0.015 }),
+  kill: (v, p) => {
+    tone("noise", 700 * p, 0.12, 0.07 * v, { endFreq: 160, filter: "lowpass", filterFrequency: 2000 });
+    tone("pulse25", 620 * p, 0.08, 0.04 * v, { endFreq: 140 });
+  },
+  bossKill: (v) => {
+    tone("noise", 500, 0.9, 0.16 * v, { endFreq: 60, filter: "lowpass", filterFrequency: 1600, decay: 0.5, sustain: 0.5, release: 0.4 });
+    tone("sine", 140, 0.7, 0.18 * v, { endFreq: 35 });
+    arpeggio("pulse25", [523, 659, 784, 1047], 0.09, 0.06 * v, { delay: 0.5 });
+  },
+  hurt: (v) => {
+    tone("noise", 400, 0.16, 0.12 * v, { endFreq: 120, filter: "lowpass", filterFrequency: 1200 });
+    tone("pulse50", 196, 0.14, 0.08 * v, { endFreq: 82 });
+  },
+  shieldHit: (v) => tone("pulse12", 1300, 0.07, 0.06 * v, { endFreq: 620 }),
+  shieldBreak: (v) => { tone("metal", 1200, 0.2, 0.08 * v, { endFreq: 300 }); tone("pulse25", 900, 0.18, 0.06 * v, { endFreq: 200 }); },
+  xp: (v, p) => tone("pulse12", 1180 * p, 0.03, 0.04 * v, { endFreq: 1700 * p, release: 0.02 }),
+  levelup: (v) => arpeggio("pulse25", [523, 659, 784, 1047, 1318, 1568], 0.055, 0.08 * v, { vibrato: 10 }),
+  augmentPick: (v) => {
+    arpeggio("pulse25", [784, 1047, 1318], 0.04, 0.07 * v);
+    tone("pulse12", 2093, 0.3, 0.05 * v, { delay: 0.12, vibrato: 25 });
+  },
+  reroll: (v) => tone("noise", 400, 0.22, 0.06 * v, { endFreq: 3200, filter: "bandpass", filterFrequency: 2000 }),
+  death: (v) => {
+    arpeggio("pulse50", [784, 659, 523, 392, 262], 0.11, 0.08 * v, { length: 0.1 });
+    tone("noise", 300, 0.7, 0.08 * v, { endFreq: 60, filter: "lowpass", filterFrequency: 900, delay: 0.2, decay: 0.4, sustain: 0.4 });
+  },
+  revive: (v) => arpeggio("pulse25", [392, 523, 659, 784, 1047], 0.06, 0.07 * v),
+
+  // Habilidades (pelo tipo)
+  "cast-mobilidade": (v) => {
+    tone("noise", 300, 0.18, 0.07 * v, { endFreq: 3000, filter: "bandpass", filterFrequency: 1500 });
+    tone("pulse25", 440, 0.12, 0.05 * v, { endFreq: 1320 });
+  },
+  "cast-ofensiva": (v) => {
+    tone("sine", 160, 0.2, 0.14 * v, { endFreq: 50 });
+    tone("noise", 900, 0.2, 0.08 * v, { endFreq: 200, filter: "lowpass", filterFrequency: 2200 });
+  },
+  "cast-defensiva": (v) => { tone("triangle", 220, 0.3, 0.12 * v, { vibrato: 20 }); tone("pulse12", 660, 0.25, 0.04 * v, { delay: 0.02 }); },
+  "cast-controle": (v) => tone("pulse25", 330, 0.3, 0.06 * v, { endFreq: 880, vibrato: 60, vibratoDelay: 0, vibratoRate: 14 }),
+  "cast-ultimate": (v) => {
+    tone("pulse50", 196, 0.5, 0.07 * v, { endFreq: 784, slideTime: 0.4 });
+    tone("noise", 400, 0.7, 0.1 * v, { endFreq: 80, filter: "lowpass", filterFrequency: 1600, delay: 0.35, decay: 0.4, sustain: 0.4 });
+    tone("sine", 120, 0.5, 0.14 * v, { endFreq: 40, delay: 0.35 });
+  },
+  ready: (v) => tone("pulse12", 1568, 0.05, 0.035 * v, { release: 0.04 }),
+  deny: (v) => tone("pulse50", 140, 0.08, 0.06 * v, { endFreq: 110 }),
+
+  // Waves e chefes
+  waveStart: (v) => { tone("pulse25", 392, 0.12, 0.07 * v); tone("pulse25", 523, 0.22, 0.07 * v, { delay: 0.13, vibrato: 12 }); },
+  waveClear: (v) => arpeggio("pulse25", [523, 659, 784, 1047], 0.07, 0.07 * v, { vibrato: 10 }),
+  bossAlarm: (v) => { for (let i = 0; i < 4; i += 1) tone("pulse50", i % 2 ? 622 : 880, 0.16, 0.07 * v, { delay: i * 0.18 }); },
+};
+
+const MIN_GAP = {
+  hover: 0.04, tick: 0.05, hit: 0.035, kill: 0.045, xp: 0.03, shieldHit: 0.06, hurt: 0.1,
+  "shot-operator-01": 0.045, "shot-operator-02": 0.06, "shot-operator-03": 0.06, "shot-operator-04": 0.05,
+  ready: 0.08, deny: 0.08,
+};
+
+class SoundEffects {
+  #last = new Map();
+
+  play(name, { volume = 1, pitch = 1 } = {}) {
+    if (!audio.unlocked) return;
+    const recipe = RECIPES[name];
+    if (!recipe) return;
+    const now = audio.now;
+    const gap = MIN_GAP[name] ?? 0.02;
+    if (now - (this.#last.get(name) ?? -1) < gap) return;
+    this.#last.set(name, now);
+    try { recipe(volume, pitch); } catch (error) { /* som é opcional */ }
+  }
+}
+
+export const sfx = new SoundEffects();

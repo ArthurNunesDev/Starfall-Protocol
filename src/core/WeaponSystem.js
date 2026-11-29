@@ -401,12 +401,14 @@ export class WeaponSystem {
         empowered: projectile.empowered, buffTier: projectile.buffTier, tier: projectile.tier, star: projectile.star,
       })),
       e: toWireList(this.#effects),
+      sc: this.#shotCount,
     };
   }
 
   applyNetState(state) {
     if (!state) return;
     if (Number.isFinite(state.lv)) this.#level = state.lv;
+    if (Number.isFinite(state.sc)) this.#shotCount = state.sc;
     this.#projectiles = Array.isArray(state.p) ? state.p.map((projectile) => ({ ...projectile, hitEnemies: new Set() })) : [];
     this.#effects = Array.isArray(state.e) ? state.e : [];
   }
@@ -420,6 +422,8 @@ export class WeaponSystem {
   }
 
   get level() { return this.#level; }
+  // Total de disparos (os sons da partida tocam quando ele aumenta).
+  get shotCount() { return this.#shotCount; }
   // Nome muda nas evoluções (nível 5 e 10).
   get weapon() {
     const base = WEAPONS[this.#operatorId];

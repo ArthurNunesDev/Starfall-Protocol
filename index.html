@@ -29,6 +29,10 @@
     <section class="screen startup-screen" id="startup-screen" aria-labelledby="startup-title">
       <div class="startup-content">
         <h1 class="pixel-title" id="startup-title"><span class="sr-only">Starfall Protocol</span></h1>
+        <button class="startup-press" type="button" data-startup-press>
+          <span class="startup-press__loading">Carregando…</span>
+          <span class="startup-press__ready">Clique ou aperte qualquer tecla para começar</span>
+        </button>
         <div class="boot-status">
           <div class="boot-track"><span></span></div>
           <p>Preparando a estação</p>
@@ -350,6 +354,22 @@
         <h2 class="screen-title" id="settings-title">CONFIGURAÇÕES</h2>
         <p class="screen-description">Ajuste a interface, o vídeo e o combate de acordo com sua preferência. Tudo fica salvo neste navegador.</p>
         <div class="settings-groups">
+          <h3 class="settings-group-title">ÁUDIO</h3>
+          <div class="settings-panel">
+            <label class="setting-row setting-row--range" for="setting-master-volume">
+              <span><strong>VOLUME GERAL</strong><small>Controla todo o som do jogo.</small></span>
+              <span class="setting-range"><input id="setting-master-volume" type="range" min="0" max="100" step="1" data-setting-range="masterVolume"><output data-setting-value="masterVolume">80%</output></span>
+            </label>
+            <label class="setting-row setting-row--range" for="setting-music-volume">
+              <span><strong>MÚSICA</strong><small>Trilha em 8 bits do menu, de cada mapa e dos chefes.</small></span>
+              <span class="setting-range"><input id="setting-music-volume" type="range" min="0" max="100" step="1" data-setting-range="musicVolume"><output data-setting-value="musicVolume">60%</output></span>
+            </label>
+            <label class="setting-row setting-row--range" for="setting-effects-volume">
+              <span><strong>EFEITOS</strong><small>Tiros, habilidades, inimigos e botões dos menus.</small></span>
+              <span class="setting-range"><input id="setting-effects-volume" type="range" min="0" max="100" step="1" data-setting-range="effectsVolume"><output data-setting-value="effectsVolume">70%</output></span>
+            </label>
+          </div>
+
           <h3 class="settings-group-title">INTERFACE</h3>
           <div class="settings-panel">
             <label class="setting-row" for="reduced-motion">

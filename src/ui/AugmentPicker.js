@@ -1,5 +1,6 @@
 import { AUGMENT_ICONS } from "../core/augmentIcons.js";
 import { RARITIES } from "../core/Augments.js";
+import { sfx } from "../audio/sfx.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -95,6 +96,7 @@ class AugmentPicker {
     if (!card) return;
     this.#locked = true;
     card.classList.add("is-chosen");
+    sfx.play("augmentPick");
     const handlers = this.#handlers;
     // Pequena pausa para a carta escolhida aparecer antes de fechar.
     setTimeout(() => handlers.onPick(index), document.body.classList.contains("reduce-motion") ? 0 : 220);
@@ -102,6 +104,7 @@ class AugmentPicker {
 
   #reroll() {
     if (this.#locked || !this.#handlers) return;
+    sfx.play("reroll");
     this.#handlers.onReroll?.();
   }
 

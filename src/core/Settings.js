@@ -14,6 +14,16 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // "auto": mira sozinha no inimigo mais próximo; "mouse": a arma segue o cursor.
   // (Chave nova: quem tinha salvo a opção antiga volta para o padrão automático.)
   weaponAim: "auto",
+  // Volumes de 0 a 100.
+  masterVolume: 80,
+  musicVolume: 60,
+  effectsVolume: 70,
+});
+
+const RANGES = Object.freeze({
+  masterVolume: [0, 100],
+  musicVolume: [0, 100],
+  effectsVolume: [0, 100],
 });
 
 const CHOICES = Object.freeze({
@@ -28,6 +38,10 @@ function sanitize(raw) {
     const value = raw?.[key];
     if (typeof fallback === "boolean" && typeof value === "boolean") result[key] = value;
     if (CHOICES[key]?.includes(value)) result[key] = value;
+    const range = RANGES[key];
+    if (range && Number.isFinite(Number(value)) && value !== null && value !== "") {
+      result[key] = Math.round(Math.max(range[0], Math.min(range[1], Number(value))));
+    }
   }
   return result;
 }

@@ -1,0 +1,64 @@
+// Sons da partida. Lê o estado de cada quadro desenhado (o mesmo no anfitrião
+// e no convidado) e toca o som do que mudou desde o quadro anterior: tiros,
+// acertos, abates, XP, dano, escudo, waves, chefe, derrota e revive.
+import { sfx } from "./sfx.js";
+import { gameAudioState } from "./musicDirector.js";
+
+let previous = null;
+let lastFrame = 0;
+
+function snapshot({ player, enemies, weapons, allies = [], waveInfo, experience, kills }) {
+  const ally = allies[0] ?? null;
+  return {
+    operatorId: player?.operatorId,
+    health: player?.health ?? 0,
+    shield: player?.totalShield ?? 0,
+    shots: weapons?.shotCount ?? 0,
+    allyShots: ally?.weapons?.shotCount ?? 0,
+    allyOperator: ally?.player?.operatorId ?? null,
+    allyHealth: ally?.player?.health ?? null,
+    hits: enemies?.hitCount ?? 0,
+    kills: kills ?? 0,
+    xp: experience?.current ?? 0,
+    level: experience?.level ?? 0,
+    wave: waveInfo?.wave ?? 0,
+    phase: waveInfo?.phase ?? null,
+    boss: Boolean(waveInfo?.boss) || Boolean(enemies?.targets?.some?.((enemy) => enemy.type === "boss")),
+  };
+}
+
+export function observeGameFrame(frame) {
+  gameAudioState.mapId = frame.map?.id ?? null;
+  const now = performance.now();
+  const current = snapshot(frame);
+  gameAudioState.boss = current.boss;
+  // Partida nova (ou volta depois de uma pausa longa): só registra o estado.
+  const fresh = !previous || now - lastFrame > 1500 || current.kills < previous.kills || current.wave < previous.wave
+    || current.level < previous.level || current.operatorId !== previous.operatorId;
+  lastFrame = now;
+  if (fresh) { previous = current; return; }
+  const before = previous;
+  previous = current;
+
+  if (current.shots > before.shots) sfx.play(`shot-${current.operatorId}`, { pitch: 0.97 + Math.random() * 0.06 });
+  if (current.allyShots > before.allyShots && current.allyOperator) sfx.play(`shot-${current.allyOperator}`, { volume: 0.45, pitch: 0.95 + Math.random() * 0.06 });
+  if (current.hits > before.hits) sfx.play("hit");
+  if (current.kills > before.kills) {
+    if (before.boss && !current.boss) sfx.play("bossKill");
+    else sfx.play("kill", { pitch: 0.9 + Math.random() * 0.25 });
+  }
+  if (current.level > before.level) sfx.play("levelup");
+  else if (current.xp > before.xp) sfx.play("xp", { pitch: 1 + Math.min(0.5, (current.xp % 10) * 0.04) });
+
+  if (before.health > 0 && current.health <= 0) sfx.play("death");
+  else if (current.health < before.health - 0.01) sfx.play("hurt");
+  else if (current.shield < before.shield - 0.01) sfx.play(current.shield <= 0.01 ? "shieldBreak" : "shieldHit");
+  if (before.health <= 0 && current.health > 0) sfx.play("revive");
+  if (before.allyHealth !== null && current.allyHealth !== null && before.allyHealth <= 0 && current.allyHealth > 0) sfx.play("revive", { volume: 0.7 });
+
+  if (current.phase !== before.phase || current.wave !== before.wave) {
+    if (current.phase === "combat" && current.boss) sfx.play("bossAlarm");
+    else if (current.phase === "intro" && current.wave > before.wave) sfx.play("waveStart");
+    else if (current.phase === "break" && before.phase === "combat") sfx.play("waveClear");
+  }
+}

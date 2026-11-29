@@ -1,5 +1,6 @@
 import { touchHud } from "../ui/touchHud.js";
 import { AbilityHud, abilityIconUrl, normalizeSlots, slotStatus } from "../ui/abilityHud.js";
+import { observeGameFrame } from "../audio/gameSounds.js";
 import { AUGMENT_ICONS } from "./augmentIcons.js";
 import { RARITIES } from "./Augments.js";
 import { settings } from "./Settings.js";
@@ -57,6 +58,8 @@ export class Renderer {
   get abilityHud() { return this.#abilityHud; }
 
   render({ world, map, player, enemies, weapons, abilities, camera, experience = null, elapsedTime = 0, enemyCount = 0, kills = 0, wave = 1, waveInfo = null, waveAnnouncementRemaining = 0, allies = [], squad = false, augments = null }) {
+    // Sons da partida (anfitrião e convidado desenham pelo mesmo caminho).
+    observeGameFrame({ map, player, enemies, weapons, allies, waveInfo, experience, kills });
     const ctx = this.#context;
     ctx.setTransform(this.#pixelRatio, 0, 0, this.#pixelRatio, 0, 0);
     ctx.clearRect(0, 0, this.#width, this.#height);
