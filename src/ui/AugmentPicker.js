@@ -29,6 +29,8 @@ class AugmentPicker {
   #handlers = null;
   #locked = false;
   #signature = "";
+  #timer = null;
+  #timerShown = -1;
 
   #handleKey = (event) => {
     // Com o menu de pausa aberto por cima, as teclas são dele.
@@ -85,6 +87,21 @@ class AugmentPicker {
     this.#signature = "";
   }
 
+  // Tempo que falta para escolher (remaining em segundos, de um total).
+  setTimer(remaining, total) {
+    const timer = this.#timer;
+    if (!timer || !this.isOpen || !Number.isFinite(remaining)) return;
+    timer.root.hidden = false;
+    const ratio = Math.max(0, Math.min(1, remaining / Math.max(1, total)));
+    timer.bar.style.setProperty("--left", ratio.toFixed(3));
+    const seconds = Math.max(0, Math.ceil(remaining));
+    if (seconds === this.#timerShown) return;
+    this.#timerShown = seconds;
+    timer.label.textContent = seconds > 0 ? `${seconds} s para escolher · depois sai uma carta aleatória` : "Escolhendo uma carta aleatória…";
+    timer.root.classList.toggle("is-urgent", seconds <= 5);
+    if (seconds > 0 && seconds <= 5 && !this.#locked) sfx.play("tick");
+  }
+
   // Partida pausada porque o aliado está escolhendo.
   setWaiting(visible) {
     this.#mount();
@@ -116,6 +133,15 @@ class AugmentPicker {
     const eyebrow = bonus === "boss" ? "CHEFE DERROTADO · CARTA PRISMÁTICA GARANTIDA"
       : bonus ? "NÚCLEO ESTELAR RECOLHIDO · ESCOLHA EXTRA" : `NÍVEL ${level} ALCANÇADO · +10 DE VIDA MÁXIMA`;
     header.append(element("p", `augment-eyebrow${bonus ? " augment-eyebrow--core" : ""}`, eyebrow), element("h3", "augment-title", "ESCOLHA UM APRIMORAMENTO"));
+    // Relógio da escolha: quando zera, uma das cartas sai sozinha.
+    const timer = element("div", "augment-timer");
+    const bar = element("span", "augment-timer__bar");
+    const label = element("span", "augment-timer__text");
+    timer.append(bar, label);
+    timer.hidden = true;
+    header.append(timer);
+    this.#timer = { root: timer, bar, label };
+    this.#timerShown = -1;
     const list = element("div", "augment-cards");
     cards.forEach((card, index) => {
       const rarity = RARITIES[card.rarity] ?? RARITIES.silver;

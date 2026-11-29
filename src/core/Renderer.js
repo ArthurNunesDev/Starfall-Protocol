@@ -11,6 +11,7 @@ import { WORLD } from "./World.js";
 import { createMapStructures, renderMapStructures } from "./MapStructures.js";
 import { getScenery, loadSceneries } from "../maps/scenery.js";
 import { vehicleDamageScale } from "./Vehicle.js";
+import { SELF_COLOR } from "../data/squad.js";
 
 export class Renderer {
   #canvas;
@@ -69,6 +70,7 @@ export class Renderer {
   #lastAbilities = null;
   #lastVehicle = null;
   #lastCanDrive = false;
+  #leftColumnBottom = 64;
 
   render({ world, map, player, enemies, weapons, abilities, camera, experience = null, elapsedTime = 0, enemyCount = 0, kills = 0, wave = 1, waveInfo = null, waveAnnouncementRemaining = 0, allies = [], squad = false, augments = null, vehicle = null, canDrive = false }) {
     this.#lastCamera = camera;
@@ -111,12 +113,12 @@ export class Renderer {
       for (const ally of allies) {
         if (ally.player.health <= 0 || ally.player.inVehicle) continue;
         ally.player.render(ctx, ally.abilities?.weaponVisualState ?? null);
-        this.#renderNameTag(ctx, ally.player, ally.label ?? "ALIADO", "#ffcf7a");
+        this.#renderAllyTag(ctx, ally);
       }
       // No co-op, um operador abatido some do mapa até reviver.
       if ((!squad || player.health > 0) && !player.inVehicle) {
         player.render(ctx, abilities?.weaponVisualState ?? null);
-        if (squad) this.#renderNameTag(ctx, player, "VOCÊ", "#8ceeff");
+        if (squad) this.#renderSelfTag(ctx, player);
       }
       this.#renderVehicleTop(ctx, vehicle, player, allies, squad, canDrive);
     }
@@ -182,13 +184,13 @@ export class Renderer {
       if (ally.player.health <= 0 || ally.player.inVehicle) continue;
       drawables.push({ y: ally.player.y + 14, draw: () => {
         ally.player.render(ctx, ally.abilities?.weaponVisualState ?? null);
-        this.#renderNameTag(ctx, ally.player, ally.label ?? "ALIADO", "#ffcf7a");
+        this.#renderAllyTag(ctx, ally);
       } });
     }
     if ((!squad || player.health > 0) && !player.inVehicle) {
       drawables.push({ y: player.y + 14, draw: () => {
         player.render(ctx, abilities?.weaponVisualState ?? null);
-        if (squad) this.#renderNameTag(ctx, player, "VOCÊ", "#8ceeff");
+        if (squad) this.#renderSelfTag(ctx, player);
       } });
     }
     drawables.sort((a, b) => a.y - b.y);
@@ -227,8 +229,9 @@ export class Renderer {
     vehicle.renderOverlay(ctx, { viewer: player, canDrive });
     // Quem está dirigindo ganha o nome em cima do tanque.
     if (!squad) return;
-    const driver = player.inVehicle ? { label: "VOCÊ", color: "#8ceeff" }
-      : allies.find((ally) => ally.player.inVehicle) ? { label: "ALIADO", color: "#ffcf7a" } : null;
+    const driving = allies.find((ally) => ally.player.inVehicle);
+    const driver = player.inVehicle ? { label: "VOCÊ", color: SELF_COLOR }
+      : driving ? { label: driving.label ?? "ALIADO", color: driving.color ?? "#ffcf7a" } : null;
     if (!driver || !settings.get("nameTags")) return;
     ctx.save();
     ctx.font = "700 10px Rajdhani, sans-serif";
@@ -237,6 +240,36 @@ export class Renderer {
     ctx.shadowColor = "#050b16";
     ctx.shadowBlur = 4;
     ctx.fillText(driver.label, vehicle.x, vehicle.y - 70);
+    ctx.restore();
+  }
+
+  // Etiqueta de um aliado: vaga e nível na cor dele (ou "ESCOLHENDO" com a bolha).
+  #renderAllyTag(ctx, ally) {
+    const color = ally.color ?? "#ffcf7a";
+    if (ally.player.choosing) this.#renderChoosing(ctx, ally.player, color);
+    const label = ally.player.choosing ? `${ally.label ?? "ALIADO"} · ESCOLHENDO`
+      : ally.level ? `${ally.label ?? "ALIADO"} · NV ${ally.level}` : ally.label ?? "ALIADO";
+    this.#renderNameTag(ctx, ally.player, label, color);
+  }
+
+  #renderSelfTag(ctx, player) {
+    if (player.choosing) this.#renderChoosing(ctx, player, SELF_COLOR);
+    this.#renderNameTag(ctx, player, player.choosing ? "VOCÊ · ESCOLHENDO" : "VOCÊ", SELF_COLOR);
+  }
+
+  // Escolhendo aprimoramento no co-op: bolha de proteção pulsando em volta.
+  #renderChoosing(ctx, player, color) {
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 180);
+    ctx.save();
+    ctx.globalAlpha = 0.12 + 0.06 * pulse;
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(player.x, player.y - 10, 30, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 0.55 + 0.3 * pulse;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 5]);
+    ctx.lineDashOffset = -performance.now() / 60;
+    ctx.beginPath(); ctx.arc(player.x, player.y - 10, 30 + pulse * 2, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
   }
 
@@ -252,26 +285,31 @@ export class Renderer {
     ctx.restore();
   }
 
+  // Lista dos aliados no canto esquerdo (abaixo dos aprimoramentos e poções):
+  // vaga, nível e vida de cada um, na cor dele.
   #renderSquadHud(player, allies, camera) {
     const ctx = this.#context;
     ctx.save();
     ctx.shadowColor = "rgba(3, 8, 16, .95)";
     ctx.shadowBlur = 4;
+    const top = Math.max(104, this.#leftColumnBottom + 20);
     allies.forEach((ally, index) => {
-      const y = 104 + index * 26;
+      const y = top + index * 26;
+      const color = ally.color ?? "#ffcf7a";
       const ratio = Math.max(0, Math.min(1, ally.player.health / ally.player.maxHealth));
       ctx.textAlign = "left";
       ctx.font = "700 11px Rajdhani, sans-serif";
-      ctx.fillStyle = ally.player.health > 0 ? "#ffcf7a" : "#f16e79";
-      const status = ally.player.health > 0
-        ? `${Math.ceil(ally.player.health)} / ${Math.round(ally.player.maxHealth)}`
-        : "ABATIDO · VOLTA NA PRÓXIMA WAVE";
+      ctx.fillStyle = ally.player.health > 0 ? color : "#f16e79";
+      const level = ally.level ? `NV ${ally.level}  ·  ` : "";
+      const status = ally.player.health <= 0 ? "ABATIDO · VOLTA NA PRÓXIMA WAVE"
+        : ally.player.choosing ? `${level}ESCOLHENDO APRIMORAMENTO`
+          : `${level}${Math.ceil(ally.player.health)} / ${Math.round(ally.player.maxHealth)}`;
       ctx.fillText(`${ally.label ?? "ALIADO"}  ·  ${status}`, 20, y);
       ctx.fillStyle = "rgba(4, 13, 25, .9)";
       ctx.fillRect(20, y + 6, 170, 5);
-      ctx.fillStyle = ratio > 0.35 ? "#ffcf7a" : "#f16e79";
+      ctx.fillStyle = ratio > 0.35 ? color : "#f16e79";
       ctx.fillRect(20, y + 6, 170 * ratio, 5);
-      if (ally.player.health > 0 && settings.get("allyArrow")) this.#renderOffscreenArrow(ally.player, camera);
+      if (ally.player.health > 0 && settings.get("allyArrow")) this.#renderOffscreenArrow(ally.player, camera, color, { label: ally.label ?? "" });
     });
     if (player.health <= 0) {
       ctx.textAlign = "center";
@@ -411,7 +449,7 @@ export class Renderer {
     }
     for (const ally of allies) {
       if (ally.player.health <= 0) continue;
-      ctx.fillStyle = "#ffcf7a";
+      ctx.fillStyle = ally.color ?? "#ffcf7a";
       ctx.fillRect(Math.floor(x + ally.player.x * scaleX) - 2, Math.floor(y + ally.player.y * scaleY) - 2, 4, 4);
     }
     if (player && player.health > 0) {
@@ -484,7 +522,10 @@ export class Renderer {
     ctx.textAlign = "left";
     if (experience) this.#renderExperience(experience, player);
     const iconRows = augments?.picks.size ? this.#renderAugmentIcons(augments.summary) : 0;
-    if (augments) this.#renderBuffs(augments, 64 + iconRows * 23 + (iconRows ? 6 : 0));
+    const buffsTop = 64 + iconRows * 23 + (iconRows ? 6 : 0);
+    // Fim da coluna da esquerda (ícones e poções): a lista do esquadrão vem depois.
+    this.#leftColumnBottom = buffsTop + (augments?.buffs?.length ?? 0) * 30;
+    if (augments) this.#renderBuffs(augments, buffsTop);
     this.#renderPotionNotices(info, augments);
     const total = Math.max(0, Math.floor(elapsedTime));
     ctx.textAlign = "right";

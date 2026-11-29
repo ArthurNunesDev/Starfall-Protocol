@@ -32,7 +32,7 @@ class PauseMenu {
   open({ stats = null, online = false, note = "" } = {}) {
     const overlay = this.#build();
     const wasOpen = !overlay.hidden;
-    const noteText = note || (online ? "A partida fica pausada para os dois operadores." : "");
+    const noteText = note || (online ? "A partida fica pausada para todo o esquadrão." : "");
     const noteElement = overlay.querySelector("[data-pause-note]");
     noteElement.textContent = noteText;
     noteElement.hidden = !noteText;

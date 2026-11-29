@@ -55,6 +55,9 @@ export const TRAITS = Object.freeze({
     { count: 3, text: "Infectados recebem +20% de dano" }] },
 });
 
+// Tempo para escolher um aprimoramento (depois disso, uma das cartas sai sozinha).
+export const AUGMENT_PICK_TIME = 20;
+
 const BASE_STATS = Object.freeze({
   weaponDamage: 1, fireRate: 1, range: 1, crit: 0, critMultiplier: 2, pierce: 0, execute: 0, giant: 0, echo: 0, echoCrit: false,
   farBonus: 0, weaponLevel: 0, allDamage: 1,
@@ -351,6 +354,8 @@ export class AugmentLoadout {
   // Escolhas extras: "core" (Núcleo Estelar de elite) ou "boss" (chefe derrotado).
   #bonusQueue = [];
   offerBonus = false;
+  // Segundos que faltam para escolher; zerou, sai uma carta aleatória.
+  offerTime = AUGMENT_PICK_TIME;
   // Nível do esquadrão (+10 de vida máxima por nível) e vida ganha com a Hipertrofia.
   #level = 1;
   #grownHealth = 0;
@@ -478,7 +483,11 @@ export class AugmentLoadout {
   // Sorteia 3 cartas. A cada 5 níveis uma é Prismática; a Evolução da Arma
   // aparece com frequência e é garantida se ficar 2 ofertas sem aparecer.
   rollOffer(level, random = Math.random, avoid = [], keepBonus = false) {
-    if (!keepBonus) this.offerBonus = this.#bonusQueue.shift() ?? false;
+    if (!keepBonus) {
+      this.offerBonus = this.#bonusQueue.shift() ?? false;
+      // Rerrolar não devolve o tempo: o relógio só começa em cartas novas.
+      this.offerTime = AUGMENT_PICK_TIME;
+    }
     const luck = this.stats.luck + (this.offerBonus ? 0.12 : 0);
     const available = this.#available();
     const fresh = available.filter((augment) => !avoid.includes(augment.id));
@@ -1401,8 +1410,17 @@ export class AugmentLoadout {
   }
 
   // Oferta para o convidado escolher (vai junto do snapshot).
+  // Conta o tempo da escolha. Devolve true quando escolheu sozinho (tempo esgotado).
+  tickOffer(deltaTime, player) {
+    if (!this.offer) return false;
+    this.offerTime = Math.max(0, this.offerTime - Math.max(0, deltaTime));
+    if (this.offerTime > 0) return false;
+    this.choose(Math.floor(Math.random() * this.offer.length), player);
+    return true;
+  }
+
   get offerWire() {
-    return this.offer ? { o: this.offer, r: this.rerolls, l: this.offerLevel, b: this.offerBonus === "core" ? 1 : this.offerBonus === "boss" ? 2 : 0 } : null;
+    return this.offer ? { o: this.offer, r: this.rerolls, l: this.offerLevel, b: this.offerBonus === "core" ? 1 : this.offerBonus === "boss" ? 2 : 0, t: Math.ceil(this.offerTime * 10) / 10 } : null;
   }
 
   serialize(player) {

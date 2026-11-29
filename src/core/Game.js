@@ -8,7 +8,7 @@ import { createWorld, DEFAULT_MAP, DEFAULT_MAP_SIZE, resolveMap, resolveMapSize 
 import { loadSoldierAssets } from "./SoldierSprite.js";
 import { loadEnemyAssets } from "./EnemySprite.js";
 import { EnemyManager } from "./EnemyManager.js";
-import { AugmentLoadout, LEVEL_HEALTH } from "./Augments.js";
+import { AugmentLoadout, AUGMENT_PICK_TIME, LEVEL_HEALTH } from "./Augments.js";
 import { Enemy } from "./Enemy.js";
 import { augmentPicker } from "../ui/AugmentPicker.js";
 import { pauseMenu } from "../ui/PauseMenu.js";
@@ -23,14 +23,19 @@ import { showMapInfo } from "../ui/mapInfo.js";
 import { bufferAbilityPresses, normalizeSlots } from "../ui/abilityHud.js";
 import { settings } from "./Settings.js";
 import { Vehicle, vehicleSpot } from "./Vehicle.js";
+import { Progress } from "./Progress.js";
+import { ownerOf, playerColor, playerLabel } from "../data/squad.js";
 
 // No toque, a mira fica à frente do operador, na direção do joystick.
 const TOUCH_AIM_DISTANCE = 240;
 
 const PLAYER_RADIUS = 15;
 const SAVE_INTERVAL = 1;
+// Estado para os convidados: 30 por segundo com um convidado; com mais gente,
+// 20 por segundo (cada convidado recebe o seu, com os inimigos perto dele).
 const SNAPSHOT_INTERVAL = 1 / 30;
-const ALLY_SPAWN_OFFSET = 70;
+const SNAPSHOT_INTERVAL_CROWD = 1 / 20;
+const ALLY_SPAWN_OFFSET = 90;
 
 function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
 
@@ -40,6 +45,11 @@ const NO_INPUT = Object.freeze({
   isPressed: () => false, consumePressed: () => false, consumeReleased: () => false,
   peekPressed: () => false, pushPressed() {}, mousePosition: null, aimDirection: null, mouseWorldPosition: null,
 });
+const ACTION_KEYS = Object.freeze(["KeyQ", "KeyZ", "KeyX", "KeyC", "KeyV", "KeyF"]);
+// Descarta apertos feitos enquanto o operador escolhia um aprimoramento.
+function drainActionKeys(input) {
+  for (const code of ACTION_KEYS) { input.consumePressed(code); input.consumeReleased(code); }
+}
 
 export class Game {
   #input = new Input();
@@ -68,23 +78,24 @@ export class Game {
   #profile;
   #weapons;
   #abilities;
-  // Multijogador (anfitrião): o segundo operador e o canal para o convidado.
+  // Multijogador (anfitrião): até 4 convidados, um registro por vaga, e o canal para eles.
   #network = null;
-  #remote = null;
+  #remotes = [];
+  // O anfitrião visto como membro do esquadrão (mesma forma das vagas remotas).
+  #host;
   #snapshotTimer = 0;
   #snapshotSequence = 0;
   #lastWave = 1;
-  // Aprimoramentos do operador local (cada nível do esquadrão dá uma escolha).
+  // Aprimoramentos do operador local (cada nível dele dá uma escolha).
   #augments = new AugmentLoadout("host");
   #pendingAugments = null;
   #pendingScore = null;
   #paused = false;
-  // Pausa pelo menu (Esc/P). No co-op vale para os dois operadores.
+  // Pausa pelo menu (Esc/P). No co-op vale para todos.
   #userPaused = false;
-  // Placar (Tab): abates, mortes e dano de cada operador.
-  #score = Game.#emptyScore();
-  #alive = { host: true, guest: true };
-  static #emptyScore() { return { host: { kills: 0, deaths: 0, damage: 0 }, guest: { kills: 0, deaths: 0, damage: 0 } }; }
+  // Placar (Tab): abates, mortes e dano de cada operador (por dono: "host", "g1"…).
+  #score = {};
+  #alive = {};
   // Estruturas sólidas do mapa atual (null nos mapas sem colisão).
   #obstacles = null;
   // M3A3 Bradley estacionado no mapa (dirige quem tem "Motorista de Tanque").
@@ -95,6 +106,16 @@ export class Game {
     this.#renderer = new Renderer(canvas);
     this.#profile = profile;
     this.#onGameOver = typeof onGameOver === "function" ? onGameOver : () => {};
+    const game = this;
+    this.#host = {
+      index: 0, owner: "host", remote: false,
+      get player() { return game.#player; },
+      get augments() { return game.#augments; },
+      get abilities() { return game.#abilities; },
+      get weapons() { return game.#weapons; },
+      get characterId() { return game.#characterId; },
+      get progress() { return game.#enemies?.progress ?? null; },
+    };
     this.#abilities = new AbilitySystem({
       onEnemyDefeated: (enemy) => this.#progressProfile?.recordEnemyDefeat(enemy),
     });
@@ -106,9 +127,9 @@ export class Game {
     // Roubo de vida: todo dano causado volta como cura para quem acertou.
     Enemy.onDamaged = (enemy, amount, owner) => {
       if (!this.#running || !(amount > 0)) return;
-      this.#score[owner === "guest" ? "guest" : "host"].damage += amount;
-      if (owner === "guest") this.#remote?.augments.onDamageDealt(amount);
-      else this.#augments.onDamageDealt(amount);
+      const member = this.#memberByOwner(owner);
+      this.#scoreFor(member.owner).damage += amount;
+      member.augments.onDamageDealt(amount);
     };
     window.addEventListener("pagehide", this.#handlePageHide);
     document.addEventListener("visibilitychange", this.#handleVisibilityChange);
@@ -169,15 +190,15 @@ export class Game {
     if (this.#pendingAugments) this.#augments.restore(this.#pendingAugments, this.#player);
     this.#pendingAugments = null;
     // Placar zerado (ou o da partida retomada).
-    this.#score = Game.#emptyScore();
+    this.#score = {};
+    this.#alive = {};
     const saved = this.#pendingScore;
-    if (saved) for (const key of ["kills", "deaths", "damage"]) if (Number.isFinite(saved[key])) this.#score.host[key] = saved[key];
+    if (saved) for (const key of ["kills", "deaths", "damage"]) if (Number.isFinite(saved[key])) this.#scoreFor("host")[key] = saved[key];
     this.#pendingScore = null;
-    this.#alive = { host: true, guest: true };
     this.#paused = false;
     this.#userPaused = false;
     pauseMenu.close();
-    if (this.#remote) this.#placeRemote();
+    for (const remote of this.#remotes) this.#placeRemote(remote);
     if (this.#enemyAssets) {
       this.#enemies = new EnemyManager(this.#enemyAssets, this.#handleEnemyDefeated, this.#mapSize.multiplier);
       this.#enemies.setObstacles(this.#obstacles);
@@ -186,8 +207,10 @@ export class Game {
     }
     this.#pendingExperience = null;
     // Vida já com o bônus do nível (partida retomada) e cheia no começo.
-    this.#augments.apply(this.#player, this.#abilities, this.#enemies?.level ?? 1);
-    this.#player.heal(this.#player.maxHealth);
+    for (const member of this.#members) {
+      member.augments.apply(member.player, member.abilities, member.progress?.level ?? 1);
+      member.player.heal(member.player.maxHealth);
+    }
     this.#renderer.resize();
 
     if (this.#pendingCamera) {
@@ -204,30 +227,51 @@ export class Game {
     this.#loop.start();
   }
 
-  // Inicia uma partida como anfitrião: o convidado controla o segundo operador.
-  startHost({ characterId, mapId, mapSizeId, guestCharacterId, network }) {
+  // Inicia uma partida como anfitrião. guests: [{ index (1 a 4), characterId }].
+  // network: { sendState(index, snapshot), onGameOver(summary) }.
+  startHost({ characterId, mapId, mapSizeId, guests = [], network }) {
     this.endSession();
     this.#network = network;
-    this.#remote = this.#createRemoteSlot(guestCharacterId);
+    this.#remotes = guests.map((guest) => this.#createRemoteSlot(guest.index, guest.characterId));
     this.start(characterId, mapId, mapSizeId);
   }
 
-  receiveRemoteInput(message) {
-    this.#remote?.input.apply(message);
+  #remoteAt(index) { return this.#remotes.find((remote) => remote.index === index) ?? null; }
+
+  receiveRemoteInput(index, message) {
+    this.#remoteAt(index)?.input.apply(message);
   }
 
-  // Escolha do convidado na tela de aprimoramentos ({ i: carta } ou { r: 1 } para rerrolar).
-  receiveAugmentChoice(message) {
-    const remote = this.#remote;
+  // Escolha de um convidado na tela de aprimoramentos ({ i: carta } ou { r: 1 } para rerrolar).
+  receiveAugmentChoice(index, message) {
+    const remote = this.#remoteAt(index);
     if (!remote?.augments.offer) return;
     if (message.r) remote.augments.reroll();
     else if (Number.isInteger(message.i)) remote.augments.choose(message.i, remote.player);
   }
 
-  // O convidado saiu: a partida continua apenas com o anfitrião.
-  dropRemote() {
-    this.#remote = null;
-    this.#network = null;
+  // Um convidado saiu: a partida continua com quem ficou.
+  dropRemote(index) {
+    const remote = this.#remoteAt(index);
+    if (!remote) return;
+    if (this.#vehicle?.driver === remote.owner) this.#vehicle.driver = null;
+    remote.player.exitVehicle();
+    this.#remotes = this.#remotes.filter((item) => item !== remote);
+    if (!this.#remotes.length) this.#network = null;
+  }
+
+  // Operadores da partida, pela ordem das vagas: o anfitrião e cada convidado.
+  get #members() { return [this.#host, ...this.#remotes]; }
+
+  // Quem é o dono de um dano ou abate (sem dono conhecido, conta para o anfitrião).
+  #memberByOwner(owner) {
+    if (!owner || owner === "host") return this.#host;
+    return this.#remotes.find((remote) => remote.owner === owner) ?? this.#host;
+  }
+
+  #scoreFor(owner) {
+    this.#score[owner] ??= { kills: 0, deaths: 0, damage: 0 };
+    return this.#score[owner];
   }
 
   get isMultiplayer() { return this.#network !== null; }
@@ -247,7 +291,7 @@ export class Game {
 
   // Números da partida para o menu de pausa.
   get pauseSummary() {
-    return { wave: this.#enemies?.wave ?? 1, kills: this.#enemies?.kills ?? 0, elapsed: this.#elapsedTime, level: this.#enemies?.level ?? 1 };
+    return { wave: this.#enemies?.wave ?? 1, kills: this.#enemies?.kills ?? 0, elapsed: this.#elapsedTime, level: this.#enemies?.level ?? 1, players: 1 + this.#remotes.length };
   }
 
   // Resumo da partida salva (botão "Continuar" do menu principal).
@@ -290,7 +334,7 @@ export class Game {
     scoreboard.close();
     this.#userPaused = false;
     this.#network = null;
-    this.#remote = null;
+    this.#remotes = [];
     this.#snapshotTimer = 0;
     this.#lastWave = 1;
     this.#obstacles = null;
@@ -318,25 +362,26 @@ export class Game {
 
   update(deltaTime) {
     if (!this.#running) return;
-    // Pausa pelo menu: nada avança (no co-op o convidado continua recebendo o estado).
+    const squad = this.#remotes.length > 0;
+    // Pausa pelo menu: nada avança (no co-op os convidados continuam recebendo o estado).
     if (this.#userPaused) {
-      if (this.#remote) this.#sendSnapshot(deltaTime);
+      if (squad) this.#sendSnapshot(deltaTime);
       return;
     }
-    // Alguém escolhendo aprimoramento: a partida fica parada para todos.
-    if (this.#updateAugmentChoice()) {
-      if (this.#remote) this.#sendSnapshot(deltaTime);
-      return;
-    }
-    const squadLevel = this.#enemies?.level ?? 1;
-    this.#augments.apply(this.#player, this.#abilities, squadLevel);
-    if (this.#remote) this.#remote.augments.apply(this.#remote.player, this.#remote.abilities, squadLevel);
+    // Solo: a partida para enquanto você escolhe um aprimoramento. No co-op ela
+    // segue; quem está escolhendo fica parado e protegido até escolher.
+    if (this.#updateAugmentChoice(deltaTime)) return;
+    const members = this.#members;
+    // Cada operador tem o próprio nível (vida máxima e raridade das cartas).
+    for (const member of members) member.augments.apply(member.player, member.abilities, member.progress?.level ?? 1);
     const localAlive = this.#player.health > 0;
     const hostDriving = this.#player.inVehicle;
-    if (localAlive && !hostDriving) {
+    const hostChoosing = this.#player.choosing;
+    if (localAlive && !hostDriving && !hostChoosing) {
       this.#player.update(this.#input, deltaTime, this.#world);
       this.#obstacles?.resolveCircle(this.#player, this.#player.radius);
     }
+    if (hostChoosing) drainActionKeys(this.#input);
     this.#elapsedTime += deltaTime;
     const mouse = this.#input.mousePosition;
     const aim = this.#input.aimDirection;
@@ -346,8 +391,8 @@ export class Game {
     // A mira (arma) é definida uma única vez por quadro, pelo WeaponSystem:
     // alvo travado ou, sem alvo, o cursor. Antes o cursor e o alvo disputavam
     // a direção a cada quadro e o operador "tremia" entre os dois.
-    if (localAlive && hostDriving) {
-      // Dirigindo: Q Z X C V são do tanque; as do operador só recarregam.
+    if (localAlive && (hostDriving || hostChoosing)) {
+      // Dirigindo (Q Z X C V são do tanque) ou escolhendo: as habilidades só recarregam.
       this.#abilities.update(NO_INPUT, this.#player, this.#enemies, deltaTime, this.#world, mouseWorldPosition);
     } else if (localAlive) {
       const slots = normalizeSlots(this.#abilities.hudState, this.#player.operatorId);
@@ -362,72 +407,65 @@ export class Game {
       // Habilidades de deslocamento (fenda, investida) não podem terminar dentro de um prédio.
       this.#obstacles?.resolveCircle(this.#player, this.#player.radius);
     }
-    const remote = this.#remote;
-    if (remote) this.#updateRemote(deltaTime);
+    for (const remote of this.#remotes) this.#updateRemote(remote, deltaTime);
     this.#updateVehicle(deltaTime, mouseWorldPosition);
-    const players = remote ? [this.#player, remote.player] : this.#player;
-    const worldEffects = remote
-      ? [...(this.#abilities.worldEffects ?? []), ...(remote.abilities.worldEffects ?? [])]
+    const players = squad ? members.map((member) => member.player) : this.#player;
+    const worldEffects = squad
+      ? members.flatMap((member) => member.abilities.worldEffects ?? [])
       : this.#abilities.worldEffects ?? [];
     this.#enemies?.update(players, deltaTime, this.#world, this.#elapsedTime, worldEffects);
     // Empurrões de inimigos não tiram o motorista de dentro do tanque.
     this.#syncDrivers();
     // Poções: o efeito vai para quem bebeu.
     for (const pickup of this.#enemies?.takePotionPickups() ?? []) {
-      const loadout = pickup.player === this.#player ? this.#augments : remote?.augments;
-      loadout?.addBuff(pickup.id);
+      members.find((member) => member.player === pickup.player)?.augments.addBuff(pickup.id);
     }
     this.#trackDeaths();
-    // Cada nível do esquadrão vale uma escolha de aprimoramento para cada operador.
-    const levelUps = this.#enemies?.takeLevelUps() ?? 0;
-    if (levelUps > 0) {
-      this.#augments.addLevels(levelUps);
-      remote?.augments.addLevels(levelUps);
+    // Cada nível de um operador vale uma escolha de aprimoramento para ele.
+    for (const member of members) {
+      const levelUps = member.progress?.takeLevelUps() ?? 0;
+      if (levelUps <= 0) continue;
+      member.augments.addLevels(levelUps);
       // Cada nível: +10 de vida máxima, que já chega cheia.
-      const level = this.#enemies?.level ?? 1;
-      this.#augments.apply(this.#player, this.#abilities, level);
-      this.#player.heal(LEVEL_HEALTH * levelUps);
-      if (remote) {
-        remote.augments.apply(remote.player, remote.abilities, level);
-        remote.player.heal(LEVEL_HEALTH * levelUps);
-      }
+      member.augments.apply(member.player, member.abilities, member.progress.level);
+      member.player.heal(LEVEL_HEALTH * levelUps);
     }
     // Núcleo Estelar recolhido (elite): escolha extra para cada operador.
     const bonusPicks = this.#enemies?.takeBonusPicks() ?? 0;
-    if (bonusPicks > 0) {
-      this.#augments.addBonus(bonusPicks);
-      remote?.augments.addBonus(bonusPicks);
-    }
+    if (bonusPicks > 0) for (const member of members) member.augments.addBonus(bonusPicks);
+    const hostArmed = localAlive && !hostDriving && !this.#player.choosing;
     this.#weapons.update(this.#player, this.#enemies, deltaTime, mouseWorldPosition,
-      localAlive && !this.#player.inVehicle ? { ...this.#augments.weaponModifiers(this.#abilities.weaponModifiers, this.#player), aimMode: settings.get("weaponAim") } : { paused: true });
+      hostArmed ? { ...this.#augments.weaponModifiers(this.#abilities.weaponModifiers, this.#player), aimMode: settings.get("weaponAim") } : { paused: true });
     this.#augments.update(deltaTime, this.#player, this.#enemies);
-    if (remote) {
-      const remoteAlive = remote.player.health > 0;
-      remote.weapons.update(remote.player, this.#enemies, deltaTime, remote.input.mouseWorldPosition,
-        remoteAlive && !remote.player.inVehicle ? { ...remote.augments.weaponModifiers(remote.abilities.weaponModifiers, remote.player), aimMode: remote.input.aimMode } : { paused: true });
-      remote.augments.update(deltaTime, remote.player, this.#enemies);
+    for (const remote of this.#remotes) {
+      const player = remote.player;
+      const armed = player.health > 0 && !player.inVehicle && !player.choosing;
+      remote.weapons.update(player, this.#enemies, deltaTime, remote.input.mouseWorldPosition,
+        armed ? { ...remote.augments.weaponModifiers(remote.abilities.weaponModifiers, player), aimMode: remote.input.aimMode } : { paused: true });
+      remote.augments.update(deltaTime, player, this.#enemies);
       // Se uma habilidade moveu o aliado (teleporte, investida), o convidado precisa
       // adotar a posição do anfitrião: a "época" avisa que a posição dele ficou velha.
-      if (Math.hypot(remote.player.x - remote.anchorX, remote.player.y - remote.anchorY) > 0.5) remote.epoch += 1;
+      if (Math.hypot(player.x - remote.anchorX, player.y - remote.anchorY) > 0.5) remote.epoch += 1;
     }
-    const cameraTarget = !localAlive && remote?.player.health > 0 ? remote.player : this.#player;
+    // Caído no co-op: a câmera acompanha o primeiro aliado de pé.
+    const cameraTarget = !localAlive ? this.#remotes.find((remote) => remote.player.health > 0)?.player ?? this.#player : this.#player;
     if (this.#player.consumeHurt()) this.#camera.shake(4.5, 0.22);
     if (this.#vehicle?.consumeHurt() && this.#player.inVehicle) this.#camera.shake(2.5, 0.12);
     this.#camera.follow(cameraTarget, this.#renderer.width, this.#renderer.height, this.#world, deltaTime);
     this.#saveAccumulator += deltaTime;
 
-    const squadDown = remote ? this.#player.health <= 0 && remote.player.health <= 0 : this.#player.health <= 0;
-    if (squadDown) {
+    if (members.every((member) => member.player.health <= 0)) {
       this.#running = false;
       this.#loop.stop();
       this.#input.detach();
       this.#session.clear();
-      this.#network?.onGameOver?.({ wave: this.#enemies?.wave ?? 1, kills: this.#enemies?.kills ?? 0, elapsed: this.#elapsedTime });
+      augmentPicker.close();
+      this.#network?.onGameOver?.({ wave: this.#enemies?.wave ?? 1, kills: this.#enemies?.kills ?? 0, elapsed: this.#elapsedTime, players: members.length });
       this.#onGameOver();
       return;
     }
 
-    if (remote) {
+    if (squad) {
       this.#reviveFallenOnNewWave();
       this.#sendSnapshot(deltaTime);
     }
@@ -438,42 +476,62 @@ export class Game {
     }
   }
 
-  #createRemoteSlot(characterId) {
+  #createRemoteSlot(index, characterId) {
     const operator = OPERATORS.find((entry) => entry.id === characterId) ?? OPERATORS[0];
+    const owner = ownerOf(index);
     const slot = {
+      index,
+      owner,
+      remote: true,
       characterId: operator.id,
       player: new Player(0, 0, this.#spriteAssets, operator),
       input: new RemoteInput(),
-      abilities: operator.id === "operator-01" ? new AbilitySystem({ owner: "guest" }) : new SpecialistAbilitySystem(operator.id, { owner: "guest" }),
-      augments: new AugmentLoadout("guest", operator.id),
+      abilities: operator.id === "operator-01" ? new AbilitySystem({ owner }) : new SpecialistAbilitySystem(operator.id, { owner }),
+      augments: new AugmentLoadout(owner, operator.id),
+      progress: new Progress(),
       weapons: null,
       epoch: 0,
       moving: false,
       anchorX: 0,
       anchorY: 0,
+      buffers: {},
     };
+    // A experiência que este operador recolhe vai para ele mesmo.
+    slot.player.progress = slot.progress;
     slot.weapons = new WeaponSystem({
       operatorId: operator.id,
-      owner: "guest",
+      owner,
       onEnemyDefeated: (record) => slot.abilities.onEnemyDefeated(record.enemy, this.#enemies),
     });
     return slot;
   }
 
-  #placeRemote() {
-    const player = this.#remote.player;
-    player.x = clamp(this.#player.x + ALLY_SPAWN_OFFSET, PLAYER_RADIUS, this.#world.width - PLAYER_RADIUS);
-    player.y = clamp(this.#player.y, PLAYER_RADIUS, this.#world.height - PLAYER_RADIUS);
-    this.#obstacles?.resolveCircle(player, player.radius);
-    this.#remote.epoch += 1;
+  // Posição ao redor de um operador (cada vaga num lado diferente).
+  #besides(anchor, index) {
+    const angle = [0, 0, Math.PI, Math.PI / 2, -Math.PI / 2][index] ?? (index * 1.3);
+    const position = {
+      x: clamp(anchor.x + Math.cos(angle) * ALLY_SPAWN_OFFSET, PLAYER_RADIUS, this.#world.width - PLAYER_RADIUS),
+      y: clamp(anchor.y + Math.sin(angle) * ALLY_SPAWN_OFFSET, PLAYER_RADIUS, this.#world.height - PLAYER_RADIUS),
+      radius: PLAYER_RADIUS,
+    };
+    this.#obstacles?.resolveCircle(position, PLAYER_RADIUS);
+    return position;
   }
 
-  #updateRemote(deltaTime) {
-    const remote = this.#remote;
+  #placeRemote(remote) {
+    const spot = this.#besides(this.#player, remote.index);
+    remote.player.x = spot.x; remote.player.y = spot.y;
+    remote.epoch += 1;
+    remote.anchorX = spot.x; remote.anchorY = spot.y;
+  }
+
+  #updateRemote(remote, deltaTime) {
     const player = remote.player;
     const report = remote.input.takeReport();
-    if (remote.input.consumePressed("KeyF")) this.#toggleVehicle(player, "guest");
+    if (player.choosing) drainActionKeys(remote.input);
+    else if (remote.input.consumePressed("KeyF")) this.#toggleVehicle(remote);
     const driving = player.inVehicle;
+    const busy = driving || player.choosing;
     if (player.health <= 0) {
       player.updateRemote(deltaTime, false);
       remote.anchorX = player.x;
@@ -484,8 +542,8 @@ export class Game {
       if (driving) {
         // Dirigindo: a posição é a do tanque, simulado aqui no anfitrião.
         remote.moving = false;
-      } else if (player.movementLocked) {
-        // Ancorado: o convidado não pode andar; força a volta para a posição atual.
+      } else if (player.movementLocked || player.choosing) {
+        // Ancorado (ou escolhendo aprimoramento): não pode andar; volta para a posição atual.
         if (Math.hypot(report.x - player.x, report.y - player.y) > 1) remote.epoch += 1;
         remote.moving = false;
       } else {
@@ -499,50 +557,49 @@ export class Game {
     remote.anchorY = player.y;
     player.updateRemote(deltaTime, remote.moving);
     const mouse = remote.input.mouseWorldPosition;
-    remote.buffers ??= {};
-    if (!driving) bufferAbilityPresses(remote.input, normalizeSlots(remote.abilities.hudState, player.operatorId), remote.buffers, deltaTime);
-    remote.abilities.update(driving ? NO_INPUT : remote.input, player, this.#enemies, deltaTime, this.#world, mouse);
+    if (!busy) bufferAbilityPresses(remote.input, normalizeSlots(remote.abilities.hudState, player.operatorId), remote.buffers, deltaTime);
+    remote.abilities.update(busy ? NO_INPUT : remote.input, player, this.#enemies, deltaTime, this.#world, mouse);
     this.#obstacles?.resolveCircle(player, player.radius);
   }
 
   // ---------- Bradley ----------
 
   #driverOf(vehicle) {
-    if (vehicle.driver === "host") return this.#player;
-    if (vehicle.driver === "guest") return this.#remote?.player ?? null;
-    return null;
+    if (!vehicle?.driver) return null;
+    const member = this.#memberByOwner(vehicle.driver);
+    return member.owner === vehicle.driver ? member : null;
   }
 
   // F perto do tanque: entra (com o aprimoramento) ou sai.
-  #toggleVehicle(player, who) {
+  #toggleVehicle(member) {
     const vehicle = this.#vehicle;
     if (!vehicle) return;
-    if (vehicle.driver === who) { this.#exitVehicle(player, who); return; }
-    const loadout = who === "host" ? this.#augments : this.#remote?.augments;
-    if (!loadout?.canDriveTank || !vehicle.canEnter(player)) return;
-    vehicle.driver = who;
+    if (vehicle.driver === member.owner) { this.#exitVehicle(member); return; }
+    if (!member.augments.canDriveTank || !vehicle.canEnter(member.player)) return;
+    vehicle.driver = member.owner;
     vehicle.entries += 1;
-    player.enterVehicle(vehicle);
-    if (who === "guest" && this.#remote) {
-      this.#remote.epoch += 1;
-      this.#remote.anchorX = player.x;
-      this.#remote.anchorY = player.y;
+    member.player.enterVehicle(vehicle);
+    if (member.remote) {
+      member.epoch += 1;
+      member.anchorX = member.player.x;
+      member.anchorY = member.player.y;
     }
   }
 
-  #exitVehicle(player, who, { ejected = false } = {}) {
+  #exitVehicle(member, { ejected = false } = {}) {
     const vehicle = this.#vehicle;
-    if (vehicle?.driver === who) vehicle.driver = null;
+    const player = member.player;
+    if (vehicle?.driver === member.owner) vehicle.driver = null;
     player.exitVehicle();
     const spot = this.#exitSpot(vehicle ?? player);
     player.x = spot.x; player.y = spot.y;
     this.#obstacles?.resolveCircle(player, player.radius);
     // Ejetado da explosão: alguns segundos sem levar dano.
     if (ejected) player.protect(2);
-    if (who === "guest" && this.#remote) {
-      this.#remote.epoch += 1;
-      this.#remote.anchorX = player.x;
-      this.#remote.anchorY = player.y;
+    if (member.remote) {
+      member.epoch += 1;
+      member.anchorX = player.x;
+      member.anchorY = player.y;
     }
   }
 
@@ -562,35 +619,35 @@ export class Game {
   #updateVehicle(deltaTime, mouseWorldPosition) {
     const vehicle = this.#vehicle;
     if (!vehicle) return;
-    const remote = this.#remote;
-    if (this.#input.consumePressed("KeyF")) this.#toggleVehicle(this.#player, "host");
+    if (this.#player.choosing) this.#input.consumePressed("KeyF");
+    else if (this.#input.consumePressed("KeyF")) this.#toggleVehicle(this.#host);
     let driver = this.#driverOf(vehicle);
     // Motorista caiu ou saiu da partida: o tanque fica livre.
-    if (vehicle.driver && (!driver || driver.health <= 0)) {
-      if (driver) this.#exitVehicle(driver, vehicle.driver); else vehicle.driver = null;
+    if (vehicle.driver && (!driver || driver.player.health <= 0)) {
+      if (driver) this.#exitVehicle(driver); else vehicle.driver = null;
       driver = null;
     }
-    const who = vehicle.driver;
-    const host = who === "host"; const guest = who === "guest";
-    const loadout = host ? this.#augments : guest ? remote?.augments : null;
+    // Escolhendo aprimoramento dentro do tanque: ele fica parado, sem atirar.
+    const steering = driver && !driver.player.choosing ? driver : null;
     const result = vehicle.update(deltaTime, {
-      input: host ? this.#input : guest ? remote.input : NO_INPUT,
+      input: !steering ? NO_INPUT : steering.remote ? steering.input : this.#input,
       wave: this.#enemies?.wave ?? 1,
       enemyManager: this.#enemies, obstacles: this.#obstacles, world: this.#world,
-      mouse: host ? mouseWorldPosition : guest ? remote.input.mouseWorldPosition : null,
-      aimMode: host ? settings.get("weaponAim") : guest ? remote.input.aimMode : "auto",
-      owner: who, damage: loadout?.vehicleDamageMultiplier ?? 1,
+      mouse: !steering ? null : steering.remote ? steering.input.mouseWorldPosition : mouseWorldPosition,
+      aimMode: !steering ? "auto" : steering.remote ? steering.input.aimMode : settings.get("weaponAim"),
+      owner: vehicle.driver, damage: driver?.augments.vehicleDamageMultiplier ?? 1,
     });
-    if (driver) { driver.x = vehicle.x; driver.y = vehicle.y; }
+    if (driver) { driver.player.x = vehicle.x; driver.player.y = vehicle.y; }
     if (result === "destroyed" && driver) {
-      this.#exitVehicle(driver, who, { ejected: true });
-      if (host) this.#camera.shake(10, 0.5);
+      this.#exitVehicle(driver, { ejected: true });
+      if (driver === this.#host) this.#camera.shake(10, 0.5);
     }
-    if (guest && remote?.player.inVehicle) { remote.anchorX = remote.player.x; remote.anchorY = remote.player.y; }
+    if (driver?.remote && driver.player.inVehicle) { driver.anchorX = driver.player.x; driver.anchorY = driver.player.y; }
     // O tanque é sólido para quem está a pé.
     if (vehicle.destroyed) return;
-    for (const player of [this.#player, remote?.player]) {
-      if (!player || player.inVehicle || player.health <= 0) continue;
+    for (const member of this.#members) {
+      const player = member.player;
+      if (player.inVehicle || player.health <= 0) continue;
       const dx = player.x - vehicle.x; const dy = player.y - vehicle.y;
       const minimum = vehicle.radius + player.radius;
       const distance = Math.hypot(dx, dy);
@@ -603,72 +660,91 @@ export class Game {
 
   #syncDrivers() {
     const vehicle = this.#vehicle;
-    const driver = vehicle && this.#driverOf(vehicle);
+    const driver = this.#driverOf(vehicle);
     if (!driver) return;
-    driver.x = vehicle.x; driver.y = vehicle.y;
-    if (vehicle.driver === "guest" && this.#remote) { this.#remote.anchorX = driver.x; this.#remote.anchorY = driver.y; }
+    driver.player.x = vehicle.x; driver.player.y = vehicle.y;
+    if (driver.remote) { driver.anchorX = vehicle.x; driver.anchorY = vehicle.y; }
   }
 
-  // No co-op, quem caiu volta ao lado do aliado no início da wave seguinte.
+  // No co-op, quem caiu volta ao lado de um aliado de pé no início da wave seguinte.
   #reviveFallenOnNewWave() {
     const wave = this.#enemies?.wave ?? 1;
     if (wave === this.#lastWave) return;
     this.#lastWave = wave;
-    const remote = this.#remote;
-    const pairs = [[this.#player, remote.player], [remote.player, this.#player]];
-    for (const [fallen, partner] of pairs) {
-      if (fallen.health > 0 || partner.health <= 0) continue;
-      fallen.restoreVitals(fallen.maxHealth, 0);
-      fallen.x = clamp(partner.x + ALLY_SPAWN_OFFSET, PLAYER_RADIUS, this.#world.width - PLAYER_RADIUS);
-      fallen.y = clamp(partner.y, PLAYER_RADIUS, this.#world.height - PLAYER_RADIUS);
-      this.#obstacles?.resolveCircle(fallen, fallen.radius);
-      if (fallen === remote.player) {
-        remote.epoch += 1;
-        remote.anchorX = fallen.x;
-        remote.anchorY = fallen.y;
+    const members = this.#members;
+    const standing = members.filter((member) => member.player.health > 0);
+    if (!standing.length) return;
+    members.filter((member) => member.player.health <= 0).forEach((fallen, order) => {
+      const partner = standing[order % standing.length].player;
+      const player = fallen.player;
+      player.restoreVitals(player.maxHealth, 0);
+      const spot = this.#besides(partner, fallen.index || 1);
+      player.x = spot.x; player.y = spot.y;
+      if (fallen.remote) {
+        fallen.epoch += 1;
+        fallen.anchorX = player.x;
+        fallen.anchorY = player.y;
       }
-    }
+    });
   }
 
+  // Um estado por convidado: a parte comum (operadores, placar, tanque) e a dele
+  // (época da posição, cartas oferecidas e os inimigos perto dele).
   #sendSnapshot(deltaTime) {
     this.#snapshotTimer += deltaTime;
-    if (this.#snapshotTimer < SNAPSHOT_INTERVAL) return;
+    if (this.#snapshotTimer < (this.#remotes.length > 1 ? SNAPSHOT_INTERVAL_CROWD : SNAPSHOT_INTERVAL)) return;
     this.#snapshotTimer = 0;
-    const remote = this.#remote;
-    this.#network?.sendState({
+    const members = this.#members;
+    const shared = {
       t: "s",
       n: ++this.#snapshotSequence,
-      host: { pl: this.#player.netState, w: this.#weapons.netState, a: this.#abilities.netState, au: this.#augments.netState },
-      guest: { pl: remote.player.netState, w: remote.weapons.netState, a: remote.abilities.netState, ep: remote.epoch, au: remote.augments.netState, of: remote.augments.offerWire },
-      sc: ["host", "guest"].map((who) => [this.#score[who].kills, this.#score[who].deaths, Math.round(this.#score[who].damage)]),
+      ps: members.map((member) => ({
+        i: member.index, pl: member.player.netState, w: member.weapons.netState, a: member.abilities.netState,
+        au: member.augments.netState, xp: member.progress?.netState ?? null,
+      })),
+      sc: members.map((member) => {
+        const score = this.#scoreFor(member.owner);
+        return [member.index, score.kills, score.deaths, Math.round(score.damage)];
+      }),
       pz: this.#paused || this.#userPaused,
       pp: this.#userPaused ? 1 : 0,
       vh: this.#vehicle?.netState ?? null,
-      // Só os inimigos perto do convidado (ou do anfitrião, se o convidado caiu e está assistindo).
-      en: this.#enemies?.netStateFor(remote.player.health > 0 ? remote.player : this.#player) ?? null,
-    });
+    };
+    // Quem caiu assiste o primeiro aliado de pé (os inimigos enviados são os perto dele).
+    const spectated = members.find((member) => member.player.health > 0)?.player ?? this.#player;
+    for (const remote of this.#remotes) {
+      const viewer = remote.player.health > 0 ? remote.player : spectated;
+      this.#network?.sendState(remote.index, {
+        ...shared,
+        ep: remote.epoch,
+        of: remote.augments.offerWire,
+        en: this.#enemies?.netStateFor(viewer) ?? null,
+      });
+    }
   }
 
   // Conta uma morte cada vez que um operador cai (para o placar).
   #trackDeaths() {
-    const entries = [["host", this.#player]];
-    if (this.#remote) entries.push(["guest", this.#remote.player]);
-    for (const [who, player] of entries) {
-      const alive = player.health > 0;
-      if (this.#alive[who] && !alive) this.#score[who].deaths += 1;
-      this.#alive[who] = alive;
+    for (const member of this.#members) {
+      const alive = member.player.health > 0;
+      if ((this.#alive[member.owner] ?? true) && !alive) this.#scoreFor(member.owner).deaths += 1;
+      this.#alive[member.owner] = alive;
     }
   }
 
-  // Placar do Tab: um registro por operador, com aprimoramentos e poções ativas.
+  // Placar do Tab: um registro por operador, com nível, aprimoramentos e poções ativas.
   get scoreboard() {
-    const entry = (who, player, augments, characterId, self) => ({
-      self, characterId, alive: player.health > 0, health: player.health, maxHealth: player.maxHealth,
-      kills: this.#score[who].kills, deaths: this.#score[who].deaths, damage: this.#score[who].damage,
-      augments: augments.summary, buffs: augments.buffs, rerolls: augments.rerolls,
+    const players = this.#members.map((member) => {
+      const score = this.#scoreFor(member.owner);
+      const player = member.player;
+      return {
+        self: member === this.#host, index: member.index, label: playerLabel(member.index), color: playerColor(member.index),
+        characterId: member.characterId, level: member.progress?.level ?? 1,
+        alive: player.health > 0, health: player.health, maxHealth: player.maxHealth, choosing: player.choosing,
+        kills: score.kills, deaths: score.deaths, damage: score.damage,
+        augments: member.augments.summary, buffs: member.augments.buffs, rerolls: member.augments.rerolls,
+      };
     });
-    const players = [entry("host", this.#player, this.#augments, this.#characterId, true)];
-    if (this.#remote) players.push(entry("guest", this.#remote.player, this.#remote.augments, this.#remote.characterId, false));
     return {
       mapName: this.#map.name, wave: this.#enemies?.wave ?? 1, elapsed: this.#elapsedTime,
       level: this.#enemies?.level ?? 1, kills: this.#enemies?.kills ?? 0, players,
@@ -676,33 +752,40 @@ export class Game {
   }
 
   #handleEnemyDefeated = (enemy) => {
-    if (!enemy.summoned) this.#score[enemy.lastHitBy === "guest" ? "guest" : "host"].kills += 1;
-    this.#abilities.onEnemyDefeated(enemy, this.#enemies);
-    this.#remote?.abilities.onEnemyDefeated(enemy, this.#enemies);
+    const members = this.#members;
     // Efeitos de abate (cura, explosão) são de quem acertou por último.
-    if (enemy.lastHitBy === "guest" && this.#remote) this.#remote.augments.onKill(enemy, this.#remote.player, this.#enemies);
-    else this.#augments.onKill(enemy, this.#player, this.#enemies);
+    const killer = this.#memberByOwner(enemy.lastHitBy);
+    if (!enemy.summoned) this.#scoreFor(killer.owner).kills += 1;
+    for (const member of members) member.abilities.onEnemyDefeated(enemy, this.#enemies);
+    killer.augments.onKill(enemy, killer.player, this.#enemies);
     // Derrubar um chefe dá uma rerrolagem e uma escolha extra com carta Prismática garantida.
     if (enemy.type === "boss") {
-      this.#augments.grantReroll();
-      this.#remote?.augments.grantReroll();
-      this.#augments.addBonus(1, "boss");
-      this.#remote?.augments.addBonus(1, "boss");
+      for (const member of members) {
+        member.augments.grantReroll();
+        member.augments.addBonus(1, "boss");
+      }
     }
   };
 
-  // Sorteia as cartas de quem tem nível pendente e mostra a escolha local.
-  // Devolve true enquanto alguém do esquadrão estiver escolhendo.
-  #updateAugmentChoice() {
-    const level = this.#enemies?.level ?? 1;
+  // Sorteia as cartas de quem tem escolha pendente e conta o tempo de cada um;
+  // quem não escolher a tempo recebe uma das cartas ao acaso. Devolve true só no
+  // solo, enquanto você escolhe (a partida fica parada). No co-op ninguém espera:
+  // quem está escolhendo fica parado e não leva dano.
+  #updateAugmentChoice(deltaTime) {
+    const solo = this.#remotes.length === 0;
+    for (const member of this.#members) {
+      const loadout = member.augments;
+      if (!loadout.offer && loadout.pending > 0) loadout.rollOffer(member.progress?.level ?? 1);
+      if (loadout.offer) loadout.tickOffer(deltaTime, member.player);
+      member.player.choosing = !solo && Boolean(loadout.offer) && member.player.health > 0;
+    }
     const local = this.#augments;
-    const remote = this.#remote?.augments ?? null;
-    if (!local.offer && local.pending > 0) local.rollOffer(level);
-    if (remote && !remote.offer && remote.pending > 0) remote.rollOffer(level);
-    if (local.offer) this.#showLocalPicker();
-    else augmentPicker.close();
-    augmentPicker.setWaiting(Boolean(!local.offer && remote?.offer));
-    this.#paused = Boolean(local.offer || remote?.offer);
+    if (local.offer) {
+      this.#showLocalPicker();
+      augmentPicker.setTimer(local.offerTime, AUGMENT_PICK_TIME);
+    } else augmentPicker.close();
+    augmentPicker.setWaiting(false);
+    this.#paused = solo && Boolean(local.offer);
     return this.#paused;
   }
 
@@ -738,8 +821,11 @@ export class Game {
       waveInfo: this.#enemies?.waveInfo ?? null,
       waveAnnouncementRemaining: this.#enemies?.announcementRemaining ?? 0,
       experience: this.#enemies?.experienceState ?? null,
-      allies: this.#remote ? [{ player: this.#remote.player, weapons: this.#remote.weapons, abilities: this.#remote.abilities, augments: this.#remote.augments, label: "ALIADO" }] : [],
-      squad: this.#remote !== null,
+      allies: this.#remotes.map((remote) => ({
+        player: remote.player, weapons: remote.weapons, abilities: remote.abilities, augments: remote.augments,
+        label: playerLabel(remote.index), color: playerColor(remote.index), level: remote.progress.level,
+      })),
+      squad: this.#remotes.length > 0,
       augments: this.#augments,
       vehicle: this.#vehicle,
       canDrive: this.#augments.canDriveTank,
@@ -773,7 +859,7 @@ export class Game {
       mapSizeId: this.#mapSize.id,
       experience: this.#enemies?.experienceSnapshot ?? null,
       augments: this.#augments.serialize(this.#player),
-      score: this.#score.host,
+      score: this.#scoreFor("host"),
       player: this.#player,
       camera: this.#camera,
     });

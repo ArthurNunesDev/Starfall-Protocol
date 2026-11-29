@@ -10,6 +10,14 @@
 .augment-header { text-align: center; }
 .augment-eyebrow { margin: 0 0 4px; color: var(--color-cyan, #69e5f5); font-size: .62rem; font-weight: 700; letter-spacing: .3em; }
 .augment-title { margin: 0; color: #f0f8ff; font-family: "Barlow Condensed", sans-serif; font-size: clamp(1.4rem, 3.2vw, 2.2rem); letter-spacing: .14em; }
+/* Relógio da escolha: barra que esvazia e o tempo restante. */
+.augment-timer { display: grid; justify-items: center; gap: 5px; width: min(420px, 100%); margin: 10px auto 0; }
+.augment-timer[hidden] { display: none; }
+.augment-timer__bar { position: relative; display: block; width: 100%; height: 4px; background: rgba(6, 10, 22, .95); outline: 1px solid rgba(232, 247, 255, .16); }
+.augment-timer__bar::after { position: absolute; inset: 0 auto 0 0; width: calc(var(--left, 1) * 100%); content: ""; background: #69e5f5; transition: width .1s linear; }
+.augment-timer__text { color: #9fb6c8; font-size: .68rem; font-weight: 600; letter-spacing: .06em; }
+.augment-timer.is-urgent .augment-timer__bar::after { background: #ff6b74; }
+.augment-timer.is-urgent .augment-timer__text { color: #ff9aa1; }
 .augment-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 
 .augment-card {

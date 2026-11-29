@@ -82,7 +82,8 @@
 .mp-small:focus-visible { outline: 2px solid var(--color-cyan-bright); outline-offset: 5px; }
 
 /* ---------- Lobby ---------- */
-.mp-slots { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 14px; margin-bottom: clamp(20px, 3.5vh, 30px); }
+/* Cinco vagas: anfitrião e até quatro convidados. */
+.mp-slots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: stretch; gap: 10px; margin-bottom: clamp(20px, 3.5vh, 30px); }
 .mp-slot {
   --frame: rgba(232, 247, 255, .1);
   position: relative; display: flex; align-items: center; gap: 14px; min-height: 84px; margin: 2px; padding: 10px 16px;
@@ -94,11 +95,25 @@
 .mp-slot.is-you::after { position: absolute; top: 10px; right: 12px; padding: 1px 7px; content: "Você"; background: var(--ember); color: #1d0e04; font-size: .8rem; font-weight: 700; }
 .mp-slot .mp-slot__sprite.is-empty { filter: brightness(0) drop-shadow(1px 0 0 rgba(232, 247, 255, .3)) drop-shadow(-1px 0 0 rgba(232, 247, 255, .3)); opacity: .7; }
 .mp-slot small { display: block; color: var(--ink-muted); font-size: .9rem; font-weight: 600; }
-.mp-slot strong { display: block; color: var(--starlight); font-family: "Barlow Condensed", "Rajdhani", sans-serif; font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
+.mp-slot strong { display: block; overflow: hidden; color: var(--starlight); font-family: "Barlow Condensed", "Rajdhani", sans-serif; font-size: 1.3rem; font-weight: 700; line-height: 1.1; white-space: nowrap; text-overflow: ellipsis; }
+.mp-slot > div { min-width: 0; }
+.mp-slot .mp-slot__sprite.op-sprite--bust { --s: 1.125; flex: none; width: 48px; height: 48px; background-position: -12px -297px; }
+.mp-slot { gap: 10px; padding: 10px 12px; }
+/* Vaga sem jogador: moldura tracejada e apagada. */
+.mp-slot.is-open { --frame: transparent; background: rgba(7, 10, 24, .35); outline: 2px dashed rgba(232, 247, 255, .14); outline-offset: -2px; }
+.mp-slot.is-open strong { color: var(--ink-muted); }
+.mp-slot.is-open .mp-slot__sprite { opacity: .25; }
+
+/* Na sala, o anfitrião continua vendo o código para chamar mais gente. */
+.mp-invite-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-bottom: 12px; padding: 10px 14px; background: rgba(7, 10, 24, .55); box-shadow: 0 -2px rgba(105, 229, 245, .25), 0 2px rgba(105, 229, 245, .25), -2px 0 rgba(105, 229, 245, .25), 2px 0 rgba(105, 229, 245, .25); }
+.mp-invite-bar[hidden] { display: none; }
+.mp-invite-bar p { margin: 0; }
+.mp-invite-bar__code { color: var(--ink-soft); font-size: 1rem; font-weight: 600; }
+.mp-invite-bar__code strong { margin-left: 8px; color: var(--starlight); font-family: "Barlow Condensed", "Rajdhani", sans-serif; font-size: 1.5rem; letter-spacing: .22em; }
+.mp-invite-bar__seats { flex: 1; color: #8ceeff; font-size: .95rem; font-weight: 500; }
+.mp-invite-bar__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.mp-invite-bar .multiplayer-manual { flex-basis: 100%; margin: 4px 0 0; }
 .mp-slot__class { display: block; color: var(--op-color, var(--ink-soft)); font-size: .95rem; font-weight: 500; }
-/* Elo entre as duas vagas, em pixel. */
-.mp-slots__link { position: relative; width: 30px; height: 12px; }
-.mp-slots__link::before { position: absolute; top: 3px; left: 0; width: 3px; height: 3px; content: ""; background: var(--color-cyan); box-shadow: 3px -3px var(--color-cyan), 6px -3px var(--color-cyan), 3px 3px var(--color-cyan), 6px 3px var(--color-cyan), 9px 0 var(--color-cyan), 12px 0 #fff, 15px 0 var(--color-cyan), 18px -3px var(--color-cyan), 21px -3px var(--color-cyan), 18px 3px var(--color-cyan), 21px 3px var(--color-cyan), 24px 0 var(--color-cyan); }
 
 .mp-roster { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .mp-card {
@@ -156,15 +171,24 @@
 }
 .multiplayer-toast[hidden] { display: none; }
 
+@media (max-width: 1100px) {
+  .mp-slots { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 @media (max-width: 980px) {
   .mp-roster { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 680px) {
   .mp-choices { grid-template-columns: 1fr; }
-  .mp-slots { grid-template-columns: 1fr; gap: 8px; }
-  .mp-slots__link { display: none; }
+  .mp-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .mp-slot { min-height: 68px; }
 }
 @media (max-width: 560px) {
+  /* Celular: uma vaga por linha, compacta. */
+  .mp-slots { grid-template-columns: 1fr; gap: 6px; }
+  .mp-slot { min-height: 0; padding: 6px 10px; }
+  .mp-slot strong { font-size: 1.15rem; }
+  .mp-slot small, .mp-slot__class { display: inline; margin-right: 8px; font-size: .85rem; }
+  .mp-slot .mp-slot__sprite.op-sprite--bust { --s: .875; width: 37px; height: 37px; background-position: -9px -231px; }
   .mp-choice { padding: 18px; gap: 4px 14px; }
   .mp-choice strong { font-size: 1.6rem; }
   .mp-code { gap: 6px; }

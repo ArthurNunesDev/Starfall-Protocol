@@ -10,6 +10,7 @@
 //
 // O anfitrião simula tudo; o convidado só desenha o estado recebido.
 import { additive, glow, ring, sparks, easeOut, TAU } from "./fx.js";
+import { indexOfOwner, ownerOf } from "../data/squad.js";
 
 export const VEHICLE_RADIUS = 34;
 const ART_SCALE = 1.12;
@@ -93,7 +94,7 @@ export function vehicleSpot(world, obstacles) {
 
 export class Vehicle {
   radius = VEHICLE_RADIUS;
-  // Ninguém dentro: null · "host" · "guest".
+  // Dono de quem dirige ("host", "g1"…"g4") ou null.
   driver = null;
   hull = -Math.PI / 2;
   turret = -Math.PI / 2;
@@ -446,7 +447,8 @@ export class Vehicle {
   get netState() {
     return {
       p: [round(this.x), round(this.y), round(this.hull, 3), round(this.turret, 3), round(this.hp), round(this.maxHp),
-        this.driver === "host" ? 1 : this.driver === "guest" ? 2 : 0, round(this.destroyedTimer, 1), round(this.track, 1),
+        // Motorista: 0 ninguém; senão a vaga dele + 1.
+        this.driver ? indexOfOwner(this.driver) + 1 : 0, round(this.destroyedTimer, 1), round(this.track, 1),
         round(this.dashTimer, 1), round(this.repairTimer, 1), round(this.vx), round(this.vy)],
       c: SLOT_INFO.map((slot) => round(this.cooldowns[slot.cooldown], 1)),
       pr: this.projectiles.map((shot) => [round(shot.x), round(shot.y), round(shot.angle, 3), round(shot.distance)]),
@@ -464,7 +466,7 @@ export class Vehicle {
     this.#netAge = 0;
     if (Math.hypot(x - this.x, y - this.y) > 160) { this.x = x; this.y = y; }
     this.hull = hull; this.turret = turret; this.hp = hp; this.maxHp = maxHp;
-    this.driver = driver === 1 ? "host" : driver === 2 ? "guest" : null;
+    this.driver = driver > 0 ? ownerOf(driver - 1) : null;
     this.destroyedTimer = destroyed; this.track = track; this.dashTimer = dash; this.repairTimer = repair;
     this.vx = vx; this.vy = vy;
     if (Array.isArray(state.c)) SLOT_INFO.forEach((slot, index) => { this.cooldowns[slot.cooldown] = state.c[index] ?? 0; });

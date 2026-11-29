@@ -129,13 +129,13 @@ Acesse `http://localhost:8000`.
 - **Tela inicial:** logotipo em pixel art desenhado por código e, ao fundo, um dos mapas do jogo em "modo demonstração": a câmera passeia pelo cenário enquanto meteoros caem e explodem no chão. O mapa muda a cada visita ao menu, o fundo para durante a partida e fica parado com "reduzir movimento".
 - **Jogar:** duas etapas. Em "Escolha seu operador", a lista fica à esquerda (bloqueados aparecem como silhueta, com o que fazer para liberar) e a vitrine à direita mostra o operador animado, atributos, arma e teclas das habilidades, com a ficha completa a um clique. Em "Escolha a missão", mapa e tamanho da arena ficam na mesma tela, com opção de sortear o mapa. A barra com "Iniciar missão" gruda no rodapé em telas pequenas.
 - **Como jogar:** objetivo, quedas e hordas, controles, pausa e continuar, experiência, chefes, pontuação e fim de jogo.
-- **Jogar online:** criar ou entrar em sala; o código aparece em blocos grandes, fáceis de ditar. No lobby, as vagas do esquadrão mostram quem escolheu o quê ("Você" e "Aliado") e o mapa usa os mesmos cartões do modo solo.
+- **Jogar online:** criar ou entrar em sala; o código aparece em blocos grandes, fáceis de ditar. No lobby, as cinco vagas do esquadrão (Jogador 1 é o anfitrião) mostram quem entrou e quem escolheu o quê ("Você" e "Aliado"), o anfitrião continua vendo o código e as vagas livres, e o mapa usa os mesmos cartões do modo solo.
 - **Personagens:** o operador inicial começa desbloqueado; a seleção é salva no perfil. O operador usa spritesheet pixel art com animações direcionais de idle e corrida; os quadros de combate, dano e morte ficam disponíveis para as próximas etapas.
 - **Arsenal:** fica bloqueado até que uma arma seja registrada como desbloqueada.
 - **Índice de inimigos:** fica bloqueado até que o jogador derrote e registre seu primeiro inimigo. Itens bloqueados mostram no menu o que fazer para liberá-los.
 - **Persistência:** perfil de progressão e sessão ativa usam registros separados no LocalStorage.
-- **Pausa (`src/ui/PauseMenu.js`):** **Esc**, **P** ou o botão PAUSAR (também dentro da arena em tela cheia e no celular) param a partida e abrem o menu de pausa com wave, eliminações, tempo e nível, e as opções **Continuar**, **Reiniciar** (pede um segundo clique para confirmar) e **Voltar ao menu**. A música fica mais baixa enquanto está pausado. Trocar de aba no solo pausa sozinho. No co-op a pausa vale para os dois: qualquer um pausa e qualquer um continua.
-- **Placar (segure Tab, como no LoL; ou o botão PLACAR):** um painel com mapa, wave, tempo e nível e uma linha por operador (no co-op, os dois): retrato, nome, VOCÊ/ALIADO/CAÍDO, vida, abates, mortes, dano causado, todos os aprimoramentos (ícone na cor da raridade, com o nível) e as poções ativas com os segundos que faltam. O anfitrião conta abates e dano de quem acertou por último e manda o placar ao convidado junto com o estado do jogo. Na partida salva, o placar continua de onde parou.
+- **Pausa (`src/ui/PauseMenu.js`):** **Esc**, **P** ou o botão PAUSAR (também dentro da arena em tela cheia e no celular) param a partida e abrem o menu de pausa com wave, eliminações, tempo e nível, e as opções **Continuar**, **Reiniciar** (pede um segundo clique para confirmar) e **Voltar ao menu**. A música fica mais baixa enquanto está pausado. Trocar de aba no solo pausa sozinho. No co-op a pausa vale para todos: qualquer jogador pausa e qualquer um continua.
+- **Placar (segure Tab, como no LoL; ou o botão PLACAR):** um painel com mapa, wave, tempo (e, no co-op, quantos jogadores) e uma linha por operador (no co-op, todo o esquadrão): retrato, nome, vaga (VOCÊ · J2, J3…) na cor do jogador, CAÍDO ou "Escolhendo aprimoramento…", vida, **nível de cada um**, abates, mortes, dano causado, todos os aprimoramentos (ícone na cor da raridade, com o nível) e as poções ativas com os segundos que faltam. O anfitrião conta abates e dano de quem acertou por último e manda o placar aos convidados junto com o estado do jogo. Na partida salva, o placar continua de onde parou.
 - **Poções Estelares (`src/core/potions.js`):** raras: a primeira aparece entre 35 e 60 s e as próximas a cada 55–95 s, num ponto livre qualquer do mapa, no máximo duas de cada vez, e somem depois de 45 s (piscam nos últimos 8). O frasco muda de cor e solta um facho de luz; ao aparecer toca um carrilhão, surge "UMA POÇÃO ESTELAR APARECEU NO MAPA", um losango rosa no minimapa e uma seta rosa na borda da tela. Quem passa por cima bebe e recebe um efeito sorteado por 30 s, mostrado em letras grandes e numa lista no canto superior esquerdo com uma barra que esvazia:
 
 | Poção | Efeito por 30 s |
@@ -172,32 +172,36 @@ Todo o dano do tanque cresce 10% por wave e segue Fúria e os bônus de "todo o 
 
 ## Multijogador online
 
-Modo cooperativo para dois jogadores, cada um no seu computador, com teclado e mouse, como no modo solo.
+Modo cooperativo para **até 5 jogadores** (o anfitrião e até 4 convidados), cada um no seu computador ou celular, como no modo solo.
 
 **Como jogar:**
 
 1. O anfitrião abre **Multijogador online** e clica em **Criar sala**.
-2. Ele passa ao aliado o **código de 5 letras** (ex.: `K7Q2X`) ou o **link da sala**.
-3. O aliado digita o código em **Entrar em uma sala**, ou só abre o link. A conexão acontece sozinha.
-4. Já na sala, cada jogador escolhe o personagem nos cards (com **Ver ficha** para a ficha completa). O anfitrião escolhe a zona e o tamanho, e o convidado acompanha a escolha.
-5. Com os dois personagens escolhidos, o anfitrião clica em **Iniciar missão**.
+2. Ele passa aos aliados o **código de 5 letras** (ex.: `K7Q2X`) ou o **link da sala**.
+3. Cada aliado digita o código em **Entrar em uma sala**, ou só abre o link. A conexão acontece sozinha; dá para entrar um depois do outro até a sala encher (5 jogadores) ou a missão começar. Quem tentar entrar com a sala cheia ou a missão em andamento vê o aviso e entra sozinho quando abrir uma vaga.
+4. Já na sala, cada jogador escolhe o personagem nos cards (com **Ver ficha** para a ficha completa); mais de um pode usar o mesmo. O anfitrião escolhe a zona e o tamanho, e os convidados acompanham a escolha.
+5. Com todos os personagens escolhidos, o anfitrião clica em **Iniciar missão** (de 2 a 5 jogadores).
 
-Se o servidor de salas estiver fora do ar, a tela abre a **conexão sem servidor**: o anfitrião envia um convite curto (`SFP2.…`, ~100 caracteres) ou o link dele, e o aliado devolve a resposta. Colar o código já dispara a próxima etapa.
+Se o servidor de salas estiver fora do ar, a tela abre a **conexão sem servidor**: o anfitrião envia um convite curto (`SFP2.…`, ~100 caracteres) ou o link dele, e o aliado devolve a resposta. Colar o código já dispara a próxima etapa. Cada convite serve para um jogador; quando ele conecta, aparece o próximo.
 
 **Regras do co-op:**
 
 - Todos os operadores ficam liberados no multijogador. A escolha não altera o perfil, e partidas online não registram progresso, então os desbloqueios do modo solo só acontecem jogando solo.
-- Os inimigos perseguem o operador mais próximo. A experiência e as eliminações são do esquadrão.
-- Quem é abatido acompanha o aliado e volta ao lado dele no início da wave seguinte.
-- A partida termina quando os dois operadores caem; qualquer um pode recomeçar sem recarregar a página.
-- Se o convidado sair, o anfitrião continua sozinho. Se o anfitrião sair, o convidado volta para a tela de multijogador.
+- Os inimigos perseguem o operador mais próximo.
+- **Nível individual:** cada jogador tem a própria experiência e o próprio nível (a bolinha vai para quem a recolhe). Cada nível dá +10 de vida máxima e uma escolha de aprimoramento só para quem subiu. Núcleos Estelares e chefes derrotados dão escolha extra para todos.
+- **Tempo para escolher:** as cartas aparecem com um relógio de **20 s**; se o tempo acabar, uma das três é escolhida ao acaso. No co-op a partida não para: quem está escolhendo fica parado, sem atirar, protegido por uma bolha (não leva dano), e os outros veem "ESCOLHENDO" em cima dele, na lista do canto e no placar. No solo o jogo continua parando enquanto você escolhe (o relógio também vale, e para no menu de pausa).
+- Cada jogador tem uma vaga (J1 é o anfitrião, J2 a J5 os convidados) e uma cor: etiqueta com vaga e nível em cima do operador, a mesma cor na lista do canto esquerdo, no minimapa, na seta da borda e no placar. Você aparece sempre em ciano.
+- Quem é abatido acompanha um aliado e volta ao lado de alguém de pé no início da wave seguinte.
+- A partida termina quando todos os operadores caem; qualquer um pode recomeçar sem recarregar a página.
+- Se um convidado sair (ou fechar a aba), a missão continua com quem ficou. Se o anfitrião sair, os convidados voltam para a tela de multijogador.
 
 **Como funciona:**
 
 - A partida é ponto a ponto via WebRTC, sem servidor de jogo.
 - O código de conexão (formato SFP2) guarda só o que muda entre conexões: credenciais ICE, impressão digital do certificado DTLS, papel DTLS e endereços de rede, em binário. O outro navegador remonta a descrição de sessão (SDP) a partir disso.
 - O código de sala curto usa o [ntfy.sh](https://ntfy.sh), um serviço público e gratuito de mensagens, apenas para repassar o convite e a resposta, com `fetch` e `EventSource` nativos. Depois de conectados, o serviço não participa mais. A conexão manual funciona sem ele.
-- O anfitrião é a autoridade: simula inimigos, combate e habilidades dos dois operadores e envia o estado do jogo 30 vezes por segundo, num canal que aceita descartar pacotes atrasados.
+- A sala é uma estrela: o anfitrião tem uma conexão com cada convidado e sempre deixa um convite aberto para o próximo (um de cada vez, com um código novo a cada entrada).
+- O anfitrião é a autoridade: simula inimigos, combate e habilidades de todos os operadores e envia a cada convidado o estado do jogo (30 vezes por segundo com um convidado, 20 com mais), num canal que aceita descartar pacotes atrasados. A parte comum (operadores, placar, tanque) é igual para todos; cada um recebe também a própria época, as próprias cartas e os inimigos perto dele.
 - O convidado envia suas teclas, a mira e a própria posição num canal confiável. Ele prevê o próprio movimento para o controle responder na hora; quando uma habilidade move o operador no anfitrião (teleporte, investida), um contador de "época" faz o convidado adotar a posição do anfitrião.
 - Para atravessar redes diferentes é usado um servidor STUN público. Em redes muito restritivas (algumas redes corporativas ou móveis) a conexão direta pode falhar, porque não há servidor de retransmissão (TURN).
 - A simulação para quando a aba do anfitrião fica em segundo plano, porque o navegador pausa o `requestAnimationFrame`.
@@ -240,7 +244,8 @@ A cada nível a partida pausa e aparecem **3 cartas de aprimoramento** para esco
 
 - **Raridades:** Prata, Ouro, Prismático, **Estelar** (a mais forte, com céu estrelado na carta) e a carta especial de **Evolução da Arma**. Cartas raras são raras de verdade: Ouro começa em 12% (até 30%), Prismático em 1% (até 9%) e Estelar só aparece depois do nível 10 (até 2,5%). Garantidas: uma Prismática a cada 10 níveis e na escolha extra de cada chefe derrotado, e uma Estelar a cada 20 níveis. Se a raridade sorteada já acabou, a carta desce para a próxima (Estelar → Prismático → Ouro → Prata).
 - **Rerrolar:** troca as 3 cartas (tecla **R**). Começa com 3 rerrolagens; cada chefe derrotado e o Trevo Quântico dão mais (até 5).
-- **Vida por nível:** cada nível do esquadrão dá **+10 de vida máxima**, que já chega cheia (10 no nível 1, 100 no nível 10).
+- **Vida por nível:** cada nível dá **+10 de vida máxima**, que já chega cheia (10 no nível 1, 100 no nível 10). No co-op o nível é de cada jogador.
+- **Tempo para escolher:** 20 s, com uma barra que esvazia e fica vermelha nos últimos 5 s; depois disso uma das cartas é escolhida ao acaso.
 - **Aprimoramentos de vida:**
 
 | Aprimoramento | Raridade | Tipo | Efeito |
@@ -338,7 +343,7 @@ A carta **Evolução da Arma** melhora a arma do seu operador em até **10 níve
 | Rifle Gauss | **Rifle de Trilho**: atravessa todos os inimigos | **Lança do Vazio**: 2 trilhos paralelos que marcam os alvos (+30% de dano recebido) | dano, perfuração, cadência, crítico, abates reduzem a recarga, críticos 3× |
 | Emissor de Arco | **Arco Bifurcado**: começa em 2 alvos | **Tempestade de Arco**: começa em 3 alvos e salta sem perder dano | dano, saltos, cadência, menos perda por salto, inimigos eletrizados |
 
-No co-op cada operador escolhe os próprios aprimoramentos ao mesmo tempo, e a partida fica pausada até os dois escolherem. Na partida salva, os aprimoramentos (inclusive pets e evolução) voltam junto.
+No co-op cada operador escolhe os próprios aprimoramentos quando sobe de nível, sem parar a partida dos outros (veja Multijogador online). Na partida salva, os aprimoramentos (inclusive pets e evolução) voltam junto.
 
 ## Configurações
 
@@ -446,7 +451,7 @@ Os sprites são desenhados por código na **forja de sprites** (`tools/sprite-fo
 - **Minimapa:** no canto superior direito, a arena inteira com as estruturas, a área que a câmera mostra, inimigos (vermelho; Spitters em laranja; grandes e elites maiores, elites em dourado; aliados reanimados em verde), quedas a caminho piscando, hordas com anel âmbar, o chefe como um losango vermelho pulsando, você em ciano e o aliado em amarelo. Dá para desligar nas configurações.
 - **Seta do chefe:** com o chefe fora da tela, uma seta vermelha maior na borda aponta para ele, com "CHEFE" e a distância.
 - **Escolha extra de chefe:** derrotar um chefe dá uma escolha extra de aprimoramento com uma carta Prismática garantida (e uma rerrolagem).
-- **Elites e Núcleos Estelares:** a partir da wave 3, de 2,5% a 6% dos inimigos que caem são elites (aviso dourado no chão, aura dourada, 3,5× vida, +30% de dano, 20% maiores, barra de vida sempre visível). Ao cair, o elite solta um **Núcleo Estelar**: recolher dá uma escolha extra de aprimoramento para o esquadrão (com mais chance de cartas raras) e cura 2 de vida. A ideia vem dos órgãos que se tira dos inimigos no Bioprototype.
+- **Elites e Núcleos Estelares:** a partir da wave 3, de 2,5% a 6% dos inimigos que caem são elites (aviso dourado no chão, aura dourada, 3,5× vida, +30% de dano, 20% maiores, barra de vida sempre visível). Ao cair, o elite solta um **Núcleo Estelar**: recolher dá uma escolha extra de aprimoramento para cada operador do esquadrão (com mais chance de cartas raras) e cura 2 de vida. A ideia vem dos órgãos que se tira dos inimigos no Bioprototype.
 - **Experiência:** inimigos derrotados soltam bolinhas pequenas de XP (mais bolinhas nos inimigos fortes, 16 no chefe). Perto do operador elas são puxadas como um ímã; no intervalo entre waves, todas vêm sozinhas. Cada nível vale uma escolha de aprimoramento (veja abaixo).
 - **Spawn pelo mapa inteiro (`src/core/enemyDrops.js`):** cada inimigo cai do céu como uma estrela, num ponto sorteado entre três tipos: em volta do esquadrão, logo fora da tela (40%); à vista, a 300–560 de distância (25%); ou em qualquer lugar da arena (35%). Nada cai a menos de 260 de um operador, dentro de estruturas ou em áreas fechadas. Antes da queda aparece uma marca vermelha no chão (~1 s), depois o rastro da estrela e o impacto; o inimigo chega atordoado por 0,35 s.
 - **Multidões:** inimigos vizinhos se afastam um pouco (grade espacial, custo linear), então hordas ficam espalhadas em vez de empilhadas. Inimigos longe recalculam a rota a cada poucos quadros, só o que está na tela é desenhado e, no co-op, o convidado só recebe os inimigos a até 1500 dele. Com mais de 24 inimigos na tela, as barras de vida escondem o texto "vida / máx.".

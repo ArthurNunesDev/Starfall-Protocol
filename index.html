@@ -63,7 +63,7 @@
           <button class="home-item" type="button" data-screen="multiplayer-screen">
             <span class="home-item__cursor" aria-hidden="true"></span>
             <span class="home-item__label">Jogar online</span>
-            <small class="home-item__hint">Cooperativo para dois jogadores</small>
+            <small class="home-item__hint">Cooperativo para até cinco jogadores</small>
           </button>
           <button class="home-item" type="button" data-screen="rules-screen">
             <span class="home-item__cursor" aria-hidden="true"></span>
@@ -110,11 +110,11 @@
           <div><dt>Controles</dt><dd>Mova com <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> ou as setas. A arma mira e atira sozinha no inimigo mais próximo (nas configurações dá para trocar por mira com o mouse). As habilidades do operador ficam em <kbd>Q</kbd> <kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd>. <kbd>Esc</kbd> ou <kbd>P</kbd> pausam a partida e, segurando <kbd>Tab</kbd>, aparece o placar. No celular, use o direcional, os botões na tela e PAUSAR no alto.</dd></div>
           <div><dt>Poções e placar</dt><dd>De vez em quando uma Poção Estelar aparece em algum ponto do mapa (siga o facho de luz, a seta rosa ou o minimapa). Passe por cima para beber: ela dá um efeito aleatório por 30 s, como 2× dano ou 1,5× experiência. Segure <kbd>Tab</kbd> para ver o placar com abates, mortes, dano, aprimoramentos e poções de cada operador.</dd></div>
           <div><dt>Bradley</dt><dd>Um tanque M3A3 Bradley fica estacionado no mapa. Com o aprimoramento prata <strong>Motorista de Tanque</strong>, chegue perto e aperte <kbd>F</kbd> para dirigir (no celular, DIRIGIR); <kbd>F</kbd> de novo sai. Dentro dele quem leva o dano é a blindagem, o canhão atira sozinho e <kbd>Q</kbd> <kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> viram míssil, fumaça, investida, reparo e salva de mísseis. Passar por cima dos inimigos atropela. Se a blindagem acabar, ele explode, você é ejetado e o tanque volta em 45 s.</dd></div>
-          <div><dt>Pausa e continuar</dt><dd>Na pausa dá para continuar, reiniciar ou voltar ao menu. Ao voltar ao menu (ou fechar a página), a partida fica salva e aparece em <strong>Continuar</strong> no menu principal. No cooperativo a pausa vale para os dois.</dd></div>
-          <div><dt>Experiência</dt><dd>Inimigos derrotados deixam orbes de experiência no chão. Passe perto para coletar. A cada nível você ganha +10 de vida máxima e escolhe um entre três aprimoramentos; se nenhum servir, sorteie outros. O jogo para enquanto você escolhe. Cada nível pede mais experiência que o anterior. Cartas Ouro e Prismáticas são raras; a Estelar, a mais forte, é raríssima.</dd></div>
+          <div><dt>Pausa e continuar</dt><dd>Na pausa dá para continuar, reiniciar ou voltar ao menu. Ao voltar ao menu (ou fechar a página), a partida fica salva e aparece em <strong>Continuar</strong> no menu principal. No cooperativo a pausa vale para todos.</dd></div>
+          <div><dt>Experiência</dt><dd>Inimigos derrotados deixam orbes de experiência no chão. Passe perto para coletar. A cada nível você ganha +10 de vida máxima e escolhe um entre três aprimoramentos; se nenhum servir, sorteie outros. Você tem 20 s para escolher; se o tempo acabar, uma das cartas é escolhida ao acaso. No solo o jogo para enquanto você escolhe. No cooperativo cada jogador tem o próprio nível (a experiência é de quem recolhe a bolinha) e a partida não para: quem está escolhendo fica parado e protegido por uma bolha. Cada nível pede mais experiência que o anterior. Cartas Ouro e Prismáticas são raras; a Estelar, a mais forte, é raríssima.</dd></div>
           <div><dt>Chefes</dt><dd>A cada 5 waves surge um chefe diferente, cada um com nome e golpes próprios. Antes de cada golpe especial a área aparece marcada no chão: saia dela antes que encha. Derrotar um chefe dá uma escolha extra com carta Prismática garantida.</dd></div>
           <div><dt>Pontuação</dt><dd>Sua pontuação é a wave alcançada e o total de eliminações. Derrotar um tipo de inimigo pela primeira vez o registra no índice e pode liberar um novo operador.</dd></div>
-          <div><dt>Fim de jogo</dt><dd>A partida acaba quando sua vida chega a zero; no cooperativo, quando os dois operadores caem. Dá para recomeçar na hora, sem recarregar a página.</dd></div>
+          <div><dt>Fim de jogo</dt><dd>A partida acaba quando sua vida chega a zero; no cooperativo, quando todos os operadores caem. Dá para recomeçar na hora, sem recarregar a página.</dd></div>
         </dl>
         <button class="back-button" type="button" data-screen="main-menu"><span aria-hidden="true">←</span> VOLTAR AO MENU</button>
       </div>
@@ -208,7 +208,7 @@
       <div class="flow">
         <header class="flow__header">
           <h2 class="flow__title" id="multiplayer-title">Jogar online</h2>
-          <p class="flow__lead">Cooperativo para dois jogadores, cada um no seu aparelho. Um cria a sala e passa o código; o outro digita o código e entra.</p>
+          <p class="flow__lead">Cooperativo para até cinco jogadores, cada um no seu aparelho. Um cria a sala e passa o código; os outros digitam o código e entram.</p>
         </header>
 
         <div class="multiplayer-step" data-mp-step="choose">
@@ -216,7 +216,7 @@
             <button class="mp-choice" type="button" data-mp-action="host">
               <span class="mp-choice__icon mp-choice__icon--host" aria-hidden="true"></span>
               <strong>Criar sala</strong>
-              <small>Você recebe um código de cinco letras para passar ao aliado e escolhe o mapa da missão.</small>
+              <small>Você recebe um código de cinco letras para passar aos aliados (até quatro) e escolhe o mapa da missão.</small>
             </button>
             <button class="mp-choice" type="button" data-mp-action="join">
               <span class="mp-choice__icon mp-choice__icon--join" aria-hidden="true"></span>
@@ -230,7 +230,7 @@
           <div class="mp-room-card">
             <h3 class="flow-section__title">Código da sala</h3>
             <strong class="mp-code" id="mp-room-code" aria-live="polite">·····</strong>
-            <p class="mp-room-card__hint">Passe o código ou o link ao aliado. Quando ele entrar, os dois vão juntos para a sala.</p>
+            <p class="mp-room-card__hint">Passe o código ou o link aos aliados. Quando o primeiro entrar, a sala abre; os outros podem continuar entrando até a missão começar.</p>
             <div class="mp-room-card__actions">
               <button class="flow-cta flow-cta--ghost" type="button" data-mp-action="copy-room-link">Copiar link da sala</button>
               <button class="flow-cta flow-cta--ghost" type="button" data-mp-action="share-room" data-mp-share hidden>Compartilhar</button>
@@ -240,7 +240,7 @@
             <summary>Conectar sem o servidor de salas</summary>
             <ol class="multiplayer-steps">
               <li>
-                <span>Envie este convite (ou o link dele) ao aliado.</span>
+                <span>Envie este convite (ou o link dele) a um aliado. Cada convite serve para um jogador; quando ele conectar, aparece outro aqui.</span>
                 <textarea id="mp-invite" rows="2" readonly placeholder="Gerando convite…"></textarea>
                 <div class="multiplayer-inline-actions">
                   <button class="mp-small" type="button" data-mp-action="copy-invite">Copiar convite</button>
@@ -286,22 +286,20 @@
         </div>
 
         <div class="multiplayer-step mp-room" data-mp-step="ready" hidden>
-          <div class="mp-slots" aria-label="Esquadrão">
-            <div class="mp-slot" data-mp-slot="host">
-              <span class="mp-slot__sprite op-sprite op-sprite--bust" aria-hidden="true"></span>
-              <div><small>Anfitrião</small><strong data-mp-slot-name>Escolhendo…</strong><span class="mp-slot__class" data-mp-slot-class></span></div>
-            </div>
-            <span class="mp-slots__link" aria-hidden="true"></span>
-            <div class="mp-slot" data-mp-slot="guest">
-              <span class="mp-slot__sprite op-sprite op-sprite--bust" aria-hidden="true"></span>
-              <div><small>Convidado</small><strong data-mp-slot-name>Escolhendo…</strong><span class="mp-slot__class" data-mp-slot-class></span></div>
+          <div class="mp-invite-bar" id="mp-invite-bar" data-mp-host-only>
+            <p class="mp-invite-bar__code">Código da sala <strong id="mp-room-code-mini">·····</strong></p>
+            <p class="mp-invite-bar__seats" id="mp-seats"></p>
+            <div class="mp-invite-bar__actions">
+              <button class="mp-small" type="button" data-mp-action="copy-room-link">Copiar link da sala</button>
+              <button class="mp-small" type="button" data-mp-action="share-room" data-mp-share hidden>Compartilhar</button>
             </div>
           </div>
+          <div class="mp-slots" id="mp-slots" aria-label="Esquadrão"></div>
 
           <div class="flow-section">
             <div class="flow-section__head">
               <h3 class="flow-section__title">Escolha seu operador</h3>
-              <p class="flow-section__note">No online todos ficam liberados, e os dois podem usar o mesmo.</p>
+              <p class="flow-section__note">No online todos ficam liberados, e mais de um jogador pode usar o mesmo.</p>
             </div>
             <div class="mp-roster" id="mp-roster"></div>
           </div>

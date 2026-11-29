@@ -1,6 +1,6 @@
 // Placar da partida (segure Tab, como no LoL): cada operador com nível, abates,
 // mortes, dano causado, vida, aprimoramentos e poções ativas. No co-op mostra
-// os dois jogadores; no solo, só você. Atualiza 4 vezes por segundo enquanto aberto.
+// todo o esquadrão (até 5); no solo, só você. Atualiza 4 vezes por segundo enquanto aberto.
 import { AUGMENT_ICONS } from "../core/augmentIcons.js";
 import { RARITIES } from "../core/Augments.js";
 import { OPERATORS } from "../data/operators.js";
@@ -97,7 +97,10 @@ class Scoreboard {
     const header = element("header", "scoreboard__header");
     header.append(element("h2", "scoreboard__title", "Placar"));
     const meta = element("dl", "scoreboard__meta");
-    for (const [label, value] of [["Mapa", data.mapName], ["Wave", String(data.wave).padStart(2, "0")], ["Tempo", formatTime(data.elapsed)], ["Nível", String(data.level)]]) {
+    const squad = data.players.length > 1;
+    const metaItems = [["Mapa", data.mapName], ["Wave", String(data.wave).padStart(2, "0")], ["Tempo", formatTime(data.elapsed)]];
+    if (squad) metaItems.push(["Jogadores", String(data.players.length)]);
+    for (const [label, value] of metaItems) {
       const item = element("div", "scoreboard__meta-item");
       item.append(element("dt", "", label), element("dd", "", value));
       meta.append(item);
@@ -108,33 +111,36 @@ class Scoreboard {
     table.setAttribute("role", "table");
     const head = element("div", "scoreboard__row scoreboard__row--head");
     head.setAttribute("role", "row");
-    for (const label of ["Operador", "Abates", "Mortes", "Dano", "Aprimoramentos e poções"]) {
+    for (const label of ["Operador", "Nível", "Abates", "Mortes", "Dano", "Aprimoramentos e poções"]) {
       const cell = element("span", "scoreboard__cell", label);
       cell.setAttribute("role", "columnheader");
       head.append(cell);
     }
     table.append(head);
-    for (const player of data.players) table.append(this.#row(player));
+    for (const player of data.players) table.append(this.#row(player, squad));
 
     const footer = element("footer", "scoreboard__footer");
     const total = data.players.reduce((sum, player) => sum + player.kills, 0);
     const kills = `${total} ${total === 1 ? "abate" : "abates"}`;
-    footer.append(element("span", "", data.players.length > 1 ? `Esquadrão: ${kills}` : kills), element("span", "scoreboard__hint", "Solte Tab para fechar"));
+    footer.append(element("span", "", squad ? `Esquadrão: ${kills}` : kills), element("span", "scoreboard__hint", "Solte Tab para fechar"));
     panel.append(header, table, footer);
     root.append(panel);
   }
 
-  #row(player) {
+  #row(player, squad) {
     const operator = OPERATORS.find((entry) => entry.id === player.characterId) ?? OPERATORS[0];
     const row = element("div", `scoreboard__row ${player.self ? "is-self" : "is-ally"}${player.alive ? "" : " is-down"}`);
     row.setAttribute("role", "row");
+    // Cada aliado na cor da vaga dele (a mesma da etiqueta na arena).
+    if (!player.self && player.color) row.style.setProperty("--ally", player.color);
 
-    const who = element("div", "scoreboard__cell scoreboard__who");
+    const cellWho = element("div", "scoreboard__cell scoreboard__who");
     const sprite = element("span", `scoreboard__sprite op-sprite op-sprite--bust op-sprite--${operator.id}`);
     sprite.setAttribute("aria-hidden", "true");
     const name = element("div", "scoreboard__name");
     const title = element("strong", "", operator.name);
-    const tag = element("span", "scoreboard__tag", player.alive ? (player.self ? "VOCÊ" : "ALIADO") : "CAÍDO");
+    const who = player.self ? (player.label && squad ? `VOCÊ · ${player.label}` : "VOCÊ") : player.label ?? "ALIADO";
+    const tag = element("span", "scoreboard__tag", player.alive ? who : `${who} · CAÍDO`);
     title.append(" ", tag);
     const ratio = Math.max(0, Math.min(1, player.health / Math.max(1, player.maxHealth)));
     const bar = element("span", "scoreboard__health");
@@ -142,8 +148,11 @@ class Scoreboard {
     bar.setAttribute("aria-label", `Vida ${Math.ceil(player.health)} de ${Math.round(player.maxHealth)}`);
     const vitals = element("span", "scoreboard__vitals");
     vitals.append(bar, element("span", "", `${Math.max(0, Math.ceil(player.health))}/${Math.round(player.maxHealth)}`));
-    name.append(title, vitals, element("small", "", operator.className));
-    who.append(sprite, name);
+    // Escolhendo aprimoramento (co-op): aparece no lugar da classe.
+    name.append(title, vitals, player.choosing && player.alive
+      ? element("small", "scoreboard__choosing", "Escolhendo aprimoramento…")
+      : element("small", "", operator.className));
+    cellWho.append(sprite, name);
 
     const number = (value, className = "") => {
       const cell = element("span", `scoreboard__cell scoreboard__number ${className}`.trim(), value);
@@ -173,7 +182,7 @@ class Scoreboard {
       loadout.append(pill);
     }
 
-    row.append(who, number(String(player.kills), "is-kills"), number(String(player.deaths), player.deaths > 0 ? "is-deaths" : ""), number(formatDamage(player.damage)), loadout);
+    row.append(cellWho, number(String(player.level ?? 1), "is-level"), number(String(player.kills), "is-kills"), number(String(player.deaths), player.deaths > 0 ? "is-deaths" : ""), number(formatDamage(player.damage)), loadout);
     return row;
   }
 }

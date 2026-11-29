@@ -1,3 +1,4 @@
+import { Progress } from "./Progress.js";
 import { Enemy } from "./Enemy.js";
 import { drawXpGem } from "./xpGems.js";
 import { seedFrom } from "./fx.js";
@@ -45,12 +46,7 @@ const POTION_EVERY = [55, 95];
 const POTION_MAX = 2;
 const POTION_PICKUP = 20;
 
-// Experiência para passar do nível atual: cresce 30% a cada nível, então cada
-// nível novo custa bem mais que o anterior (30, 46, 64, 84, 107… 312 no 10).
-export function xpForLevel(level) {
-  const value = Math.max(1, Math.floor(level));
-  return Math.round(20 * 1.3 ** (value - 1) + 10 * value);
-}
+export { xpForLevel } from "./Progress.js";
 
 // Experiência: cada inimigo solta bolinhas pequenas que o operador recolhe.
 // Perto do operador elas são puxadas (ímã); no intervalo entre waves, todas vêm sozinhas.
@@ -64,7 +60,6 @@ const XP_DROPS = Object.freeze({
 const MAGNET_RADIUS = 115;
 const COLLECT_RADIUS = 10;
 const MAX_ORBS = 260;
-const LEVEL_UP_BANNER = 2.6;
 // Chefes ficam mais fortes a cada aparição.
 const BOSS_HEALTH_STEP = 0.55;
 const BOSS_DAMAGE_STEP = 0.15;
@@ -93,15 +88,13 @@ export class EnemyManager {
   #netHits = null;
   #net = null;
   #announcementTimer = 0;
-  #levelUpTimer = 0;
-  #pendingLevelUps = 0;
   #kills = 0;
   #onEnemyDefeated;
   #mapMultiplier;
   #xpOrbs = [];
-  #experience = 0;
-  #level = 1;
-  #xpToNext = xpForLevel(1);
+  // Experiência de quem joga nesta tela (no solo, o operador; no co-op, o
+  // anfitrião). Os convidados têm a própria, presa ao Player (player.progress).
+  #progress = new Progress();
   #obstacles = null;
   // Inimigos caindo do céu (ainda não chegaram), impactos e hordas avisadas.
   #drops = [];
@@ -162,7 +155,7 @@ export class EnemyManager {
     this.#obstacles?.updateFlow(players, deltaTime);
     this.#elapsed = Math.max(0, elapsedTime);
     this.#announcementTimer = Math.max(0, this.#announcementTimer - deltaTime);
-    this.#levelUpTimer = Math.max(0, this.#levelUpTimer - deltaTime);
+    this.#progress.update(deltaTime);
 
     const hostiles = this.#enemies.filter((enemy) => !enemy.dead && !enemy.removed && !enemy.isAlly);
     const actions = this.#director.update(deltaTime, {
@@ -336,18 +329,11 @@ export class EnemyManager {
         orb.vx *= drag;
         orb.vy *= drag;
       }
-      // A experiência é do esquadrão: qualquer operador pode recolher a bolinha.
+      // A experiência é individual: vai para quem recolheu a bolinha.
       if (!player || Math.hypot(player.x - orb.x, player.y - orb.y) > player.radius + COLLECT_RADIUS) continue;
       orb.collected = true;
       if (player.orbHeal > 0) player.heal?.(player.orbHeal);
-      this.#experience += orb.value * this.#mapMultiplier * (player.xpGain ?? 1);
-      while (this.#experience >= this.#xpToNext) {
-        this.#experience -= this.#xpToNext;
-        this.#level += 1;
-        this.#xpToNext = xpForLevel(this.#level);
-        this.#pendingLevelUps += 1;
-        this.#levelUpTimer = LEVEL_UP_BANNER;
-      }
+      (player.progress ?? this.#progress).add(orb.value * this.#mapMultiplier * (player.xpGain ?? 1));
     }
     this.#xpOrbs = this.#xpOrbs.filter((orb) => !orb.collected);
     this.#updateCores(players, deltaTime, vacuum);
@@ -405,9 +391,7 @@ export class EnemyManager {
 
   // Quantos níveis foram ganhos desde a última consulta (o Game aplica a cura).
   takeLevelUps() {
-    const count = this.#pendingLevelUps;
-    this.#pendingLevelUps = 0;
-    return count;
+    return this.#progress.takeLevelUps();
   }
 
   #spawnBoss(players, world) {
@@ -794,7 +778,7 @@ export class EnemyManager {
       k: this.#kills,
       el: Math.round(this.#elapsed * 100) / 100,
       an: Math.round(this.#announcementTimer * 100) / 100,
-      xp: [Math.round(this.#experience * 100) / 100, this.#level, this.#xpToNext, Math.round(this.#levelUpTimer * 100) / 100],
+      xp: this.#progress.netState,
       wv: this.#waveWire(),
       hc: Enemy.hitCount,
     };
@@ -858,12 +842,7 @@ export class EnemyManager {
     this.#kills = Number(state.k) || 0;
     this.#elapsed = Math.max(0, Number(state.el) || 0);
     this.#announcementTimer = Math.max(0, Number(state.an) || 0);
-    if (Array.isArray(state.xp)) {
-      this.#experience = Number(state.xp[0]) || 0;
-      this.#level = Number(state.xp[1]) || 1;
-      this.#xpToNext = Number(state.xp[2]) || 10;
-      this.#levelUpTimer = Math.max(0, Number(state.xp[3]) || 0);
-    }
+    if (Array.isArray(state.xp)) this.#progress.applyNetState(state.xp);
     if (Array.isArray(state.wv)) {
       const [wave, phase, timeLeft, remaining, quota] = state.wv;
       this.#net = {
@@ -899,7 +878,7 @@ export class EnemyManager {
     this.#ageEffects(deltaTime);
     this.#elapsed += deltaTime;
     this.#announcementTimer = Math.max(0, this.#announcementTimer - deltaTime);
-    this.#levelUpTimer = Math.max(0, this.#levelUpTimer - deltaTime);
+    this.#progress.update(deltaTime);
     if (this.#net) this.#net.timeLeft = Math.max(0, this.#net.timeLeft - deltaTime);
   }
 
@@ -937,22 +916,20 @@ export class EnemyManager {
   get targets() { return this.#enemies.filter((enemy) => !enemy.dead && !enemy.removed && !enemy.isAlly); }
   get allTargets() { return this.#enemies.filter((enemy) => !enemy.dead && !enemy.removed); }
   get count() { return this.#enemies.length; }
-  get experienceSnapshot() { return { experience: this.#experience, level: this.#level, xpToNext: this.#xpToNext, wave: this.wave, kills: this.#kills }; }
-  get experienceState() { return { current: Math.floor(this.#experience), required: this.#xpToNext, level: this.#level, multiplier: this.#mapMultiplier, orbs: this.#xpOrbs.length, levelUpTimer: this.#levelUpTimer, cores: this.#coresCollected }; }
-  get level() { return this.#level; }
+  get experienceSnapshot() { const p = this.#progress; return { experience: p.experience, level: p.level, xpToNext: p.xpToNext, wave: this.wave, kills: this.#kills }; }
+  get experienceState() { return this.experienceStateFor(this.#progress); }
+  // Barra de experiência de um operador (cada um tem o próprio nível).
+  experienceStateFor(progress) {
+    return { current: Math.floor(progress.experience), required: progress.xpToNext, level: progress.level, multiplier: this.#mapMultiplier, orbs: this.#xpOrbs.length, levelUpTimer: progress.levelUpTimer, cores: this.#coresCollected };
+  }
+  get progress() { return this.#progress; }
+  get level() { return this.#progress.level; }
   restoreExperience(snapshot) {
     if (!snapshot || !Number.isFinite(snapshot.experience) || !Number.isFinite(snapshot.level) || !Number.isFinite(snapshot.xpToNext)) return false;
-    this.#experience = Math.max(0, snapshot.experience);
-    this.#level = Math.max(1, Math.floor(snapshot.level));
-    this.#xpToNext = Math.max(1, snapshot.xpToNext);
+    this.#progress.restore(snapshot);
     // Partida salva: volta para o começo da wave em que parou.
     if (Number.isFinite(snapshot.wave)) this.#director.begin(snapshot.wave);
     if (Number.isFinite(snapshot.kills)) this.#kills = Math.max(0, Math.floor(snapshot.kills));
-    while (this.#experience >= this.#xpToNext) {
-      this.#experience -= this.#xpToNext;
-      this.#level += 1;
-      this.#xpToNext = xpForLevel(this.#level);
-    }
     return true;
   }
   get kills() { return this.#kills; }

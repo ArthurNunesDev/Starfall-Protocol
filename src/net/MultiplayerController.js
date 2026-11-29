@@ -4,8 +4,9 @@ import { openOperatorDialog } from "../ui/OperatorSheet.js";
 import { MAPS, MAP_SIZES, resolveMap, resolveMapSize } from "../data/maps.js";
 import { PeerLink } from "./PeerLink.js";
 import { createRoomCode, normalizeRoomCode, RoomSignal, ROOM_CODE_LENGTH } from "./RoomSignal.js";
+import { MAX_GUESTS, MAX_PLAYERS, playerName } from "../data/squad.js";
 
-const PROTOCOL_VERSION = 2;
+const PROTOCOL_VERSION = 3;
 const TOAST_DURATION = 4500;
 const ROOM_SEARCH_TIMEOUT = 12000;
 const CONNECT_TIMEOUT = 20000;
@@ -13,20 +14,29 @@ const OFFER_SETTLE_DELAY = 400;
 const MIN_SIGNAL_LENGTH = 60;
 
 // Coordena a sala online: lobby, troca de códigos, início, fim, reinício e saída.
+// Até 5 jogadores: o anfitrião tem uma conexão com cada convidado (até 4) e
+// sempre deixa um convite aberto para o próximo, até a sala encher ou a missão começar.
 // Mensagens do canal de controle (campo "t"):
-//   hello/op (convidado → anfitrião), lobby/start/over (anfitrião → convidado),
-//   in (entradas do convidado), restart e leave (qualquer lado).
+//   hello/op (convidado → anfitrião), lobby/start/over (anfitrião → convidados),
+//   in e aug (entradas e escolhas do convidado), pause, restart e leave (qualquer lado).
 export class MultiplayerController {
   #screens;
   #game;
   #guestGame;
   #profile;
-  #link = null;
   #role = null;
+  // Convidado: a conexão com o anfitrião, a vaga recebida e a lista da sala.
+  #link = null;
   #connected = false;
-  // Sala: personagem de cada jogador e zona escolhida pelo anfitrião.
+  #you = null;
+  #lobby = [];
+  // Anfitrião: convidados conectados (vaga → { index, link, pick }) e o convite aberto.
+  #peers = new Map();
+  #seat = null;
+  #seatTimer = null;
+  #fullPublished = false;
+  // Sala: personagem deste jogador e zona escolhida pelo anfitrião.
   #myPick = null;
-  #allyPick = null;
   #mapId = "containment";
   #sizeId = "medium";
   #inMatch = false;
@@ -36,7 +46,6 @@ export class MultiplayerController {
   // Sala com código curto.
   #signal = null;
   #roomCode = null;
-  #hostNonce = null;
   #answeredNonce = null;
   #searchTimer = null;
   #connectTimer = null;
@@ -49,6 +58,7 @@ export class MultiplayerController {
     this.#profile = profile;
     const query = (selector) => document.querySelector(selector);
     this.#elements = {
+      slots: query("#mp-slots"),
       roster: query("#mp-roster"),
       maps: query("#mp-maps"),
       sizes: query("#mp-sizes"),
@@ -56,6 +66,10 @@ export class MultiplayerController {
       launch: query('[data-mp-action="launch"]'),
       invite: query("#mp-invite"),
       roomCode: query("#mp-room-code"),
+      roomCodeMini: query("#mp-room-code-mini"),
+      seats: query("#mp-seats"),
+      inviteBar: query("#mp-invite-bar"),
+      hostStep: query('[data-mp-step="host"]'),
       roomInput: query("#mp-room-input"),
       hostManual: query("#mp-host-manual"),
       guestManual: query("#mp-guest-manual"),
@@ -83,6 +97,11 @@ export class MultiplayerController {
     });
     // Link colado numa aba que já estava aberta (só muda o "#", sem recarregar).
     window.addEventListener("hashchange", () => { if (!this.#inMatch) this.consumeInviteLink(); });
+    // Fechou a aba: avisa os outros na hora (sem esperar a conexão cair sozinha).
+    window.addEventListener("pagehide", () => {
+      if (this.#role === "host") this.#broadcast({ t: "leave" });
+      else if (this.#connected) this.#link?.send({ t: "leave" });
+    });
     const canShare = typeof navigator.share === "function";
     for (const button of document.querySelectorAll("[data-mp-share]")) button.hidden = !canShare;
   }
@@ -109,18 +128,18 @@ export class MultiplayerController {
   }
 
   // Há uma sala aberta (ou sendo procurada) ou uma partida online em andamento.
-  get active() { return this.#link !== null || this.#signal !== null; }
+  get active() { return this.#role !== null; }
 
   open() {
-    if (!this.#link) this.#reset();
+    if (!this.#role) this.#reset();
     this.#renderRoom();
   }
 
   // Pausa compartilhada: o anfitrião para a partida; o convidado pede ao anfitrião.
   setPaused(on) {
-    if (!this.#inMatch || !this.#connected) return;
+    if (!this.#inMatch) return;
     if (this.#role === "host") this.#game.setPaused(on === true);
-    else this.#link?.send({ t: "pause", on: on ? 1 : 0 });
+    else if (this.#connected) this.#link?.send({ t: "pause", on: on ? 1 : 0 });
   }
 
   get inMatch() { return this.#inMatch; }
@@ -128,16 +147,16 @@ export class MultiplayerController {
   get pauseSummary() { return this.#role === "host" ? this.#game.pauseSummary : this.#guestGame.pauseSummary; }
 
   requestRestart() {
-    if (!this.#connected) return;
-    if (this.#role === "host") this.#launch();
-    else {
+    if (this.#role === "host") this.#launch({ restart: true });
+    else if (this.#connected) {
       this.#link.send({ t: "restart" });
       this.#setStatus("Pedido enviado. Aguardando o anfitrião reiniciar…");
     }
   }
 
   leave() {
-    if (this.#link) this.#link.send({ t: "leave" });
+    if (this.#role === "host") this.#broadcast({ t: "leave" });
+    else this.#link?.send({ t: "leave" });
     this.#teardown();
   }
 
@@ -199,45 +218,234 @@ export class MultiplayerController {
     if (code.length === ROOM_CODE_LENGTH && this.#roomCode !== code) this.#run(() => this.#joinRoom(code));
   };
 
+  // ---------- Anfitrião ----------
+
   async #createRoom() {
     this.#teardown();
     this.#role = "host";
-    const link = this.#createLink();
-    this.#link = link;
     this.#applyRoleLayout();
     this.#showStep("host");
     const code = createRoomCode();
     this.#roomCode = code;
     this.#renderRoomCode(code);
     this.#setStatus("Preparando a sala…");
-    const invite = await link.createInvite();
-    if (this.#link !== link) return;
-    this.#elements.invite.value = invite;
-    this.#hostNonce = createRoomCode() + createRoomCode();
     const signal = new RoomSignal(code);
     this.#signal = signal;
     signal.listen((payload) => this.#handleHostSignal(payload), {
       since: String(Math.floor(Date.now() / 1000) - 5),
       onError: () => this.#signalUnavailable(),
     });
+    await this.#openSeat();
+    if (this.#role === "host" && !this.#peers.size) this.#setStatus("Sala aberta. Aguardando os aliados entrarem…");
+    this.#renderRoom();
+  }
+
+  // Deixa um convite aberto para o próximo convidado (um de cada vez). Com a
+  // sala cheia ou a missão em andamento, avisa quem tentar entrar.
+  async #openSeat() {
+    if (this.#role !== "host" || this.#seat) return;
+    if (this.#inMatch || this.#peers.size >= MAX_GUESTS) {
+      if (!this.#fullPublished) {
+        this.#fullPublished = true;
+        this.#signal?.publish({ r: "f", m: this.#inMatch ? 1 : 0 }).catch(() => {});
+      }
+      return;
+    }
+    this.#fullPublished = false;
+    const peer = { index: null, link: null, pick: null };
+    peer.link = new PeerLink({
+      onOpen: () => this.#handlePeerOpen(peer),
+      onClose: () => this.#handlePeerClose(peer),
+      onMessage: (message) => this.#handleHostMessage(peer, message),
+    });
+    const seat = { peer, nonce: createRoomCode() + createRoomCode(), answered: false };
+    this.#seat = seat;
+    const invite = await peer.link.createInvite();
+    if (this.#seat !== seat) { peer.link.close(); return; }
+    this.#elements.invite.value = invite;
     try {
-      await signal.publish({ r: "h", n: this.#hostNonce, s: invite });
-      if (!this.#connected) this.#setStatus("Sala aberta. Aguardando o aliado entrar…");
+      await this.#signal?.publish({ r: "h", n: seat.nonce, s: invite });
     } catch (error) {
       this.#signalUnavailable();
     }
   }
 
+  #closeSeat() {
+    clearTimeout(this.#seatTimer);
+    const seat = this.#seat;
+    this.#seat = null;
+    seat?.peer.link.close();
+    if (this.#elements.invite) this.#elements.invite.value = "";
+  }
+
   async #handleHostSignal(payload) {
-    if (this.#role !== "host" || this.#connected || payload?.r !== "g" || payload.n !== this.#hostNonce || typeof payload.s !== "string") return;
+    const seat = this.#seat;
+    if (this.#role !== "host" || !seat || seat.answered || payload?.r !== "g" || payload.n !== seat.nonce || typeof payload.s !== "string") return;
     try {
-      await this.#link?.acceptAnswer(payload.s);
-      this.#setStatus("Aliado encontrado. Conectando…");
-      this.#startConnectTimer();
+      seat.answered = true;
+      await seat.peer.link.acceptAnswer(payload.s);
+      this.#setStatus("Jogador encontrado. Conectando…");
+      this.#startSeatTimer(seat);
     } catch (error) {
       // Resposta repetida ou já usada pela conexão manual.
     }
   }
+
+  // Conexão manual (sem o servidor de salas): resposta colada pelo anfitrião.
+  async #connectToGuest() {
+    const code = this.#elements.answerInput.value.trim();
+    if (!code) throw new Error("Cole a resposta do convidado antes de conectar.");
+    const seat = this.#seat;
+    if (this.#role !== "host" || !seat) throw new Error("Crie a sala antes de colar a resposta.");
+    seat.answered = true;
+    await seat.peer.link.acceptAnswer(code);
+    this.#elements.answerInput.value = "";
+    this.#setStatus("Conectando…");
+    this.#startSeatTimer(seat);
+  }
+
+  // Resposta aceita, mas a conexão não abriu: descarta e abre outro convite.
+  #startSeatTimer(seat) {
+    clearTimeout(this.#seatTimer);
+    this.#seatTimer = setTimeout(() => {
+      if (this.#seat !== seat) return;
+      this.#setStatus("Um jogador não conseguiu conectar. A rede dele pode estar bloqueando conexões entre jogadores; ele pode tentar de novo ou usar outra rede.", true);
+      this.#closeSeat();
+      this.#openSeat();
+    }, CONNECT_TIMEOUT);
+  }
+
+  #freeIndex() {
+    for (let index = 1; index <= MAX_GUESTS; index += 1) if (!this.#peers.has(index)) return index;
+    return null;
+  }
+
+  #handlePeerOpen(peer) {
+    if (this.#role !== "host") { peer.link.close(); return; }
+    if (this.#seat?.peer === peer) { clearTimeout(this.#seatTimer); this.#seat = null; }
+    const index = this.#inMatch ? null : this.#freeIndex();
+    if (index === null) {
+      peer.link.send({ t: "leave", full: 1 });
+      peer.link.close();
+      this.#openSeat();
+      return;
+    }
+    peer.index = index;
+    this.#peers.set(index, peer);
+    this.#showStep("ready");
+    this.#setStatus(`${playerName(index)} entrou na sala.`);
+    this.#sendLobby();
+    this.#renderRoom();
+    this.#openSeat();
+  }
+
+  #handlePeerClose(peer) {
+    if (this.#role !== "host") return;
+    if (peer.index === null) {
+      // Convite que não chegou a conectar.
+      if (this.#seat?.peer === peer) { this.#seat = null; clearTimeout(this.#seatTimer); this.#openSeat(); }
+      return;
+    }
+    if (this.#peers.get(peer.index) !== peer) return;
+    this.#peers.delete(peer.index);
+    peer.link.close();
+    const name = playerName(peer.index);
+    if (this.#inMatch) {
+      this.#game.dropRemote(peer.index);
+      if (this.#game.isRunning) this.#toast(`${name} saiu. A missão continua com quem ficou.`);
+    } else {
+      this.#setStatus(`${name} saiu da sala.`);
+      this.#sendLobby();
+      this.#renderRoom();
+      this.#openSeat();
+    }
+  }
+
+  #handleHostMessage(peer, message) {
+    if (message.t === "hello" || message.t === "op") {
+      if (message.t === "hello" && message.v !== PROTOCOL_VERSION) {
+        this.#setStatus(`${peer.index !== null ? playerName(peer.index) : "Um jogador"} está usando outra versão do jogo. Peça para ele recarregar a página.`, true);
+      }
+      peer.pick = findRosterEntry(message.op) ? message.op : null;
+      this.#sendLobby();
+      this.#renderRoom();
+      return;
+    }
+    if (peer.index === null) return;
+    if (message.t === "in") {
+      if (this.#inMatch) this.#game.receiveRemoteInput(peer.index, message);
+    } else if (message.t === "aug") {
+      if (this.#inMatch) this.#game.receiveAugmentChoice(peer.index, message);
+    } else if (message.t === "pause") {
+      if (!this.#inMatch) return;
+      const on = message.on === 1;
+      this.#game.setPaused(on);
+      if (on) pauseMenu.open({ stats: this.#game.pauseSummary, online: true, note: `${playerName(peer.index)} pausou a partida. Qualquer jogador pode continuar.` });
+      else pauseMenu.close();
+    } else if (message.t === "restart") {
+      this.#launch({ restart: true });
+    } else if (message.t === "leave") {
+      this.#handlePeerClose(peer);
+    }
+  }
+
+  #broadcast(message) {
+    for (const peer of this.#peers.values()) peer.link.send(message);
+  }
+
+  // Lista da sala: vaga e personagem de cada jogador (o anfitrião é a vaga 0).
+  #roomPlayers() {
+    const players = [{ i: 0, op: this.#myPick }];
+    for (const index of [...this.#peers.keys()].sort((a, b) => a - b)) players.push({ i: index, op: this.#peers.get(index).pick });
+    return players;
+  }
+
+  #sendLobby() {
+    if (this.#role !== "host") return;
+    const players = this.#roomPlayers();
+    for (const peer of this.#peers.values()) peer.link.send({ t: "lobby", you: peer.index, players, map: this.#mapId, size: this.#sizeId });
+  }
+
+  get #squadReady() {
+    return this.#role === "host" && this.#peers.size > 0 && Boolean(this.#myPick) && [...this.#peers.values()].every((peer) => peer.pick);
+  }
+
+  // Recomeçar (tela de derrota) não espera ninguém: quem entrou na sala nesse meio
+  // tempo e ainda não escolheu vai com o primeiro operador, e sem aliados a missão
+  // recomeça só com o anfitrião.
+  #launch({ restart = false } = {}) {
+    if (this.#role !== "host" || !this.#myPick) return;
+    if (!restart && !this.#squadReady) return;
+    // Missão começando: ninguém mais entra até ela acabar.
+    this.#closeSeat();
+    this.#inMatch = true;
+    this.#openSeat();
+    for (const peer of this.#peers.values()) {
+      peer.pick ??= MULTIPLAYER_ROSTER[0].id;
+      peer.link.send({ t: "start", you: peer.index, players: this.#roomPlayers(), map: this.#mapId, size: this.#sizeId });
+    }
+    this.#restoreDeathText();
+    this.#screens.show("game-screen");
+    this.#game.startHost({
+      characterId: this.#myPick,
+      mapId: this.#mapId,
+      mapSizeId: this.#sizeId,
+      guests: [...this.#peers.values()].map((peer) => ({ index: peer.index, characterId: peer.pick })),
+      network: {
+        sendState: (index, snapshot) => this.#peers.get(index)?.link.sendState(snapshot),
+        onGameOver: (summary) => {
+          this.#inMatch = false;
+          this.#broadcast({ t: "over", ...summary });
+          this.#showSquadDeath(summary);
+          // Entre uma missão e outra, a sala volta a aceitar jogadores.
+          this.#fullPublished = false;
+          this.#openSeat();
+        },
+      },
+    });
+  }
+
+  // ---------- Convidado ----------
 
   #showJoin() {
     this.#teardown();
@@ -260,6 +468,15 @@ export class MultiplayerController {
     const signal = new RoomSignal(code);
     this.#signal = signal;
     signal.listen((payload) => {
+      if (payload?.r === "f") {
+        // Sala cheia ou missão em andamento: espera abrir uma vaga.
+        clearTimeout(this.#offerTimer);
+        clearTimeout(this.#searchTimer);
+        if (!this.#connected) this.#setStatus(payload.m === 1
+          ? "A missão dessa sala já começou. Você entra quando ela acabar (deixe esta tela aberta)."
+          : `A sala está cheia (${MAX_PLAYERS} jogadores). Você entra se alguém sair (deixe esta tela aberta).`, true);
+        return;
+      }
       if (payload?.r !== "h" || typeof payload.s !== "string" || typeof payload.n !== "string") return;
       // O histórico pode trazer convites antigos com o mesmo código; vale o mais recente.
       clearTimeout(this.#offerTimer);
@@ -272,11 +489,13 @@ export class MultiplayerController {
     }, ROOM_SEARCH_TIMEOUT);
   }
 
+  // Responde ao convite aberto. Se outro jogador pegar esse convite primeiro, o
+  // anfitrião publica um novo e este convidado responde de novo.
   async #answerRoomOffer(signal, payload) {
     if (this.#signal !== signal || this.#connected || this.#answeredNonce === payload.n) return;
     this.#answeredNonce = payload.n;
     this.#link?.close();
-    const link = this.#createLink();
+    const link = this.#createGuestLink();
     this.#link = link;
     this.#setStatus("Sala encontrada. Conectando…");
     const answer = await link.acceptInvite(payload.s);
@@ -291,7 +510,7 @@ export class MultiplayerController {
     if (!code) throw new Error("Cole o convite do anfitrião antes de continuar.");
     this.#teardown({ keepInputs: true });
     this.#role = "guest";
-    const link = this.#createLink();
+    const link = this.#createGuestLink();
     this.#link = link;
     this.#applyRoleLayout();
     this.#showStep("join");
@@ -303,15 +522,6 @@ export class MultiplayerController {
     this.#setStatus("Resposta pronta. Envie ao anfitrião e aguarde a conexão.");
   }
 
-  async #connectToGuest() {
-    const code = this.#elements.answerInput.value.trim();
-    if (!code) throw new Error("Cole a resposta do convidado antes de conectar.");
-    if (!this.#link || this.#role !== "host") throw new Error("Crie a sala antes de colar a resposta.");
-    await this.#link.acceptAnswer(code);
-    this.#setStatus("Conectando…");
-    this.#startConnectTimer();
-  }
-
   #startConnectTimer() {
     clearTimeout(this.#connectTimer);
     this.#connectTimer = setTimeout(() => {
@@ -321,8 +531,85 @@ export class MultiplayerController {
     }, CONNECT_TIMEOUT);
   }
 
+  #createGuestLink() {
+    const link = new PeerLink({
+      onOpen: () => this.#handleGuestOpen(link),
+      onClose: () => this.#handleGuestClose(link),
+      onMessage: (message) => { if (this.#link === link) this.#handleGuestMessage(message); },
+    });
+    return link;
+  }
+
+  #handleGuestOpen(link) {
+    if (this.#link !== link) { link.close(); return; }
+    this.#connected = true;
+    this.#closeSignal();
+    this.#showStep("ready");
+    this.#setStatus("Conexão estabelecida.");
+    link.send({ t: "hello", v: PROTOCOL_VERSION, op: this.#myPick });
+    this.#renderRoom();
+  }
+
+  #handleGuestClose(link, { full = false } = {}) {
+    if (this.#link !== link) return;
+    const wasInMatch = this.#inMatch;
+    this.#teardown({ keepStatus: true });
+    if (wasInMatch || this.#screens.currentScreen !== "multiplayer-screen") this.#screens.show("multiplayer-screen");
+    this.#setStatus(full ? `A sala está cheia (${MAX_PLAYERS} jogadores).` : "A conexão com o anfitrião foi perdida.", true);
+  }
+
+  #handleGuestMessage(message) {
+    if (message.t === "s") {
+      if (this.#inMatch) this.#guestGame.receiveSnapshot(message);
+    } else if (message.t === "lobby") {
+      if (Number.isInteger(message.you)) this.#you = message.you;
+      this.#lobby = Array.isArray(message.players) ? message.players.filter((item) => Number.isInteger(item?.i)) : [];
+      if (MAPS.some((map) => map.id === message.map)) this.#mapId = message.map;
+      if (MAP_SIZES.some((size) => size.id === message.size)) this.#sizeId = message.size;
+      this.#renderRoom();
+    } else if (message.t === "start") {
+      this.#startGuestMatch(message);
+    } else if (message.t === "over") {
+      this.#guestGame.stop();
+      this.#inMatch = false;
+      this.#showSquadDeath(message);
+      this.#screens.show("death-screen");
+    } else if (message.t === "leave") {
+      const link = this.#link;
+      link?.close();
+      this.#handleGuestClose(link, { full: message.full === 1 });
+    }
+  }
+
+  #startGuestMatch(settings) {
+    if (Number.isInteger(settings.you)) this.#you = settings.you;
+    const players = (Array.isArray(settings.players) ? settings.players : [])
+      .filter((item) => Number.isInteger(item?.i))
+      .map((item) => ({ index: item.i, characterId: findRosterEntry(item.op) ? item.op : null }));
+    this.#lobby = Array.isArray(settings.players) ? settings.players : this.#lobby;
+    this.#inMatch = true;
+    this.#restoreDeathText();
+    this.#screens.show("game-screen");
+    this.#guestGame.start({
+      mapId: settings.map,
+      mapSizeId: settings.size,
+      you: this.#you ?? 1,
+      players,
+      network: {
+        send: (message) => this.#link?.send(message),
+        // Alguém pausou/retomou pelo menu.
+        onPauseChange: (paused) => {
+          if (!paused) { pauseMenu.close(); return; }
+          if (!pauseMenu.isOpen) pauseMenu.open({ stats: this.#guestGame.pauseSummary, online: true, note: "A partida foi pausada. Qualquer jogador pode continuar." });
+        },
+      },
+    });
+  }
+
+  // ---------- Comum ----------
+
   #signalUnavailable() {
-    if (this.#connected) return;
+    if (this.#connected || this.#peers.size) return;
     this.#setStatus("O servidor de salas não respondeu. Use a conexão sem servidor logo abaixo.", true);
     const manual = this.#role === "host" ? this.#elements.hostManual : this.#elements.guestManual;
     if (manual) manual.open = true;
@@ -336,139 +623,6 @@ export class MultiplayerController {
     return `${location.origin}${location.pathname}${location.search}#convite=${this.#elements.invite.value}`;
   }
 
-  #createLink() {
-    return new PeerLink({
-      onOpen: this.#handleOpen,
-      onClose: this.#handleClose,
-      onMessage: this.#handleMessage,
-    });
-  }
-
-  #handleOpen = () => {
-    this.#connected = true;
-    this.#closeSignal();
-    this.#showStep("ready");
-    this.#setStatus("Conexão estabelecida.");
-    if (this.#role === "guest") this.#link.send({ t: "hello", v: PROTOCOL_VERSION, op: this.#myPick });
-    else this.#sendLobby();
-    this.#renderRoom();
-  };
-
-  #handleClose = () => {
-    const wasInMatch = this.#inMatch;
-    const role = this.#role;
-    this.#teardown({ keepStatus: true });
-    const message = role === "host" ? "O aliado se desconectou." : "A conexão com o anfitrião foi perdida.";
-    if (role === "host" && wasInMatch && this.#game.isRunning) {
-      this.#toast(message + " A missão continua só com você.");
-      return;
-    }
-    if (wasInMatch || role === "guest") this.#screens.show("multiplayer-screen");
-    this.#setStatus(message, true);
-  };
-
-  #handleMessage = (message) => {
-    if (this.#role === "host") this.#handleHostMessage(message);
-    else this.#handleGuestMessage(message);
-  };
-
-  #handleHostMessage(message) {
-    if (message.t === "in") {
-      if (this.#inMatch) this.#game.receiveRemoteInput(message);
-    } else if (message.t === "aug") {
-      if (this.#inMatch) this.#game.receiveAugmentChoice(message);
-    } else if (message.t === "hello" || message.t === "op") {
-      if (message.t === "hello" && message.v !== PROTOCOL_VERSION) {
-        this.#setStatus("O aliado está usando outra versão do jogo.", true);
-      }
-      this.#allyPick = findRosterEntry(message.op) ? message.op : null;
-      this.#renderRoom();
-    } else if (message.t === "pause") {
-      if (!this.#inMatch) return;
-      const on = message.on === 1;
-      this.#game.setPaused(on);
-      if (on) pauseMenu.open({ stats: this.#game.pauseSummary, online: true, note: "O aliado pausou a partida. Qualquer um dos dois pode continuar." });
-      else pauseMenu.close();
-    } else if (message.t === "restart") {
-      this.#launch();
-    } else if (message.t === "leave") {
-      this.#handleClose();
-    }
-  }
-
-  #handleGuestMessage(message) {
-    if (message.t === "s") {
-      if (this.#inMatch) this.#guestGame.receiveSnapshot(message);
-    } else if (message.t === "lobby") {
-      this.#allyPick = findRosterEntry(message.op) ? message.op : null;
-      if (MAPS.some((map) => map.id === message.map)) this.#mapId = message.map;
-      if (MAP_SIZES.some((size) => size.id === message.size)) this.#sizeId = message.size;
-      this.#renderRoom();
-    } else if (message.t === "start") {
-      this.#startGuestMatch(message);
-    } else if (message.t === "over") {
-      this.#guestGame.stop();
-      this.#inMatch = false;
-      this.#showSquadDeath(message);
-      this.#screens.show("death-screen");
-    } else if (message.t === "leave") {
-      this.#handleClose();
-    }
-  }
-
-  #launch() {
-    if (this.#role !== "host" || !this.#connected || !this.#myPick || !this.#allyPick) return;
-    const settings = {
-      t: "start",
-      hostOp: this.#myPick,
-      guestOp: this.#allyPick,
-      map: this.#mapId,
-      size: this.#sizeId,
-    };
-    this.#link.send(settings);
-    this.#inMatch = true;
-    this.#restoreDeathText();
-    this.#screens.show("game-screen");
-    this.#game.startHost({
-      characterId: settings.hostOp,
-      mapId: settings.map,
-      mapSizeId: settings.size,
-      guestCharacterId: settings.guestOp,
-      network: {
-        sendState: (snapshot) => this.#link?.sendState(snapshot),
-        onGameOver: (summary) => {
-          this.#inMatch = false;
-          this.#link?.send({ t: "over", ...summary });
-          this.#showSquadDeath(summary);
-        },
-      },
-    });
-  }
-
-  #startGuestMatch(settings) {
-    this.#inMatch = true;
-    this.#restoreDeathText();
-    this.#screens.show("game-screen");
-    this.#guestGame.start({
-      mapId: settings.map,
-      mapSizeId: settings.size,
-      hostCharacterId: settings.hostOp,
-      guestCharacterId: settings.guestOp,
-      network: {
-        send: (message) => this.#link?.send(message),
-        // O anfitrião (ou este convidado) pausou/retomou pelo menu.
-        onPauseChange: (paused) => {
-          if (!paused) { pauseMenu.close(); return; }
-          if (!pauseMenu.isOpen) pauseMenu.open({ stats: this.#guestGame.pauseSummary, online: true, note: "O aliado pausou a partida. Qualquer um dos dois pode continuar." });
-        },
-      },
-    });
-  }
-
-  #sendLobby() {
-    this.#link?.send({ t: "lobby", op: this.#myPick, map: this.#mapId, size: this.#sizeId });
-  }
-
   #closeSignal() {
     this.#signal?.close();
     this.#signal = null;
@@ -478,22 +632,28 @@ export class MultiplayerController {
   }
 
   #teardown({ keepStatus = false, keepInputs = false } = {}) {
+    const wasInMatch = this.#inMatch;
+    const role = this.#role;
     this.#closeSignal();
+    this.#closeSeat();
     this.#roomCode = null;
-    this.#hostNonce = null;
     this.#answeredNonce = null;
     const link = this.#link;
     this.#link = null;
     link?.close();
-    if (this.#inMatch) {
-      if (this.#role === "host") this.#game.dropRemote();
+    for (const peer of this.#peers.values()) peer.link.close();
+    this.#peers.clear();
+    if (wasInMatch) {
+      if (role === "host") this.#game.endSession();
       else this.#guestGame.endSession();
     }
     this.#inMatch = false;
     this.#connected = false;
     this.#role = null;
+    this.#you = null;
+    this.#lobby = [];
     this.#myPick = null;
-    this.#allyPick = null;
+    this.#fullPublished = false;
     this.#restoreDeathText();
     this.#reset({ keepStatus, keepInputs });
   }
@@ -520,12 +680,31 @@ export class MultiplayerController {
 
   #showStep(step) {
     for (const element of document.querySelectorAll("[data-mp-step]")) element.hidden = element.dataset.mpStep !== step;
+    // Na sala, o anfitrião continua vendo o código (e a conexão manual) para chamar mais gente.
+    const manual = this.#elements.hostManual;
+    if (manual) {
+      const target = step === "ready" ? this.#elements.inviteBar : this.#elements.hostStep;
+      if (target && manual.parentElement !== target) target.append(manual);
+    }
   }
 
   // ---------- Sala: personagens e zona de operação ----------
 
   #buildRoom() {
-    const { roster, maps, sizes } = this.#elements;
+    const { slots, roster, maps, sizes } = this.#elements;
+    if (slots) {
+      // Cinco vagas: a do anfitrião e quatro para convidados.
+      slots.replaceChildren(...Array.from({ length: MAX_PLAYERS }, (_, index) => {
+        const slot = document.createElement("div");
+        slot.className = "mp-slot";
+        slot.dataset.mpSlot = String(index);
+        slot.innerHTML = `
+          <span class="mp-slot__sprite op-sprite op-sprite--bust" aria-hidden="true"></span>
+          <div><small></small><strong data-mp-slot-name></strong><span class="mp-slot__class" data-mp-slot-class></span></div>`;
+        slot.querySelector("small").textContent = index === 0 ? `${playerName(0)} · Anfitrião` : playerName(index);
+        return slot;
+      }));
+    }
     if (roster) {
       roster.replaceChildren(...MULTIPLAYER_ROSTER.map((entry) => {
         const card = document.createElement("article");
@@ -574,6 +753,7 @@ export class MultiplayerController {
 
   // Mostra o código da sala letra por letra (cada uma num "bloco").
   #renderRoomCode(code) {
+    if (this.#elements.roomCodeMini) this.#elements.roomCodeMini.textContent = code || "·····";
     const target = this.#elements.roomCode;
     if (!target) return;
     target.setAttribute("aria-label", code && !code.includes("·") ? `Código da sala: ${code.split("").join(" ")}` : "Gerando código");
@@ -588,10 +768,8 @@ export class MultiplayerController {
   #pick(id) {
     if (!findRosterEntry(id)) return;
     this.#myPick = id;
-    if (this.#connected) {
-      if (this.#role === "guest") this.#link.send({ t: "op", op: id });
-      else this.#sendLobby();
-    }
+    if (this.#role === "guest" && this.#connected) this.#link.send({ t: "op", op: id });
+    else if (this.#role === "host") this.#sendLobby();
     this.#renderRoom();
   }
 
@@ -603,25 +781,32 @@ export class MultiplayerController {
     this.#renderRoom();
   }
 
+  // Jogadores na sala: [{ i: vaga, op: personagem ou null }].
+  get #roomList() {
+    if (this.#role === "host") return this.#roomPlayers();
+    // Convidado: a lista vem do anfitrião; a própria escolha aparece na hora.
+    return this.#lobby.map((item) => (item.i === this.#you ? { i: item.i, op: this.#myPick } : item));
+  }
+
   #renderRoom() {
-    const hostPick = this.#role === "guest" ? this.#allyPick : this.#myPick;
-    const guestPick = this.#role === "guest" ? this.#myPick : this.#allyPick;
-    for (const [slotName, pick] of [["host", hostPick], ["guest", guestPick]]) {
-      const slot = document.querySelector(`[data-mp-slot="${slotName}"]`);
-      if (!slot) continue;
-      const entry = findRosterEntry(pick);
+    const players = this.#roomList;
+    const you = this.#role === "host" ? 0 : this.#you;
+    for (const slot of document.querySelectorAll("[data-mp-slot]")) {
+      const index = Number(slot.dataset.mpSlot);
+      const entry = players.find((item) => item.i === index);
+      const operator = entry ? findRosterEntry(entry.op) : null;
       const sprite = slot.querySelector(".mp-slot__sprite");
-      sprite.className = "mp-slot__sprite op-sprite op-sprite--bust" + (entry ? ` op-sprite--${entry.id}` : "");
-      sprite.classList.toggle("is-empty", !entry);
-      slot.className = "mp-slot" + (entry ? ` mp-slot--${entry.id}` : "");
-      slot.querySelector("[data-mp-slot-name]").textContent = entry ? entry.operator.name : "Escolhendo…";
-      slot.querySelector("[data-mp-slot-class]").textContent = entry ? entry.operator.className : "";
-      slot.classList.toggle("is-you", (slotName === "host") === (this.#role !== "guest"));
+      sprite.className = "mp-slot__sprite op-sprite op-sprite--bust" + (operator ? ` op-sprite--${operator.id}` : "");
+      sprite.classList.toggle("is-empty", !operator);
+      slot.className = "mp-slot" + (operator ? ` mp-slot--${operator.id}` : "") + (entry ? "" : " is-open");
+      slot.querySelector("[data-mp-slot-name]").textContent = operator ? operator.operator.name : entry ? "Escolhendo…" : "Vaga livre";
+      slot.querySelector("[data-mp-slot-class]").textContent = operator ? operator.operator.className : entry ? "" : "Aguardando jogador";
+      slot.classList.toggle("is-you", entry !== undefined && index === you);
     }
     for (const card of document.querySelectorAll("[data-mp-card]")) {
       const id = card.dataset.mpCard;
       card.classList.toggle("is-mine", id === this.#myPick);
-      card.classList.toggle("is-ally", id === this.#allyPick);
+      card.classList.toggle("is-ally", players.some((item) => item.i !== you && item.op === id));
       const button = card.querySelector("[data-mp-pick]");
       if (button) button.textContent = id === this.#myPick ? "Escolhido" : "Escolher";
     }
@@ -634,11 +819,18 @@ export class MultiplayerController {
       button.classList.toggle("is-selected", button.dataset.mpSize === this.#sizeId);
       button.disabled = !isHost;
     }
-    if (this.#elements.launch) this.#elements.launch.disabled = !(this.#connected && this.#myPick && this.#allyPick);
+    if (this.#elements.launch) this.#elements.launch.disabled = !this.#squadReady;
+    if (this.#elements.seats) {
+      const free = MAX_PLAYERS - players.length;
+      this.#elements.seats.textContent = free > 0 ? `${players.length} de ${MAX_PLAYERS} jogadores · ${free} ${free === 1 ? "vaga livre" : "vagas livres"}` : `Sala cheia · ${MAX_PLAYERS} jogadores`;
+    }
     if (this.#elements.waiting) {
+      const choosing = players.filter((item) => !item.op && item.i !== you);
       this.#elements.waiting.textContent = !this.#myPick ? "Escolha seu personagem para continuar."
-        : !this.#allyPick ? "Aguardando o aliado escolher o personagem…"
-          : isHost ? "Esquadrão pronto. Inicie a missão quando quiser." : "Esquadrão pronto. Aguardando o anfitrião iniciar a missão…";
+        : isHost && players.length < 2 ? "Aguardando pelo menos um aliado entrar na sala…"
+          : choosing.length ? `Aguardando ${choosing.map((item) => playerName(item.i)).join(", ")} escolher o personagem…`
+            : isHost ? `Esquadrão pronto (${players.length} jogadores). Inicie a missão quando quiser.`
+              : `Esquadrão pronto (${players.length} jogadores). Aguardando o anfitrião iniciar a missão…`;
     }
   }
 
@@ -647,7 +839,9 @@ export class MultiplayerController {
     if (this.#elements.deathDescription) {
       const wave = Number(summary?.wave) || 1;
       const kills = Number(summary?.kills) || 0;
-      this.#elements.deathDescription.textContent = `Os dois operadores caíram na wave ${wave}, com ${kills} eliminações. Qualquer um pode recomeçar a operação.`;
+      const players = Number(summary?.players) || 2;
+      const who = players === 2 ? "Os dois operadores caíram" : `Os ${players} operadores caíram`;
+      this.#elements.deathDescription.textContent = `${who} na wave ${wave}, com ${kills} eliminações. Qualquer jogador pode recomeçar a operação.`;
     }
   }
 

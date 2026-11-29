@@ -61,6 +61,8 @@ jobs:
           test -f src/ui/Scoreboard.js
           test -f src/core/potions.js
           test -f src/core/Vehicle.js
+          test -f src/core/Progress.js
+          test -f src/data/squad.js
           test -f styles/scoreboard.css
           test -f styles/pause.css
           test -f src/audio/AudioEngine.js

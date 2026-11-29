@@ -101,6 +101,10 @@ export class Player {
   radius = RADIUS;
   // Veículo que o operador está dirigindo (o Bradley) ou null.
   vehicle = null;
+  // Experiência própria (convidados no co-op); null usa a do EnemyManager.
+  progress = null;
+  // Escolhendo aprimoramento no co-op: parado e protegido até escolher.
+  choosing = false;
   damageFlash = 0;
   #moving = false;
 
@@ -271,6 +275,7 @@ export class Player {
   }
 
   takeDamage(amount) {
+    if (this.choosing) return false;
     // Dentro do Bradley quem apanha é a blindagem do tanque.
     if (this.vehicle) return this.health > 0 && Number.isFinite(amount) && this.vehicle.takeHit(amount);
     if (!Number.isFinite(amount) || amount <= 0 || this.health <= 0 || this.#invulnerable) return false;
@@ -395,6 +400,7 @@ export class Player {
       df: round(this.damageFlash), op: this.operatorId, mv: this.#moving,
       ms: this.#movementModifier, lk: this.#movementLocked,
       mh: this.maxHealth, sp: Math.round(this.speedMultiplier * 100) / 100, rf: round(this.reviveFlash),
+      ch: this.choosing ? 1 : 0,
     };
   }
 
@@ -416,6 +422,7 @@ export class Player {
     this.#movementModifier = Number.isFinite(state.ms) ? state.ms : 1;
     this.#movementLocked = state.lk === true;
     if (motion) this.#moving = state.mv === true;
+    this.choosing = state.ch === 1;
   }
 
   update(input, deltaTime, world) {
