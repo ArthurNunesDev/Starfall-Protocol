@@ -55,6 +55,8 @@ jobs:
           test -f src/ui/abilityIcons.js
           test -f src/core/xpGems.js
           test -f src/core/enemyDrops.js
+          test -f src/core/hazards.js
+          test -f src/core/bosses.js
           test -f src/ui/PauseMenu.js
           test -f styles/pause.css
           test -f src/audio/AudioEngine.js

@@ -68,7 +68,7 @@ class AugmentPicker {
     if (!this.#root) return;
     this.#handlers = handlers;
     // Mesma oferta de antes (o convidado recebe a oferta a cada snapshot): não redesenha.
-    const signature = JSON.stringify([data.level, data.bonus === true, data.cards.map((card) => card.id), data.rerolls, data.owned.map((item) => `${item.id}${item.rank}`)]);
+    const signature = JSON.stringify([data.level, data.bonus ?? false, data.cards.map((card) => card.id), data.rerolls, data.owned.map((item) => `${item.id}${item.rank}`)]);
     if (this.isOpen && signature === this.#signature) return;
     const rerolled = this.isOpen && this.#signature && signature !== this.#signature;
     this.#signature = signature;
@@ -113,7 +113,9 @@ class AugmentPicker {
     const panel = element("div", "augment-panel");
     const header = element("div", "augment-header");
     // Núcleo Estelar (solto por elites) dá uma escolha extra, com mais chance de cartas raras.
-    header.append(element("p", `augment-eyebrow${bonus ? " augment-eyebrow--core" : ""}`, bonus ? "NÚCLEO ESTELAR RECOLHIDO · ESCOLHA EXTRA" : `NÍVEL ${level} ALCANÇADO`), element("h3", "augment-title", "ESCOLHA UM APRIMORAMENTO"));
+    const eyebrow = bonus === "boss" ? "CHEFE DERROTADO · CARTA PRISMÁTICA GARANTIDA"
+      : bonus ? "NÚCLEO ESTELAR RECOLHIDO · ESCOLHA EXTRA" : `NÍVEL ${level} ALCANÇADO · +10 DE VIDA MÁXIMA`;
+    header.append(element("p", `augment-eyebrow${bonus ? " augment-eyebrow--core" : ""}`, eyebrow), element("h3", "augment-title", "ESCOLHA UM APRIMORAMENTO"));
     const list = element("div", "augment-cards");
     cards.forEach((card, index) => {
       const rarity = RARITIES[card.rarity] ?? RARITIES.silver;

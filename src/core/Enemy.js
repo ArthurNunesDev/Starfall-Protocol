@@ -1,5 +1,26 @@
 import { settings } from "./Settings.js";
 import { directionToTarget, drawEnemyFrame, EnemyAnimator } from "./EnemySprite.js";
+import { BOSS_ROSTER } from "./bosses.js";
+
+// Folhas recoloridas uma vez por filtro (chefes diferentes usam a mesma arte com outra cor).
+const tintedSheets = new WeakMap();
+function tintedAssets(assets, filter) {
+  if (!filter || !assets?.image || typeof document === "undefined") return assets;
+  let byFilter = tintedSheets.get(assets);
+  if (!byFilter) { byFilter = new Map(); tintedSheets.set(assets, byFilter); }
+  let tinted = byFilter.get(filter);
+  if (!tinted) {
+    const canvas = document.createElement("canvas");
+    canvas.width = assets.image.naturalWidth || assets.image.width;
+    canvas.height = assets.image.naturalHeight || assets.image.height;
+    const context = canvas.getContext("2d");
+    context.filter = filter;
+    context.drawImage(assets.image, 0, 0);
+    tinted = { ...assets, image: canvas };
+    byFilter.set(filter, tinted);
+  }
+  return tinted;
+}
 
 const allySheets = new WeakMap();
 function allyAssets(assets) {
@@ -102,6 +123,14 @@ export class Enemy {
     this.allyTimer = 0;
     // Reanimado por um aprimoramento: some quando o tempo de aliado acaba.
     this.summoned = false;
+    // Golpes especiais marcados no chão (chefes e elites): parado conjurando.
+    this.castLock = 0;
+    this.castAnimation = "roar";
+    this.skillTimer = undefined;
+    this.lastSkill = null;
+    this.dash = null;
+    // Qual chefe da lista (cor, tamanho e golpes); -1 para os demais.
+    this.variant = -1;
     this.netId = nextNetId++;
     // Definidos pelo EnemyManager quando o mapa tem obstáculos.
     this.pathDirection = null;
@@ -118,8 +147,21 @@ export class Enemy {
       this.netId, NET_TYPES.indexOf(this.type), Math.round(this.x), Math.round(this.y),
       round(this.health), round(this.maxHealth), NET_ANIMATIONS.indexOf(this.animator.name),
       this.animator.frame, NET_DIRECTIONS.indexOf(this.animator.direction), flags,
-      this.lastDamage, round(this.damageTextTimer, 2),
+      this.lastDamage, round(this.damageTextTimer, 2), this.variant,
     ];
+  }
+
+  // Chefe da lista: cor, tamanho, velocidade e vida próprios.
+  setVariant(index, { stats = true } = {}) {
+    const boss = BOSS_ROSTER[index];
+    if (!boss || this.type !== "boss" || this.variant === index) return;
+    this.variant = index;
+    this.scale = (ENEMY_CONFIG.boss.scale ?? 1.5) * boss.scale;
+    if (!stats) return;
+    this.radius = ENEMY_CONFIG.boss.radius * boss.scale;
+    this.speed *= boss.speed;
+    this.maxHealth *= boss.health;
+    this.health = this.maxHealth;
   }
 
   static fromNetState(data, assets) {
@@ -153,6 +195,7 @@ export class Enemy {
     this.lastDamage = Number(data[10]) || 0;
     this.damageTextTimer = Number(data[11]) || 0;
     this.damageTextOffset = Math.max(0, 0.75 - this.damageTextTimer) * 24;
+    if (Number.isFinite(data[12]) && data[12] >= 0) this.setVariant(data[12], { stats: false });
     this.animator.direction = NET_DIRECTIONS[data[8]] ?? this.animator.direction;
     const animation = NET_ANIMATIONS[data[6]];
     if (animation) this.animator.setState(animation, data[7], (flags & 16) !== 0);
@@ -246,6 +289,15 @@ export class Enemy {
     if (!this.exploding && (this.stunTimer > 0 || this.trappedTimer > 0)) {
       this.attackLocked = false;
       this.animator.play("idle");
+      this.animator.update(deltaTime);
+      return [];
+    }
+    // Conjurando um golpe marcado (ou no meio de uma investida): fica parado, sem atacar.
+    if (this.castLock > 0) {
+      this.castLock = Math.max(0, this.castLock - deltaTime);
+      this.attackLocked = false;
+      if (target) this.animator.direction = directionToTarget(target.x - this.x, target.y - this.y);
+      if (!this.animator.play(this.castAnimation, false)) this.animator.play("idle");
       this.animator.update(deltaTime);
       return [];
     }
@@ -448,7 +500,8 @@ export class Enemy {
     if (this.hitFlash > 0) ctx.globalAlpha = 0.65;
     // Inimigo convertido (Protocolo Hackear): folha recolorida uma vez, sem
     // ctx.filter a cada quadro (que é lento em máquinas sem aceleração).
-    const assets = this.isAlly ? allyAssets(this.assets) : this.assets;
+    const assets = this.isAlly ? allyAssets(this.assets)
+      : this.variant >= 0 ? tintedAssets(this.assets, BOSS_ROSTER[this.variant]?.filter) : this.assets;
     drawEnemyFrame(ctx, assets, this.animator, this.x, this.y, this.scale);
     ctx.restore();
     this.#renderStatus(ctx);

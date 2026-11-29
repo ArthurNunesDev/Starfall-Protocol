@@ -57,7 +57,7 @@ export const TRAITS = Object.freeze({
 const BASE_STATS = Object.freeze({
   weaponDamage: 1, fireRate: 1, range: 1, crit: 0, critMultiplier: 2, pierce: 0, execute: 0, giant: 0, echo: 0, echoCrit: false,
   farBonus: 0, weaponLevel: 0, allDamage: 1,
-  speed: 1, maxHealth: 0, armor: 0, regen: 0, magnet: 1, xp: 1, cooldownRate: 1, abilityDamage: 1,
+  speed: 1, maxHealth: 0, healthPct: 0, armor: 0, regen: 0, regenPct: 0, restRegen: 0, reserveHeal: 0, killGrowth: 0, magnet: 1, xp: 1, cooldownRate: 1, abilityDamage: 1,
   lifestealPct: 0, overheal: 0, killHeal: 0, orbHeal: 0, lowHpLifesteal: false,
   explosion: 0, tesla: 0, teslaInterval: 4, teslaJumps: 0, waveShield: 0, orbitals: 0, bladeHeal: 0, berserk: 0,
   meteor: 0, meteorCount: 1, meteorFire: false, groundFire: 0, blizzard: 0,
@@ -86,8 +86,11 @@ export const AUGMENTS = Object.freeze([
   { id: "propulsores", name: "Botas Propulsoras", rarity: "silver", tag: "MOBILIDADE", traits: ["agilidade"], icon: "boot", max: 4,
     text: "+8% de velocidade de movimento.", total: (r) => `+${8 * r}% de velocidade`, stats: (s, r) => { s.speed += 0.08 * r; } },
   { id: "placas", name: "Placas Reforçadas", rarity: "silver", tag: "DEFESA", traits: ["bastiao"], icon: "heart", max: 5,
-    text: "+2 de vida máxima e cura 2 na hora.", total: (r) => `+${2 * r} de vida máxima`, stats: (s, r) => { s.maxHealth += 2 * r; },
-    onPick: (player) => player.heal(2) },
+    text: "+10 de vida máxima e cura 10 na hora.", total: (r) => `+${10 * r} de vida máxima`, stats: (s, r) => { s.maxHealth += 10 * r; },
+    onPick: (player) => player.heal(10) },
+  { id: "kitmedico", name: "Kit Médico", rarity: "silver", tag: "DEFESA", traits: [], icon: "medkit", max: 3,
+    text: "Cura 35% da vida na hora e dá +5 de vida máxima.", total: (r) => `+${5 * r} de vida máxima`, stats: (s, r) => { s.maxHealth += 5 * r; },
+    onPick: (player) => player.heal(player.maxHealth * 0.35) },
   { id: "ima", name: "Ímã de Dados", rarity: "silver", tag: "UTILIDADE", traits: [], icon: "magnet", max: 3,
     text: "+50% de alcance para puxar as bolinhas de XP.", total: (r) => `+${50 * r}% de alcance do ímã`, stats: (s, r) => { s.magnet += 0.5 * r; } },
   { id: "resfriador", name: "Resfriador Criogênico", rarity: "silver", tag: "HABILIDADE", traits: ["gelo"], icon: "frost", max: 4,
@@ -95,7 +98,7 @@ export const AUGMENTS = Object.freeze([
   { id: "telemetria", name: "Mira Telemétrica", rarity: "silver", tag: "ARMA", traits: ["precisao"], icon: "scope", max: 3,
     text: "+15% de alcance da arma.", total: (r) => `+${15 * r}% de alcance`, stats: (s, r) => { s.range += 0.15 * r; } },
   { id: "nanorreparo", name: "Nanorreparo", rarity: "silver", tag: "DEFESA", traits: ["bastiao"], icon: "repair", max: 3,
-    text: "Regenera 1 de vida a cada 12 s.", total: (r) => `1 de vida a cada ${Math.round(12 / r)} s`, stats: (s, r) => { s.regen += r / 12; } },
+    text: "Regenera 0,5% da vida máxima por segundo.", total: (r) => `${dec(0.5 * r)}% da vida por segundo`, stats: (s, r) => { s.regenPct += 0.005 * r; } },
   { id: "analise", name: "Análise de Campo", rarity: "silver", tag: "UTILIDADE", traits: [], icon: "star", max: 3,
     text: "+15% de experiência recolhida.", total: (r) => `+${15 * r}% de XP`, stats: (s, r) => { s.xp += 0.15 * r; } },
   { id: "amplificador", name: "Amplificador", rarity: "silver", tag: "HABILIDADE", traits: [], icon: "bolt", max: 5,
@@ -105,7 +108,7 @@ export const AUGMENTS = Object.freeze([
   { id: "adrenalina", name: "Adrenalina", rarity: "silver", tag: "MOBILIDADE", traits: ["agilidade"], icon: "rush", max: 3,
     text: "Depois de cada abate: +20% de velocidade e de cadência por 2 s.", total: (r) => `Dura ${2 + (r - 1)} s`, stats: (s, r) => { s.adrenaline += r; } },
   { id: "coletor", name: "Coletor Vital", rarity: "silver", tag: "DEFESA", traits: ["sangue"], icon: "vial", max: 3,
-    text: "Cada bolinha de XP recolhida cura 0,05 de vida.", total: (r) => `${dec(0.05 * r)} de vida por bolinha`, stats: (s, r) => { s.orbHeal += 0.05 * r; } },
+    text: "Cada bolinha de XP recolhida cura 0,25 de vida.", total: (r) => `${dec(0.25 * r)} de vida por bolinha`, stats: (s, r) => { s.orbHeal += 0.25 * r; } },
   { id: "treinador", name: "Treinador de Campo", rarity: "silver", tag: "PET", traits: ["matilha"], icon: "whistle", max: 3,
     requires: hasPet, requiresText: "um pet",
     text: "Seus pets causam +25% de dano e atacam 15% mais rápido.", total: (r) => `Pets +${25 * r}% de dano`, stats: (s, r) => { s.petPower += 0.25 * r; s.petRate += 0.15 * r; } },
@@ -120,7 +123,7 @@ export const AUGMENTS = Object.freeze([
   { id: "pontofraco", name: "Ponto Fraco", rarity: "gold", tag: "ARMA", traits: ["precisao"], icon: "crit", max: 3,
     text: "+15% de chance de crítico. Crítico causa o dobro de dano.", total: (r) => `${15 * r}% de chance de crítico`, stats: (s, r) => { s.crit += 0.15 * r; } },
   { id: "sifao", name: "Sifão Vital", rarity: "gold", tag: "DEFESA", traits: ["sangue"], icon: "drop", max: 3,
-    text: "Cada inimigo que você abate cura 0,25 de vida.", total: (r) => `${dec(0.25 * r)} de vida por abate`, stats: (s, r) => { s.killHeal += 0.25 * r; } },
+    text: "Cada inimigo que você abate cura 1 de vida.", total: (r) => `${r} de vida por abate`, stats: (s, r) => { s.killHeal += r; } },
   { id: "vampirismo", name: "Vampirismo", rarity: "gold", tag: "DEFESA", traits: ["sangue"], icon: "fang", max: 3,
     text: "Roubo de vida: cura 6% de todo dano que você causa.", total: (r) => `${6 * r}% de roubo de vida`, stats: (s, r) => { s.lifestealPct += 0.06 * r; } },
   { id: "eco", name: "Disparo Eco", rarity: "gold", tag: "ARMA", traits: ["agilidade"], icon: "echo", max: 2,
@@ -170,6 +173,13 @@ export const AUGMENTS = Object.freeze([
     text: "Deixa lentos os inimigos perto de você e atira estilhaços de gelo.", total: (r) => `Espírito nível ${r}`, stats: () => {} },
   { id: "pet-enxame", name: "Enxame de Nanobots", rarity: "gold", tag: "PET", traits: ["matilha", "praga"], icon: "swarm", max: 3, pet: "swarm",
     text: "Uma nuvem de nanorrobôs gruda no inimigo mais próximo e o desmonta.", total: (r) => `Enxame nível ${r}`, stats: () => {} },
+  { id: "titanico", name: "Sangue Titânico", rarity: "gold", tag: "DEFESA", traits: ["bastiao"], icon: "titan", max: 2,
+    text: "+30 de vida máxima, mas −6% de velocidade.", total: (r) => `+${30 * r} de vida máxima`, stats: (s, r) => { s.maxHealth += 30 * r; s.speed -= 0.06 * r; },
+    onPick: (player) => player.heal(30) },
+  { id: "reserva", name: "Coração Reserva", rarity: "gold", tag: "DEFESA", traits: ["bastiao"], icon: "reserve", max: 1,
+    text: "Ao cair abaixo de 30% da vida, cura 40% da vida máxima na hora (a cada 40 s).", total: () => "Cura de emergência", stats: (s) => { s.reserveHeal = 0.4; } },
+  { id: "medula", name: "Medula Regenerativa", rarity: "gold", tag: "DEFESA", traits: ["sangue"], icon: "marrow", max: 2,
+    text: "Depois de 3 s sem levar dano, regenera 3% da vida máxima por segundo.", total: (r) => `${1 + 2 * r}% por segundo em repouso`, stats: (s, r) => { s.restRegen += 0.01 + 0.02 * r; } },
   { id: "multitiro", name: "Disparo Múltiplo", rarity: "gold", tag: "ARMA", traits: ["agilidade"], icon: "multishot", max: 2,
     text: "A arma também dispara em +1 inimigo próximo, com 75% do dano.", total: (r) => `+${r} alvo${r > 1 ? "s" : ""} por disparo`, stats: (s, r) => { s.multishot += r; } },
   { id: "aura", name: "Campo Radiante", rarity: "gold", tag: "ÁREA", traits: ["fogo"], icon: "aura", max: 3,
@@ -200,8 +210,10 @@ export const AUGMENTS = Object.freeze([
   { id: "berserker", name: "Fúria Berserker", rarity: "prismatic", tag: "ARMA", traits: ["sangue"], icon: "flame", max: 1,
     text: "Quanto menos vida, mais dano: até +80% de dano da arma.", total: () => "Até +80% de dano", stats: (s) => { s.berserk += 0.8; } },
   { id: "colosso", name: "Núcleo Colossal", rarity: "prismatic", tag: "DEFESA", traits: ["bastiao"], icon: "fortress", max: 1,
-    text: "+8 de vida máxima e regenera 1 de vida a cada 5 s.", total: () => "+8 de vida e regeneração", stats: (s) => { s.maxHealth += 8; s.regen += 0.2; },
-    onPick: (player) => player.heal(8) },
+    text: "+40 de vida máxima e regenera 1% da vida máxima por segundo.", total: () => "+40 de vida e regeneração", stats: (s) => { s.maxHealth += 40; s.regenPct += 0.01; },
+    onPick: (player) => player.heal(40) },
+  { id: "hipertrofia", name: "Hipertrofia Estelar", rarity: "prismatic", tag: "DEFESA", traits: ["bastiao"], icon: "growth", max: 1,
+    text: "+25% de vida máxima, e cada abate dá +0,5 de vida máxima para sempre (até +80).", total: () => "Cresce a cada abate", stats: (s) => { s.healthPct += 0.25; s.killGrowth = 0.5; } },
   { id: "meteoro", name: "Chuva de Meteoros", rarity: "prismatic", tag: "ÁREA", traits: ["fogo"], icon: "meteor", max: 1,
     text: "A cada 6 s, um meteoro cai sobre o inimigo mais forte por perto.", total: () => "Meteoro a cada 6 s", stats: (s) => { s.meteor += 1; } },
   { id: "pacto", name: "Pacto de Sangue", rarity: "prismatic", tag: "DEFESA", traits: ["sangue"], icon: "pact", max: 1,
@@ -230,7 +242,7 @@ export const AUGMENTS = Object.freeze([
   { id: "singularidade", name: "Singularidade", rarity: "prismatic", tag: "ÁREA", traits: ["eletrico"], icon: "singularity", max: 1,
     text: "A cada 9 s um buraco negro abre no maior grupo de inimigos por perto: puxa todos por 2,5 s, fere e implode.", total: () => "Buraco negro a cada 9 s", stats: (s) => { s.singularity = 1; } },
   { id: "coracao", name: "Coração Estelar", rarity: "prismatic", tag: "DEFESA", traits: ["bastiao"], icon: "core", max: 1,
-    text: "+6 de vida máxima e, no começo de cada wave, recupera toda a vida.", total: () => "Vida cheia a cada wave", stats: (s) => { s.maxHealth += 6; s.waveHeal = true; },
+    text: "+30 de vida máxima e, no começo de cada wave, recupera toda a vida.", total: () => "Vida cheia a cada wave", stats: (s) => { s.maxHealth += 30; s.waveHeal = true; },
     onPick: (player) => player.heal(player.maxHealth) },
 
   { id: "pandemia", name: "Pandemia", rarity: "prismatic", tag: "COMBO", traits: ["praga"], icon: "pandemic", max: 1, combo: true,
@@ -243,8 +255,8 @@ export const AUGMENTS = Object.freeze([
   { id: "arsenal", name: "Arsenal Estelar", rarity: "stellar", tag: "ARMA", traits: ["precisao"], icon: "arsenal", max: 1,
     text: "+50% de dano e +40% de cadência da arma, e ela dispara em +1 inimigo extra.", total: () => "Arma estelar", stats: (s) => { s.weaponDamage += 0.5; s.fireRate += 0.4; s.multishot += 1; } },
   { id: "avatar", name: "Avatar Imortal", rarity: "stellar", tag: "DEFESA", traits: ["bastiao", "sangue"], icon: "avatar", max: 1,
-    text: "+10 de vida máxima, recebe 25% menos dano e regenera 1 de vida a cada 2 s.", total: () => "Quase imortal", stats: (s) => { s.maxHealth += 10; s.armor += 0.25; s.regen += 0.5; },
-    onPick: (player) => player.heal(10) },
+    text: "+60 de vida máxima, recebe 25% menos dano e regenera 2% da vida máxima por segundo.", total: () => "Quase imortal", stats: (s) => { s.maxHealth += 60; s.armor += 0.25; s.regenPct += 0.02; },
+    onPick: (player) => player.heal(60) },
   { id: "cataclismo", name: "Cataclismo", rarity: "stellar", tag: "ÁREA", traits: ["fogo"], icon: "cataclysm", max: 1,
     text: "A cada 10 s, 14 meteoros caem sobre os inimigos em toda a tela.", total: () => "14 meteoros a cada 10 s", stats: (s) => { s.cataclysm = 14; } },
   { id: "eclipse", name: "Eclipse", rarity: "stellar", tag: "HABILIDADE", traits: ["eletrico"], icon: "eclipse", max: 1,
@@ -260,6 +272,8 @@ const BY_ID = new Map(AUGMENTS.map((augment) => [augment.id, augment]));
 export function findAugment(id) { return BY_ID.get(id) ?? null; }
 
 const START_REROLLS = 3;
+export const LEVEL_HEALTH = 10;
+const GROWTH_CAP = 80;
 const MAX_REROLLS = 5;
 const ORBIT_RADIUS = 76;
 const ORBIT_SPEED = 3.2;
@@ -277,10 +291,12 @@ const CATACLYSM_INTERVAL = 10;
 const MAX_EFFECTS = 64;
 
 // Com a dificuldade maior, as raridades altas aparecem um pouco mais.
+// Cartas raras são raras de verdade: Ouro começa em 12%, Prismático em 1% e
+// Estelar só aparece depois do nível 10 (no máximo 2,5%).
 function rollRarity(level, random, luck) {
-  const stellar = Math.min(0.06, Math.max(0, (level - 6) * 0.003) + luck * 0.2);
-  const prismatic = Math.min(0.24, 0.03 + level * 0.007 + luck * 0.5);
-  const gold = Math.min(0.52, 0.25 + level * 0.012 + luck);
+  const stellar = Math.min(0.025, Math.max(0, (level - 10) * 0.0015) + luck * 0.1);
+  const prismatic = Math.min(0.09, 0.008 + level * 0.003 + luck * 0.3);
+  const gold = Math.min(0.3, 0.12 + level * 0.008 + luck * 0.6);
   const roll = random();
   if (roll < stellar) return "stellar";
   if (roll < stellar + prismatic) return "prismatic";
@@ -328,9 +344,14 @@ export class AugmentLoadout {
   #shardKills = new WeakSet();
   #infections = new Map();
   #rhythmShots = 0;
-  // Escolhas extras de Núcleos Estelares (elites).
-  #bonusPending = 0;
+  // Escolhas extras: "core" (Núcleo Estelar de elite) ou "boss" (chefe derrotado).
+  #bonusQueue = [];
   offerBonus = false;
+  // Nível do esquadrão (+10 de vida máxima por nível) e vida ganha com a Hipertrofia.
+  #level = 1;
+  #grownHealth = 0;
+  #sinceHurt = 0;
+  #reserveCooldown = 0;
   #lastWave = 0;
   #enemyManager = null;
   #player = null;
@@ -410,11 +431,12 @@ export class AugmentLoadout {
   // ---------- Escolha ----------
 
   addLevels(count) { this.pending += Math.max(0, count); }
-  // Núcleo Estelar: uma escolha extra, com mais chance de cartas raras.
-  addBonus(count) {
+  // Escolha extra: Núcleo Estelar (mais chance de cartas raras) ou chefe
+  // derrotado (uma carta Prismática garantida).
+  addBonus(count, kind = "core") {
     const amount = Math.max(0, Math.floor(count));
     this.pending += amount;
-    this.#bonusPending += amount;
+    for (let i = 0; i < amount; i += 1) this.#bonusQueue.push(kind === "boss" ? "boss" : "core");
   }
 
   #available() {
@@ -424,19 +446,17 @@ export class AugmentLoadout {
   // Sorteia 3 cartas. A cada 5 níveis uma é Prismática; a Evolução da Arma
   // aparece com frequência e é garantida se ficar 2 ofertas sem aparecer.
   rollOffer(level, random = Math.random, avoid = [], keepBonus = false) {
-    if (!keepBonus) {
-      this.offerBonus = this.#bonusPending > 0;
-      if (this.offerBonus) this.#bonusPending -= 1;
-    }
-    const luck = this.stats.luck + (this.offerBonus ? 0.15 : 0);
+    if (!keepBonus) this.offerBonus = this.#bonusQueue.shift() ?? false;
+    const luck = this.stats.luck + (this.offerBonus ? 0.12 : 0);
     const available = this.#available();
     const fresh = available.filter((augment) => !avoid.includes(augment.id));
     const source = fresh.length >= 3 ? fresh : available;
     const regular = source.filter((augment) => augment.id !== "evolucao");
     const chosen = [];
     for (let slot = 0; slot < 3; slot += 1) {
-      // A cada 10 níveis uma carta é Estelar; a cada 5, Prismática.
-      const guaranteed = slot === 0 ? (level % 10 === 0 ? "stellar" : level % 5 === 0 ? "prismatic" : null) : null;
+      // Garantidas: Estelar a cada 20 níveis, Prismática a cada 10 e na escolha de chefe derrotado.
+      const guaranteed = slot !== 0 ? null
+        : level % 20 === 0 ? "stellar" : level % 10 === 0 || this.offerBonus === "boss" ? "prismatic" : null;
       const rarity = guaranteed ?? rollRarity(level, random, luck);
       let pool = [];
       // Sem cartas da raridade sorteada: desce para a próxima (Estelar → Prismático → …).
@@ -524,10 +544,13 @@ export class AugmentLoadout {
 
   // ---------- Efeitos nos números do operador ----------
 
-  apply(player, abilities) {
+  apply(player, abilities, level = this.#level) {
     const stats = this.stats;
     this.#player = player;
-    player.maxHealth = MAX_HEALTH + stats.maxHealth;
+    this.#level = Math.max(1, Math.floor(level) || 1);
+    // Vida: base + 10 por nível do esquadrão + aprimoramentos (fixos e em %).
+    const base = MAX_HEALTH + LEVEL_HEALTH * (this.#level - 1) + stats.maxHealth + this.#grownHealth;
+    player.maxHealth = Math.round(base * (1 + stats.healthPct));
     if (player.health > player.maxHealth) player.health = player.maxHealth;
     player.speedMultiplier = stats.speed * (this.#adrenalineTimer > 0 ? 1.2 : 1);
     player.damageTakenMultiplier = 1 - Math.min(0.6, stats.armor);
@@ -702,6 +725,13 @@ export class AugmentLoadout {
     const stats = this.stats;
     const player = this.#player;
     const enemies = this.#enemyManager;
+    this.#sinceHurt = 0;
+    // Coração Reserva: cura de emergência abaixo de 30% da vida.
+    if (player && stats.reserveHeal > 0 && this.#reserveCooldown <= 0 && player.health > 0 && player.health < player.maxHealth * 0.3) {
+      this.#reserveCooldown = 40;
+      this.#heal(player.maxHealth * stats.reserveHeal);
+      this.#effect("wave", player.x, player.y, 0, 0, 110, 0.6, "120,255,160");
+    }
     if (!player || !enemies) return;
     if (stats.thorns > 0) {
       const wave = enemies.wave ?? 1;
@@ -768,6 +798,11 @@ export class AugmentLoadout {
     if (player.health <= 0) return;
 
     if (stats.regen > 0) this.#heal(stats.regen * deltaTime);
+    if (stats.regenPct > 0) this.#heal(player.maxHealth * stats.regenPct * deltaTime);
+    // Medula Regenerativa: só regenera depois de 3 s sem levar dano.
+    this.#sinceHurt += deltaTime;
+    this.#reserveCooldown = Math.max(0, this.#reserveCooldown - deltaTime);
+    if (stats.restRegen > 0 && this.#sinceHurt >= 3) this.#heal(player.maxHealth * stats.restRegen * deltaTime);
     if (wave !== this.#lastWave) {
       if (this.#lastWave !== 0 && stats.waveShield > 0) player.addShield(stats.waveShield);
       // Coração Estelar: vida cheia no começo de cada wave.
@@ -1030,6 +1065,11 @@ export class AugmentLoadout {
     this.#player = player;
     this.#enemyManager = enemyManager;
     if (stats.killHeal > 0 && player?.health > 0) this.#heal(stats.killHeal);
+    // Hipertrofia Estelar: vida máxima cresce a cada abate.
+    if (stats.killGrowth > 0 && this.#grownHealth < GROWTH_CAP) {
+      this.#grownHealth = Math.min(GROWTH_CAP, this.#grownHealth + stats.killGrowth);
+      if (player) { this.apply(player, null); player.heal(stats.killGrowth); }
+    }
     if (stats.adrenaline > 0) this.#adrenalineTimer = 2 + (stats.adrenaline - 1);
     if (stats.frenzy > 0) {
       this.#frenzy = Math.min(0.5 * stats.frenzy, this.#frenzy + 0.05 * stats.frenzy);
@@ -1318,11 +1358,11 @@ export class AugmentLoadout {
 
   // Oferta para o convidado escolher (vai junto do snapshot).
   get offerWire() {
-    return this.offer ? { o: this.offer, r: this.rerolls, l: this.offerLevel, b: this.offerBonus ? 1 : 0 } : null;
+    return this.offer ? { o: this.offer, r: this.rerolls, l: this.offerLevel, b: this.offerBonus === "core" ? 1 : this.offerBonus === "boss" ? 2 : 0 } : null;
   }
 
   serialize(player) {
-    return { p: [...this.picks], r: this.rerolls, d: this.pending, lives: player?.extraLives ?? 0 };
+    return { p: [...this.picks], r: this.rerolls, d: this.pending, lives: player?.extraLives ?? 0, g: this.#grownHealth };
   }
 
   restore(data, player) {
@@ -1330,6 +1370,7 @@ export class AugmentLoadout {
     this.picks = new Map((Array.isArray(data.p) ? data.p : []).filter(([id, rank]) => findAugment(id) && Number.isFinite(rank)));
     this.rerolls = Number.isFinite(data.r) ? Math.max(0, Math.min(MAX_REROLLS, data.r)) : START_REROLLS;
     this.pending = Number.isFinite(data.d) ? Math.max(0, data.d) : 0;
+    this.#grownHealth = Number.isFinite(data.g) ? Math.max(0, Math.min(GROWTH_CAP, data.g)) : 0;
     this.#invalidate();
     this.#syncPets();
     if (player) {

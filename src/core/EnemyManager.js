@@ -3,6 +3,8 @@ import { drawXpGem } from "./xpGems.js";
 import { seedFrom } from "./fx.js";
 import { drawCore, drawDropMarker, drawDropStreak, drawImpact, inView } from "./enemyDrops.js";
 import { WaveDirector, WAVE_PHASES, bossNumber, bossTitle, isBossWave, pickEnemyType, MAX_WAVES } from "./WaveDirector.js";
+import { HazardField } from "./hazards.js";
+import { BOSS_ROSTER, bossIndex, runSpecialSkills } from "./bosses.js";
 
 // Spawn pelo mapa inteiro: cada inimigo cai do céu num ponto sorteado.
 //   anel: logo fora da tela, em volta de um operador (cerca o esquadrão)
@@ -36,10 +38,11 @@ const ELITE_FROM_WAVE = 3;
 const CORE_MAGNET = 170;
 const CORE_HEAL = 2;
 
-// Experiência para passar do nível atual: rápido no começo, mais longo depois.
+// Experiência para passar do nível atual: cresce 30% a cada nível, então cada
+// nível novo custa bem mais que o anterior (30, 46, 64, 84, 107… 312 no 10).
 export function xpForLevel(level) {
   const value = Math.max(1, Math.floor(level));
-  return 6 + value * 4 + Math.floor(value * value / 8);
+  return Math.round(20 * 1.3 ** (value - 1) + 10 * value);
 }
 
 // Experiência: cada inimigo solta bolinhas pequenas que o operador recolhe.
@@ -101,6 +104,9 @@ export class EnemyManager {
   #nextDropId = 1;
   #landedIds = new Set();
   #cores = [];
+  // Golpes marcados no chão (chefes e elites) e o nome do golpe que o chefe está soltando.
+  #hazards = new HazardField();
+  #bossCast = null;
   #pendingBonus = 0;
   #coresCollected = 0;
 
@@ -224,10 +230,21 @@ export class EnemyManager {
           enemy.pathDirection = taunted ? null : this.#obstacles.steer(enemy, target, enemy.radius);
         }
       }
+      if (enemy.dash) this.#advanceDash(enemy, deltaTime, world);
+      else if ((enemy.type === "boss" || enemy.elite) && !enemy.dead) {
+        const cast = runSpecialSkills(enemy, deltaTime, {
+          target, world,
+          add: (spec) => this.#hazards.add(spec),
+          summon: (type, point) => this.#queueDropAt(type, point, world),
+        });
+        if (cast) this.#bossCast = { name: cast, timer: 2.4 };
+      }
       for (const event of enemy.update(target, deltaTime, world)) this.#handleEnemyEvent(event, players);
       if (this.#obstacles && !enemy.dead) this.#obstacles.resolveCircle(enemy, enemy.radius * 0.8);
     }
     this.#separate(world);
+    this.#hazards.update(deltaTime, players, (hazard) => this.#onHazardStrike(hazard));
+    if (this.#bossCast) { this.#bossCast.timer -= deltaTime; if (this.#bossCast.timer <= 0) this.#bossCast = null; }
 
     for (const enemy of this.#enemies) {
       // #reportDefeat marca o inimigo; marcar antes aqui impedia as bolinhas de XP de cair.
@@ -376,6 +393,8 @@ export class EnemyManager {
     const spawnPoint = corners.sort((a, b) => distanceToNearest(b, players) - distanceToNearest(a, players))[0];
     const boss = this.spawn("boss", spawnPoint.x, spawnPoint.y);
     if (!boss) return;
+    boss.setVariant(bossIndex(this.wave));
+    boss.skillTimer = 3.5;
     const tier = bossNumber(this.wave) - 1;
     boss.maxHealth *= 1 + tier * BOSS_HEALTH_STEP;
     boss.health = boss.maxHealth;
@@ -470,6 +489,41 @@ export class EnemyManager {
   #addImpact(x, y, horde) {
     this.#impacts.push({ x, y, horde, age: 0, duration: IMPACT_TIME, seed: seedFrom(x, y, this.#impacts.length) });
     if (this.#impacts.length > 60) this.#impacts.shift();
+  }
+
+  // Inimigo extra pedido por um golpe do chefe (cai do céu perto dele).
+  #queueDropAt(type, point, world) {
+    const x = Math.max(EDGE, Math.min(world.width - EDGE, point.x));
+    const y = Math.max(EDGE, Math.min(world.height - EDGE, point.y));
+    if (this.#obstacles?.pointBlocked(x, y)) return;
+    const duration = DROP_TIME + Math.random() * 0.4;
+    this.#drops.push({ id: this.#nextDropId++, type, x, y, timer: duration, duration, horde: true, elite: false });
+  }
+
+  // Golpe marcado chegou: investida e salto movem quem soltou o golpe.
+  #onHazardStrike(hazard) {
+    const owner = hazard.owner;
+    if (!owner || owner.dead || owner.removed) return;
+    if (hazard.onStrike === "dash") {
+      owner.dash = { x0: owner.x, y0: owner.y, x1: hazard.endX, y1: hazard.endY, t: 0, duration: 0.28 };
+      owner.castLock = Math.max(owner.castLock, 0.32);
+    } else if (hazard.onStrike === "blink") {
+      owner.x = hazard.x; owner.y = hazard.y;
+      this.#obstacles?.resolveCircle(owner, owner.radius);
+      this.#addImpact(owner.x, owner.y, true);
+    }
+  }
+
+  #advanceDash(enemy, deltaTime, world) {
+    const dash = enemy.dash;
+    dash.t += deltaTime;
+    const progress = Math.min(1, dash.t / dash.duration);
+    enemy.x = Math.max(enemy.radius, Math.min(world.width - enemy.radius, dash.x0 + (dash.x1 - dash.x0) * progress));
+    enemy.y = Math.max(enemy.radius, Math.min(world.height - enemy.radius, dash.y0 + (dash.y1 - dash.y0) * progress));
+    if (progress >= 1) {
+      enemy.dash = null;
+      this.#addImpact(enemy.x, enemy.y, true);
+    }
   }
 
   // Empurra vizinhos que se sobrepõem (grade espacial; custo linear).
@@ -597,12 +651,14 @@ export class EnemyManager {
     for (const orb of this.#xpOrbs) if (inView(view, orb.x, orb.y, 20)) this.#renderOrb(ctx, orb);
     for (const core of this.#cores) if (inView(view, core.x, core.y, 40)) drawCore(ctx, core);
     const time = performance.now() / 1000;
+    this.#hazards.renderGround(ctx, view, time);
     for (const drop of this.#drops) if (inView(view, drop.x, drop.y, 60)) drawDropMarker(ctx, drop, time);
   }
 
   renderAirLayer(ctx, view = null) {
     for (const projectile of this.#projectiles) this.#renderProjectile(ctx, projectile);
     for (const impact of this.#impacts) if (inView(view, impact.x, impact.y, 80)) drawImpact(ctx, impact);
+    this.#hazards.renderAir(ctx, view);
     // O rastro vem de cima e da direita: folga maior para não sumir na borda.
     for (const drop of this.#drops) if (inView(view, drop.x, drop.y - 150, 260)) drawDropStreak(ctx, drop);
   }
@@ -645,6 +701,8 @@ export class EnemyManager {
       e: this.#enemies.filter((enemy) => !enemy.removed && (enemy.type === "boss" || near(enemy.x, enemy.y))).map((enemy) => enemy.netState),
       d: this.#drops.filter((drop) => near(drop.x, drop.y)).map((drop) => [drop.id, Math.round(drop.x), Math.round(drop.y), Math.round(drop.timer * 100) / 100, Math.round(drop.duration * 100) / 100, drop.horde ? 1 : 0, drop.elite ? 1 : 0]),
       cr: this.#cores.map((core) => [Math.round(core.x), Math.round(core.y)]),
+      hd: this.#hazards.netState,
+      bc: this.#bossCast ? [this.#bossCast.name, Math.round(this.#bossCast.timer * 10) / 10] : null,
       cc: this.#coresCollected,
       hm: this.#hordeMarkers.map((marker) => [Math.round(marker.x), Math.round(marker.y), Math.round(marker.timer * 10) / 10]),
       hz: this.#hordes,
@@ -705,6 +763,8 @@ export class EnemyManager {
       this.#cores = state.cr.map(([x, y], index) => ({ x: Number(x) || 0, y: Number(y) || 0, phase: previous[index]?.phase ?? Math.random() * 6 }));
     }
     if (Number.isFinite(state.cc)) this.#coresCollected = state.cc;
+    this.#hazards.applyNetState(state.hd);
+    this.#bossCast = Array.isArray(state.bc) ? { name: String(state.bc[0]), timer: Number(state.bc[1]) || 0 } : null;
     if (Array.isArray(state.hm)) {
       this.#hordeMarkers = state.hm.map(([x, y, timer]) => ({ x: Number(x) || 0, y: Number(y) || 0, timer: Math.max(0, Number(timer) || 0) }));
     }
@@ -739,6 +799,8 @@ export class EnemyManager {
     }
     for (const orb of this.#xpOrbs) orb.phase += deltaTime * 3;
     for (const core of this.#cores) core.phase += deltaTime * 3;
+    this.#hazards.advanceNet(deltaTime);
+    if (this.#bossCast) this.#bossCast.timer = Math.max(0, this.#bossCast.timer - deltaTime);
     for (const drop of this.#drops) {
       drop.timer -= deltaTime;
       if (drop.timer > 0) continue;
@@ -773,7 +835,11 @@ export class EnemyManager {
       ...base,
       bossWave: isBossWave(base.wave),
       bossTitle: bossTitle(base.wave),
-      boss: boss ? { health: boss.health, maxHealth: boss.maxHealth, phaseTwo: boss.phaseTwo } : null,
+      boss: boss ? {
+        health: boss.health, maxHealth: boss.maxHealth, phaseTwo: boss.phaseTwo,
+        rgb: BOSS_ROSTER[boss.variant]?.rgb ?? "243,107,117",
+        cast: this.#bossCast?.timer > 0 ? this.#bossCast.name : null,
+      } : null,
       maxWaves: MAX_WAVES,
       hordes: this.#hordes,
       hordeMarkers: this.#hordeMarkers,

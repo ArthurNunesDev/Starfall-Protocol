@@ -8,7 +8,7 @@ import { createWorld, DEFAULT_MAP, DEFAULT_MAP_SIZE, resolveMap, resolveMapSize 
 import { loadSoldierAssets } from "./SoldierSprite.js";
 import { loadEnemyAssets } from "./EnemySprite.js";
 import { EnemyManager } from "./EnemyManager.js";
-import { AugmentLoadout } from "./Augments.js";
+import { AugmentLoadout, LEVEL_HEALTH } from "./Augments.js";
 import { Enemy } from "./Enemy.js";
 import { augmentPicker } from "../ui/AugmentPicker.js";
 import { pauseMenu } from "../ui/PauseMenu.js";
@@ -158,6 +158,9 @@ export class Game {
       if (this.#pendingExperience) this.#enemies.restoreExperience(this.#pendingExperience);
     }
     this.#pendingExperience = null;
+    // Vida já com o bônus do nível (partida retomada) e cheia no começo.
+    this.#augments.apply(this.#player, this.#abilities, this.#enemies?.level ?? 1);
+    this.#player.heal(this.#player.maxHealth);
     this.#renderer.resize();
 
     if (this.#pendingCamera) {
@@ -295,8 +298,9 @@ export class Game {
       if (this.#remote) this.#sendSnapshot(deltaTime);
       return;
     }
-    this.#augments.apply(this.#player, this.#abilities);
-    if (this.#remote) this.#remote.augments.apply(this.#remote.player, this.#remote.abilities);
+    const squadLevel = this.#enemies?.level ?? 1;
+    this.#augments.apply(this.#player, this.#abilities, squadLevel);
+    if (this.#remote) this.#remote.augments.apply(this.#remote.player, this.#remote.abilities, squadLevel);
     const localAlive = this.#player.health > 0;
     if (localAlive) {
       this.#player.update(this.#input, deltaTime, this.#world);
@@ -336,6 +340,14 @@ export class Game {
     if (levelUps > 0) {
       this.#augments.addLevels(levelUps);
       remote?.augments.addLevels(levelUps);
+      // Cada nível: +10 de vida máxima, que já chega cheia.
+      const level = this.#enemies?.level ?? 1;
+      this.#augments.apply(this.#player, this.#abilities, level);
+      this.#player.heal(LEVEL_HEALTH * levelUps);
+      if (remote) {
+        remote.augments.apply(remote.player, remote.abilities, level);
+        remote.player.heal(LEVEL_HEALTH * levelUps);
+      }
     }
     // Núcleo Estelar recolhido (elite): escolha extra para cada operador.
     const bonusPicks = this.#enemies?.takeBonusPicks() ?? 0;
@@ -488,10 +500,12 @@ export class Game {
     // Efeitos de abate (cura, explosão) são de quem acertou por último.
     if (enemy.lastHitBy === "guest" && this.#remote) this.#remote.augments.onKill(enemy, this.#remote.player, this.#enemies);
     else this.#augments.onKill(enemy, this.#player, this.#enemies);
-    // Derrubar um chefe dá uma rerrolagem extra para cada operador.
+    // Derrubar um chefe dá uma rerrolagem e uma escolha extra com carta Prismática garantida.
     if (enemy.type === "boss") {
       this.#augments.grantReroll();
       this.#remote?.augments.grantReroll();
+      this.#augments.addBonus(1, "boss");
+      this.#remote?.augments.addBonus(1, "boss");
     }
   };
 

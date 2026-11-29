@@ -108,7 +108,8 @@ export class Pet {
         this.#moveTo(this.#home(player), 360, deltaTime);
         if (alive && this.timer <= 0) {
           this.timer = [7, 5.5, 4, 3.2][this.rank - 1];
-          ctx.heal(1);
+          // Cura 5% da vida máxima (a vida cresce a cada nível).
+          ctx.heal(Math.max(1, (player.maxHealth ?? 10) * 0.05));
           ctx.effect("heal", player.x, player.y, this.x, this.y, 30, 0.6, this.info.rgb);
           this.flash = 0.3;
         }

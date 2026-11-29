@@ -34,14 +34,13 @@ const ENEMY_TABLE = Object.freeze([
   { type: "bloater", from: 26, weight: (wave) => Math.min(0.2, 0.05 + (wave - 26) * 0.004) },
 ]);
 
+import { bossName } from "./bosses.js";
+
 export function isBossWave(wave) { return wave % BOSS_EVERY === 0; }
 export function bossNumber(wave) { return Math.floor(wave / BOSS_EVERY); }
 
-const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX"];
-export function bossTitle(wave) {
-  const number = bossNumber(wave);
-  return `COLOSSO ${ROMAN[number] ?? number}`;
-}
+// Cada wave de chefe traz um chefe diferente, com nome próprio (ver bosses.js).
+export function bossTitle(wave) { return bossName(wave); }
 
 // Tamanho e ritmo de cada wave.
 //   quota: inimigos da wave · maxAlive: vivos ao mesmo tempo

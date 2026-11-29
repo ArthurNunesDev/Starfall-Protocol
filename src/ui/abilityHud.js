@@ -299,11 +299,10 @@ export class AbilityHud {
     const color = ratio > 0.35 ? "#5fe0b6" : ratio > 0.2 ? "#f2b45c" : "#f2626e";
     ctx.fillStyle = color; ctx.fillRect(x + 2, barY + 2, Math.round((width - 4) * ratio), 8);
     ctx.fillStyle = "rgba(255, 255, 255, .35)"; ctx.fillRect(x + 2, barY + 2, Math.round((width - 4) * ratio), 2);
-    // Marcas de cada ponto de vida (até 20), para ler a vida sem números.
-    if (maxHealth <= 20) {
-      ctx.fillStyle = "rgba(6, 10, 22, .9)";
-      for (let i = 1; i < maxHealth; i += 1) ctx.fillRect(Math.round(x + 2 + ((width - 4) * i) / maxHealth), barY + 2, 1, 8);
-    }
+    // Marcas na barra: uma por ponto de vida até 20; depois, uma a cada 10.
+    const step = maxHealth <= 20 ? 1 : maxHealth <= 400 ? 10 : 50;
+    ctx.fillStyle = "rgba(6, 10, 22, .9)";
+    for (let i = step; i < maxHealth; i += step) ctx.fillRect(Math.round(x + 2 + ((width - 4) * i) / maxHealth), barY + 2, 1, 8);
     pixelBorder(ctx, x, barY, width, 12, "rgba(232, 247, 255, .28)");
     // Escudo
     if (shield > 0) {

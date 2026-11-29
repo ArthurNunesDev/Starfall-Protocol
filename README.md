@@ -203,8 +203,24 @@ Os controles apertam "teclas virtuais" na mesma entrada do teclado, então funci
 
 A cada nível a partida pausa e aparecem **3 cartas de aprimoramento** para escolher (clique, toque ou teclas **1**, **2** e **3**). A ideia vem dos aumentos do modo Arena e de jogos de sobrevivência por ondas (`src/core/Augments.js`, `src/ui/AugmentPicker.js`).
 
-- **Raridades:** Prata, Ouro, Prismático, **Estelar** (a mais forte, com céu estrelado na carta) e a carta especial de **Evolução da Arma**. Quanto maior o nível, maior a chance de cartas raras; a cada 5 níveis uma carta é sempre Prismática e a cada 10, Estelar. Se a raridade sorteada já acabou, a carta desce para a próxima (Estelar → Prismático → Ouro → Prata).
+- **Raridades:** Prata, Ouro, Prismático, **Estelar** (a mais forte, com céu estrelado na carta) e a carta especial de **Evolução da Arma**. Cartas raras são raras de verdade: Ouro começa em 12% (até 30%), Prismático em 1% (até 9%) e Estelar só aparece depois do nível 10 (até 2,5%). Garantidas: uma Prismática a cada 10 níveis e na escolha extra de cada chefe derrotado, e uma Estelar a cada 20 níveis. Se a raridade sorteada já acabou, a carta desce para a próxima (Estelar → Prismático → Ouro → Prata).
 - **Rerrolar:** troca as 3 cartas (tecla **R**). Começa com 3 rerrolagens; cada chefe derrotado e o Trevo Quântico dão mais (até 5).
+- **Vida por nível:** cada nível do esquadrão dá **+10 de vida máxima**, que já chega cheia (10 no nível 1, 100 no nível 10).
+- **Aprimoramentos de vida:**
+
+| Aprimoramento | Raridade | Tipo | Efeito |
+| --- | --- | --- | --- |
+| Placas Reforçadas | Prata | Vida fixa | +10 de vida máxima e cura 10 (até 5 níveis) |
+| Kit Médico | Prata | Cura imediata | Cura 35% da vida e +5 de vida máxima (até 3) |
+| Nanorreparo | Prata | Regeneração | 0,5% da vida máxima por segundo por nível |
+| Sifão Vital | Ouro | Cura por abate | 1 de vida por abate por nível |
+| Sangue Titânico | Ouro | Troca | +30 de vida máxima, −6% de velocidade (até 2) |
+| Coração Reserva | Ouro | Emergência | Abaixo de 30% da vida, cura 40% de uma vez (a cada 40 s) |
+| Medula Regenerativa | Ouro | Repouso | Depois de 3 s sem dano, regenera 3% (5% no nível 2) por segundo |
+| Núcleo Colossal | Prismático | Vida + regeneração | +40 de vida máxima e 1% por segundo |
+| Hipertrofia Estelar | Prismático | Crescimento | +25% de vida máxima e +0,5 por abate, para sempre (até +80) |
+| Coração Estelar | Prismático | Por wave | +30 de vida máxima e vida cheia a cada wave |
+| Avatar Imortal | Estelar | Tudo junto | +60 de vida máxima, −25% de dano e 2% por segundo |
 - **Acúmulo:** a maioria pode ser escolhida mais de uma vez; a carta mostra o nível que vai ganhar e o total somado.
 - **Sinergias:** cada carta pertence a um ou mais elementos. Juntar cartas diferentes do mesmo elemento ativa bônus extras, mostrados na própria carta ("FOGO 2/2 — ativa…") e na faixa de sinergias:
 
@@ -378,15 +394,27 @@ Os sprites são desenhados por código na **forja de sprites** (`tools/sprite-fo
 - **Waves (`src/core/WaveDirector.js`):** 100 waves com anúncio (3 s), combate e intervalo (6 s). A quantidade de inimigos cresce de forma **exponencial**: 26 na primeira wave e +12% a cada wave (≈ 56 na 6ª, 112 na 12ª, até 420), e o limite de vivos ao mesmo tempo sobe junto (24 → 150). Um terço da wave cai logo no começo (leva de abertura); o resto chega em grupos cada vez maiores. A wave termina quando todos são derrotados; se passar de 75 s, ela avança sozinha e quem sobrou continua na arena (a pressão acumula).
 - **Hordas:** a partir da wave 2 (fora das waves de chefe), a cada ~17 s (até 8 s nas waves altas) uma horda de 7 a 30 inimigos, quase todos Brutes, cai junta num ponto a 430–820 de um operador. O aviso no chão é âmbar e maior, toca um alarme, aparece "HORDA CAINDO" no topo e setas na borda da tela apontam para ela.
 - **Desbloqueio de mobs:** Brute desde a wave 1; Spitter entra na 4; Crawler na 16; Bloater na 26, cada um com chance crescente de aparecer.
-- **Chefes:** a cada 5 waves aparece um chefe (Colosso I, II, III…), no canto mais distante do esquadrão. A wave só termina quando ele cai, e cada chefe tem 55% mais vida e 15% mais dano que o anterior. Uma barra de vida aparece no alto da tela.
+- **Chefes (`src/core/bosses.js`):** a cada 5 waves aparece um chefe diferente, com nome, cor, tamanho e golpes próprios, no canto mais distante do esquadrão. A chegada mostra o nome grande na cor dele. A wave só termina quando ele cai, e cada aparição tem 55% mais vida e 15% mais dano que a anterior. Depois do sexto a lista recomeça com os chefes **ascendidos**.
+
+| Wave | Chefe | Golpes especiais |
+| --- | --- | --- |
+| 5 | **Vorgath, o Devorador de Estrelas** | Chuva de Estrelas Mortas, Investida do Devorador, Colapso Estelar |
+| 10 | **Kryxis, a Rainha da Colmeia** | Chamado da Colmeia (crias caem do céu), Chuva Ácida (poças), Sopro Corrosivo (cone), Bote da Rainha |
+| 15 | **Magmor, o Coração da Forja** | Anéis de Magma (anéis em sequência), Erupção (poças de lava), Avalanche de Brasa |
+| 20 | **Glaciarca, a Imperatriz do Gelo** | Lanças de Gelo (raios em cruz), Granizo Eterno, Campo Glacial |
+| 25 | **Nyxalor, o Arauto do Vazio** | Salto do Vazio (teleporte), Grade do Vazio, Implosão Sombria, Ecos do Abismo |
+| 30 | **Ômega-9, o Executor Orbital** | Bombardeio Orbital (persegue você), Malha de Lasers, Protocolo Cruz, Reforços Sintéticos |
+
+- **Golpes marcados (`src/core/hazards.js`):** todo golpe especial desenha no chão a área exata (círculo, linha, cone ou anel) antes de acertar. A marca vai se enchendo e pisca em branco no último instante; quem sai dela a tempo não leva dano. Algumas áreas viram poças que ferem a cada 0,5 s. O nome do golpe aparece embaixo da barra do chefe. No enfurecido (metade da vida) os golpes vêm mais rápido e maiores. Os **elites** também têm um golpe marcado: o Brute salta onde você está, o Spitter dispara artilharia e o Crawler dá uma investida.
 - **HUD de wave:** painel fixo no alto, ao centro, com o número da wave, quantos inimigos faltam (ou "derrote o chefe") e a contagem do intervalo.
 - **Minimapa:** no canto superior direito, a arena inteira com as estruturas, a área que a câmera mostra, inimigos (vermelho; Spitters em laranja; grandes e elites maiores, elites em dourado; aliados reanimados em verde), quedas a caminho piscando, hordas com anel âmbar, o chefe como um losango vermelho pulsando, você em ciano e o aliado em amarelo. Dá para desligar nas configurações.
-- **Seta do chefe:** com o Colosso fora da tela, uma seta vermelha maior na borda aponta para ele, com "CHEFE" e a distância.
+- **Seta do chefe:** com o chefe fora da tela, uma seta vermelha maior na borda aponta para ele, com "CHEFE" e a distância.
+- **Escolha extra de chefe:** derrotar um chefe dá uma escolha extra de aprimoramento com uma carta Prismática garantida (e uma rerrolagem).
 - **Elites e Núcleos Estelares:** a partir da wave 3, de 2,5% a 6% dos inimigos que caem são elites (aviso dourado no chão, aura dourada, 3,5× vida, +30% de dano, 20% maiores, barra de vida sempre visível). Ao cair, o elite solta um **Núcleo Estelar**: recolher dá uma escolha extra de aprimoramento para o esquadrão (com mais chance de cartas raras) e cura 2 de vida. A ideia vem dos órgãos que se tira dos inimigos no Bioprototype.
 - **Experiência:** inimigos derrotados soltam bolinhas pequenas de XP (mais bolinhas nos inimigos fortes, 16 no chefe). Perto do operador elas são puxadas como um ímã; no intervalo entre waves, todas vêm sozinhas. Cada nível vale uma escolha de aprimoramento (veja abaixo).
 - **Spawn pelo mapa inteiro (`src/core/enemyDrops.js`):** cada inimigo cai do céu como uma estrela, num ponto sorteado entre três tipos: em volta do esquadrão, logo fora da tela (40%); à vista, a 300–560 de distância (25%); ou em qualquer lugar da arena (35%). Nada cai a menos de 260 de um operador, dentro de estruturas ou em áreas fechadas. Antes da queda aparece uma marca vermelha no chão (~1 s), depois o rastro da estrela e o impacto; o inimigo chega atordoado por 0,35 s.
 - **Multidões:** inimigos vizinhos se afastam um pouco (grade espacial, custo linear), então hordas ficam espalhadas em vez de empilhadas. Inimigos longe recalculam a rota a cada poucos quadros, só o que está na tela é desenhado e, no co-op, o convidado só recebe os inimigos a até 1500 dele. Com mais de 24 inimigos na tela, as barras de vida escondem o texto "vida / máx.".
-- **Experiência por nível:** 10, 14, 19, 24, 29… (6 + 4 × nível + nível² ⁄ 8): os primeiros níveis vêm rápido para encarar as levas maiores.
+- **Experiência por nível:** 30, 46, 64, 84, 107… 312 no nível 10 (20 × 1,3^(nível − 1) + 10 × nível). Cada nível custa 30% mais que o anterior, então subir fica cada vez mais difícil.
 - O operador possui 100 pontos de integridade, janela curta de invulnerabilidade após receber dano, HUD de vida/tempo/ameaças/eliminação e tela de derrota com reinício.
 - O Fuzil de Pulso começa com 1 de dano por disparo, cadência de 1,5 segundo e alcance de aquisição de 300 unidades. O cursor prioriza o inimigo apontado quando ele está dentro do alcance; caso contrário, o disparo automático seleciona o inimigo mais próximo ao alcance. Eliminações são registradas no perfil e liberam o Arsenal.
 - Os atlases JSON controlam os eventos de impacto das animações; as spritesheets são carregadas e validadas antes da partida.

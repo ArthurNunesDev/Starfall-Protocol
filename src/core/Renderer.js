@@ -3,6 +3,7 @@ import { AbilityHud, abilityIconUrl, normalizeSlots, slotStatus } from "../ui/ab
 import { observeGameFrame } from "../audio/gameSounds.js";
 import { AUGMENT_ICONS } from "./augmentIcons.js";
 import { RARITIES } from "./Augments.js";
+import { bossForWave } from "./bosses.js";
 import { settings } from "./Settings.js";
 import { WORLD } from "./World.js";
 import { createMapStructures, renderMapStructures } from "./MapStructures.js";
@@ -700,35 +701,47 @@ export class Renderer {
     const x = (this.#width - width) / 2;
     const y = (touchHud.active ? 44 : 10) + 66;
     const ratio = Math.max(0, Math.min(1, info.boss.health / Math.max(1, info.boss.maxHealth)));
+    const rgb = info.boss.rgb ?? "243,107,117";
+    const [name] = String(info.bossTitle ?? "").split(", ");
     ctx.save();
     ctx.fillStyle = "rgba(3, 8, 16, .72)";
     ctx.fillRect(x - 10, y - 13, width + 20, 46);
     ctx.textAlign = "center";
     ctx.font = "700 12px Rajdhani, sans-serif";
-    ctx.fillStyle = "#ffb3b9";
+    ctx.fillStyle = `rgb(${rgb})`;
     ctx.shadowColor = "#050b16";
     ctx.shadowBlur = 6;
-    ctx.fillText(`${info.bossTitle}${info.boss.phaseTwo ? "  ·  ENFURECIDO" : ""}`, this.#width / 2, y);
+    ctx.fillText(`${name}${info.boss.phaseTwo ? "  ·  ENFURECIDO" : ""}`, this.#width / 2, y);
     ctx.shadowBlur = 0;
     ctx.fillStyle = "rgba(3, 8, 16, .9)";
     ctx.fillRect(x, y + 6, width, 9);
-    ctx.fillStyle = info.boss.phaseTwo ? "#ff5d6c" : "#f36b75";
+    ctx.fillStyle = `rgba(${rgb}, ${info.boss.phaseTwo ? 1 : 0.85})`;
     ctx.fillRect(x, y + 6, width * ratio, 9);
     ctx.fillStyle = "rgba(255, 255, 255, .25)";
     ctx.fillRect(x, y + 6, width * ratio, 2);
     ctx.fillStyle = "rgba(5, 11, 22, .7)";
     for (let i = 1; i < 10; i += 1) ctx.fillRect(x + (width * i) / 10, y + 6, 1, 9);
-    ctx.strokeStyle = "rgba(255, 179, 185, .6)";
+    ctx.strokeStyle = `rgba(${rgb}, .6)`;
     ctx.strokeRect(x + 0.5, y + 6.5, width - 1, 8);
     ctx.font = "600 9px Rajdhani, sans-serif";
     ctx.fillStyle = "#f3f7ff";
     ctx.fillText(`${Math.ceil(info.boss.health)} / ${Math.ceil(info.boss.maxHealth)}`, this.#width / 2, y + 27);
+    // Nome do golpe que o chefe está soltando (o aviso no chão mostra onde).
+    if (info.boss.cast) {
+      const blink = Math.floor(performance.now() / 150) % 2 === 0;
+      ctx.font = "700 14px Rajdhani, sans-serif";
+      ctx.shadowColor = "rgba(3, 8, 16, .95)";
+      ctx.shadowBlur = 6;
+      ctx.fillStyle = blink ? `rgb(${rgb})` : "#fff4ec";
+      ctx.fillText(`» ${info.boss.cast} «`, this.#width / 2, y + 50);
+    }
     ctx.restore();
   }
 
   #renderWaveAnnouncement(info, remaining) {
     const ctx = this.#context;
     const alpha = Math.min(1, remaining * 2, (3 - remaining) * 3);
+    if (info.bossWave) { this.#renderBossAnnouncement(info, alpha); return; }
     const panelWidth = 280;
     const panelHeight = 66;
     const x = (this.#width - panelWidth) / 2;
@@ -752,6 +765,40 @@ export class Renderer {
     ctx.fillStyle = "#c3d7e5";
     ctx.font = "600 10px Rajdhani, sans-serif";
     ctx.fillText(boss ? `CHEFE: ${info.bossTitle}` : `${info.quota} AMEAÇAS DETECTADAS`, this.#width / 2, y + 49);
+    ctx.restore();
+  }
+
+  // Chegada do chefe: nome grande na cor dele e o título embaixo.
+  #renderBossAnnouncement(info, alpha) {
+    const ctx = this.#context;
+    const [name, rest = ""] = String(info.bossTitle ?? "").split(", ");
+    const rgb = bossForWave(info.wave)?.rgb ?? "243,107,117";
+    const panelWidth = Math.min(520, this.#width - 40);
+    const panelHeight = 92;
+    const x = (this.#width - panelWidth) / 2;
+    const y = Math.max(118, this.#height * 0.22);
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, alpha);
+    ctx.fillStyle = "rgba(14, 4, 10, 0.92)";
+    ctx.fillRect(x, y, panelWidth, panelHeight);
+    ctx.strokeStyle = `rgba(${rgb}, .9)`;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x, y, panelWidth, panelHeight);
+    ctx.fillStyle = `rgb(${rgb})`;
+    ctx.fillRect(x, y, panelWidth, 3);
+    ctx.textAlign = "center";
+    ctx.font = "700 10px Rajdhani, sans-serif";
+    ctx.fillStyle = "#c3d7e5";
+    ctx.fillText(`WAVE ${String(info.wave).padStart(2, "0")}  ·  CHEFE`, this.#width / 2, y + 20);
+    ctx.shadowColor = `rgb(${rgb})`;
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = `rgb(${rgb})`;
+    ctx.font = "700 34px Rajdhani, sans-serif";
+    ctx.fillText(name, this.#width / 2, y + 55);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#e9f1f8";
+    ctx.font = "600 12px Rajdhani, sans-serif";
+    ctx.fillText(rest, this.#width / 2, y + 77);
     ctx.restore();
   }
 
