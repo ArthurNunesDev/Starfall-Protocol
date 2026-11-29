@@ -7,7 +7,7 @@ import { GameSession } from "./GameSession.js";
 import { createWorld, DEFAULT_MAP, DEFAULT_MAP_SIZE, resolveMap, resolveMapSize } from "../data/maps.js";
 import { loadSoldierAssets } from "./SoldierSprite.js";
 import { loadEnemyAssets } from "./EnemySprite.js";
-import { EnemyManager } from "./EnemyManager.js";
+import { EnemyManager, levelDamageMultiplier } from "./EnemyManager.js";
 import { WeaponSystem } from "./WeaponSystem.js";
 import { AbilitySystem } from "./AbilitySystem.js";
 import { SpecialistAbilitySystem } from "./SpecialistAbilitySystem.js";
@@ -15,6 +15,14 @@ import { OPERATORS } from "../data/operators.js";
 import { RemoteInput } from "../net/RemoteInput.js";
 import { createObstacles } from "../maps/obstacles.js";
 import { showMapInfo } from "../ui/mapInfo.js";
+
+// Cada nível do esquadrão cura um pouco os operadores vivos.
+const LEVEL_UP_HEAL = 2;
+
+// Soma o bônus de dano do nível aos modificadores da arma.
+function withLevelBonus(modifiers, level) {
+  return { ...modifiers, damage: (modifiers.damage ?? 1) * levelDamageMultiplier(level) };
+}
 
 // No toque, a mira fica à frente do operador, na direção do joystick.
 const TOUCH_AIM_DISTANCE = 240;
@@ -243,12 +251,19 @@ export class Game {
       ? [...(this.#abilities.worldEffects ?? []), ...(remote.abilities.worldEffects ?? [])]
       : this.#abilities.worldEffects ?? [];
     this.#enemies?.update(players, deltaTime, this.#world, this.#elapsedTime, worldEffects);
+    const levelUps = this.#enemies?.takeLevelUps() ?? 0;
+    if (levelUps > 0) {
+      for (const member of remote ? [this.#player, remote.player] : [this.#player]) {
+        if (member.health > 0) member.health = Math.min(MAX_HEALTH, member.health + LEVEL_UP_HEAL * levelUps);
+      }
+    }
+    const level = this.#enemies?.level ?? 1;
     this.#weapons.update(this.#player, this.#enemies, deltaTime, mouseWorldPosition,
-      localAlive ? this.#abilities.weaponModifiers : { paused: true });
+      localAlive ? withLevelBonus(this.#abilities.weaponModifiers, level) : { paused: true });
     if (remote) {
       const remoteAlive = remote.player.health > 0;
       remote.weapons.update(remote.player, this.#enemies, deltaTime, remote.input.mouseWorldPosition,
-        remoteAlive ? remote.abilities.weaponModifiers : { paused: true });
+        remoteAlive ? withLevelBonus(remote.abilities.weaponModifiers, level) : { paused: true });
       // Se uma habilidade moveu o aliado (teleporte, investida), o convidado precisa
       // adotar a posição do anfitrião: a "época" avisa que a posição dele ficou velha.
       if (Math.hypot(remote.player.x - remote.anchorX, remote.player.y - remote.anchorY) > 0.5) remote.epoch += 1;
@@ -390,8 +405,8 @@ export class Game {
       elapsedTime: this.#elapsedTime,
       enemyCount: this.#enemies?.count ?? 0,
       kills: this.#enemies?.kills ?? 0,
-      wave: this.#enemies?.wave ?? Math.min(100, Math.floor(this.#elapsedTime / 45) + 1),
-      waveTimeRemaining: this.#enemies?.waveTimeRemaining ?? Math.max(0, 45 - (this.#elapsedTime % 45)),
+      wave: this.#enemies?.wave ?? 1,
+      waveInfo: this.#enemies?.waveInfo ?? null,
       waveAnnouncementRemaining: this.#enemies?.announcementRemaining ?? 0,
       experience: this.#enemies?.experienceState ?? null,
       allies: this.#remote ? [{ player: this.#remote.player, weapons: this.#remote.weapons, abilities: this.#remote.abilities, label: "ALIADO" }] : [],

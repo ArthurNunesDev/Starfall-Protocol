@@ -205,12 +205,13 @@ Os sprites são desenhados por código na **forja de sprites** (`tools/sprite-fo
 - **Crawler:** movimentação rápida e ataques corpo a corpo em intervalos menores.
 - **Spitter:** mantém distância do operador e dispara projéteis direcionais.
 - **Bloater:** aproximação seguida de explosão em área.
-- **Waves:** 100 waves com duração fixa de 45 segundos cada. A próxima wave começa automaticamente, sem depender da eliminação de todos os inimigos.
-- **Desbloqueio de mobs:** wave 1 começa apenas com Brute; Spitter entra na 15; Crawler na 35; Bloater na 50. O boss fica desativado nesta etapa.
-- **Escalonamento de spawn:** cada grupo cresce linearmente de 1 inimigo na wave 1 até 100 na wave 100; o intervalo entre grupos diminui de 2 segundos até 0,1 segundo.
-- **Pontos de spawn:** 20 regiões distribuídas em uma grade por toda a arena de 2800 × 2000. Cada inimigo escolhe uma região e recebe uma pequena variação de posição, espalhando os grupos pelo mapa. Não há limite artificial de inimigos ativos.
+- **Waves (`src/core/WaveDirector.js`):** 100 waves com anúncio (3 s), combate e intervalo (6 s). Cada wave tem uma quantidade definida de inimigos (6 na primeira, crescendo a cada wave) que chegam aos poucos, com limite de inimigos vivos ao mesmo tempo. A wave termina quando todos são derrotados; se passar de 75 s, ela avança sozinha para a partida nunca travar.
+- **Desbloqueio de mobs:** Brute desde a wave 1; Spitter entra na 4; Crawler na 16; Bloater na 26, cada um com chance crescente de aparecer.
+- **Chefes:** a cada 5 waves aparece um chefe (Colosso I, II, III…), no canto mais distante do esquadrão. A wave só termina quando ele cai, e cada chefe tem 55% mais vida e 15% mais dano que o anterior. Uma barra de vida aparece no alto da tela.
+- **HUD de wave:** painel fixo no alto, ao centro, com o número da wave, quantos inimigos faltam (ou "derrote o chefe") e a contagem do intervalo.
+- **Experiência:** inimigos derrotados soltam bolinhas pequenas de XP (mais bolinhas nos inimigos fortes, 16 no chefe). Perto do operador elas são puxadas como um ímã; no intervalo entre waves, todas vêm sozinhas. Cada nível dá +5% de dano na arma (até +150%) e cura 2 de vida dos operadores vivos.
+- **Pontos de spawn:** 20 regiões distribuídas em uma grade por toda a arena de 2800 × 2000. Cada inimigo escolhe uma região e recebe uma pequena variação de posição, espalhando os grupos pelo mapa.
 - O operador possui 100 pontos de integridade, janela curta de invulnerabilidade após receber dano, HUD de vida/tempo/ameaças/eliminação e tela de derrota com reinício.
 - O Fuzil de Pulso começa com 1 de dano por disparo, cadência de 1,5 segundo e alcance de aquisição de 300 unidades. O cursor prioriza o inimigo apontado quando ele está dentro do alcance; caso contrário, o disparo automático seleciona o inimigo mais próximo ao alcance. Eliminações são registradas no perfil e liberam o Arsenal.
 - Os atlases JSON controlam os eventos de impacto das animações; as spritesheets são carregadas e validadas antes da partida.
 
-A primeira arma está integrada; novas armas, habilidades manuais, experiência e aprimoramentos continuam como etapas futuras.

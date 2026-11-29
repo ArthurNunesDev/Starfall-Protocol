@@ -1,4 +1,5 @@
 import { touchHud } from "../ui/touchHud.js";
+import { LEVEL_DAMAGE_BONUS as LEVEL_HUD_DAMAGE } from "./EnemyManager.js";
 import { settings } from "./Settings.js";
 import { WORLD } from "./World.js";
 import { createMapStructures, renderMapStructures } from "./MapStructures.js";
@@ -50,7 +51,7 @@ export class Renderer {
     this.#context.setTransform(this.#pixelRatio, 0, 0, this.#pixelRatio, 0, 0);
   }
 
-  render({ world, map, player, enemies, weapons, abilities, camera, experience = null, elapsedTime = 0, enemyCount = 0, kills = 0, wave = 1, waveTimeRemaining = 45, waveAnnouncementRemaining = 0, allies = [], squad = false }) {
+  render({ world, map, player, enemies, weapons, abilities, camera, experience = null, elapsedTime = 0, enemyCount = 0, kills = 0, wave = 1, waveInfo = null, waveAnnouncementRemaining = 0, allies = [], squad = false }) {
     const ctx = this.#context;
     ctx.setTransform(this.#pixelRatio, 0, 0, this.#pixelRatio, 0, 0);
     ctx.clearRect(0, 0, this.#width, this.#height);
@@ -87,7 +88,7 @@ export class Renderer {
     scenery?.renderLights(ctx, world, camera, viewport, performance.now() / 1000);
     ctx.restore();
     scenery?.renderVignette(ctx, this.#width, this.#height, camera, performance.now() / 1000);
-    this.#renderHud({ elapsedTime, enemyCount, kills, wave, waveTimeRemaining, waveAnnouncementRemaining, player, experience, map, operatorId: player?.operatorId, weaponName: weapons?.weapon?.name, abilities: abilities?.hudState ?? null });
+    this.#renderHud({ elapsedTime, enemyCount, kills, wave, waveInfo, waveAnnouncementRemaining, player, experience, map, operatorId: player?.operatorId, weaponName: weapons?.weapon?.name, abilities: abilities?.hudState ?? null });
     if (squad) this.#renderSquadHud(player, allies, camera);
     this.#renderFps();
   }
@@ -276,64 +277,179 @@ export class Renderer {
     }
   }
 
-  #renderHud({ enemyCount, kills, wave, waveTimeRemaining, waveAnnouncementRemaining, player, experience, map, operatorId, weaponName, abilities }) {
+  #renderHud({ elapsedTime, enemyCount, kills, wave, waveInfo, waveAnnouncementRemaining, player, experience, weaponName, abilities }) {
     const ctx = this.#context;
-    const remaining = Math.max(0, Math.ceil(waveTimeRemaining));
-    const minutes = Math.floor(remaining / 60).toString().padStart(2, "0");
-    const seconds = (remaining % 60).toString().padStart(2, "0");
+    const info = waveInfo ?? { wave, phase: "combat", timeLeft: 0, remaining: enemyCount, quota: Math.max(1, enemyCount), bossWave: false, boss: null, maxWaves: 100 };
     ctx.save();
     ctx.textAlign = "left";
     ctx.font = "600 11px Rajdhani, sans-serif";
     ctx.fillStyle = "rgba(121, 234, 255, 0.82)";
     ctx.fillText("ARMAMENTO  ·  " + (weaponName ?? "DESCONHECIDO").toLocaleUpperCase("pt-BR"), 20, this.#height - 18);
-    if (experience) {
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#8ceeff";
-      ctx.font = "700 11px Rajdhani, sans-serif";
-      ctx.fillText(`NÍVEL ${experience.level}  ·  XP ${experience.current}/${experience.required}  ·  x${experience.multiplier}`, 20, 54);
-      ctx.fillStyle = "rgba(4, 13, 25, .9)";
-      ctx.fillRect(20, 62, 170, 5);
-      ctx.fillStyle = "#65e8ff";
-      ctx.fillRect(20, 62, 170 * Math.max(0, Math.min(1, experience.current / experience.required)), 5);
-    }
+    if (experience) this.#renderExperience(experience);
     if (player?.totalShield > 0) {
+      ctx.font = "700 11px Rajdhani, sans-serif";
       ctx.fillStyle = player.emergencyShield > 0 ? "#ffd170" : "#75eaff";
       ctx.fillText("ESCUDO  " + Math.ceil(player.totalShield), 20, 30);
     }
+    const total = Math.max(0, Math.floor(elapsedTime));
     ctx.textAlign = "right";
+    ctx.font = "700 11px Rajdhani, sans-serif";
     ctx.fillStyle = "#a9bdcf";
-    ctx.fillText(`WAVE  ${String(wave).padStart(2, "0")} / 100   //   ${minutes}:${seconds}`, this.#width - 20, 30);
-    ctx.fillText(`AMEAÇAS  ${enemyCount}   //   ELIMINAÇÕES  ${kills}`, this.#width - 20, 70);
-    if (waveAnnouncementRemaining > 0) this.#renderWaveAnnouncement(wave, waveAnnouncementRemaining);
+    // Abaixo do botão de tela cheia, que ocupa o canto superior direito.
+    const statsY = touchHud.active ? 30 : 76;
+    ctx.fillText(`TEMPO  ${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`, this.#width - 20, statsY);
+    ctx.fillText(`ELIMINAÇÕES  ${kills}`, this.#width - 20, statsY + 18);
+    this.#renderWavePanel(info);
+    if (info.boss) this.#renderBossBar(info);
+    if (waveAnnouncementRemaining > 0) this.#renderWaveAnnouncement(info, waveAnnouncementRemaining);
+    if (experience?.levelUpTimer > 0) this.#renderLevelUp(experience);
     this.#renderAbilityHud(abilities);
     ctx.restore();
   }
 
-  #renderWaveAnnouncement(wave, remaining) {
+  #renderExperience(experience) {
+    const ctx = this.#context;
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#8ceeff";
+    ctx.font = "700 11px Rajdhani, sans-serif";
+    const bonus = Math.round((experience.damageBonus ?? 0) * 100);
+    ctx.fillText(`NÍVEL ${experience.level}  ·  XP ${experience.current}/${experience.required}${bonus > 0 ? `  ·  +${bonus}% DANO` : ""}`, 20, 54);
+    ctx.fillStyle = "rgba(4, 13, 25, .9)";
+    ctx.fillRect(20, 62, 170, 5);
+    ctx.fillStyle = "#65e8ff";
+    ctx.fillRect(20, 62, 170 * Math.max(0, Math.min(1, experience.current / experience.required)), 5);
+  }
+
+  // Painel fixo no alto, ao centro: número da wave e quanto falta para terminá-la.
+  #renderWavePanel(info) {
+    const ctx = this.#context;
+    const width = Math.min(250, this.#width - 40);
+    const height = 44;
+    const x = (this.#width - width) / 2;
+    const y = touchHud.active ? 44 : 10;
+    const accent = info.bossWave ? "243, 107, 117" : "105, 229, 245";
+    ctx.save();
+    ctx.fillStyle = "rgba(3, 10, 21, .82)";
+    ctx.fillRect(x, y, width, height);
+    ctx.strokeStyle = `rgba(${accent}, .55)`;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
+    ctx.textAlign = "left";
+    ctx.font = "700 17px Rajdhani, sans-serif";
+    ctx.fillStyle = info.bossWave ? "#ff9aa2" : "#9af3ff";
+    const label = `WAVE ${String(info.wave).padStart(2, "0")}`;
+    ctx.fillText(label, x + 12, y + 20);
+    const labelWidth = ctx.measureText(label).width;
+    ctx.font = "600 10px Rajdhani, sans-serif";
+    ctx.fillStyle = "#7f93a6";
+    ctx.fillText(`/ ${info.maxWaves ?? 100}`, x + 18 + labelWidth, y + 20);
+    ctx.textAlign = "right";
+    ctx.font = "700 10px Rajdhani, sans-serif";
+    let status;
+    let ratio;
+    if (info.phase === "intro") {
+      status = info.bossWave ? "CHEFE A CAMINHO" : "PREPARE-SE";
+      ratio = 0;
+    } else if (info.phase === "break") {
+      status = info.timeLeft > 0 ? `CONCLUÍDA · PRÓXIMA EM ${Math.ceil(info.timeLeft)}s` : "TODAS AS WAVES CONCLUÍDAS";
+      ratio = 1;
+    } else {
+      status = info.boss ? "DERROTE O CHEFE" : `RESTAM ${info.remaining}`;
+      ratio = 1 - info.remaining / Math.max(1, info.quota);
+    }
+    ctx.fillStyle = info.phase === "break" ? "#79e8c5" : info.bossWave ? "#ffb3b9" : "#d8e8f4";
+    ctx.fillText(status, x + width - 12, y + 19);
+    ctx.fillStyle = "rgba(255, 255, 255, .08)";
+    ctx.fillRect(x + 12, y + 29, width - 24, 5);
+    ctx.fillStyle = info.phase === "break" ? "#79e8c5" : `rgb(${accent})`;
+    ctx.fillRect(x + 12, y + 29, (width - 24) * Math.max(0, Math.min(1, ratio)), 5);
+    if (info.phase === "combat" && !info.boss && info.timeLeft < 15) {
+      ctx.textAlign = "center";
+      ctx.font = "600 9px Rajdhani, sans-serif";
+      ctx.fillStyle = "#ffcf7a";
+      ctx.fillText(`AVANÇA SOZINHA EM ${Math.ceil(info.timeLeft)}s`, this.#width / 2, y + height + 11);
+    }
+    ctx.restore();
+  }
+
+  #renderBossBar(info) {
+    const ctx = this.#context;
+    const width = Math.min(460, this.#width - 60);
+    const x = (this.#width - width) / 2;
+    const y = (touchHud.active ? 44 : 10) + 66;
+    const ratio = Math.max(0, Math.min(1, info.boss.health / Math.max(1, info.boss.maxHealth)));
+    ctx.save();
+    ctx.fillStyle = "rgba(3, 8, 16, .72)";
+    ctx.fillRect(x - 10, y - 13, width + 20, 46);
+    ctx.textAlign = "center";
+    ctx.font = "700 12px Rajdhani, sans-serif";
+    ctx.fillStyle = "#ffb3b9";
+    ctx.shadowColor = "#050b16";
+    ctx.shadowBlur = 6;
+    ctx.fillText(`${info.bossTitle}${info.boss.phaseTwo ? "  ·  ENFURECIDO" : ""}`, this.#width / 2, y);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "rgba(3, 8, 16, .9)";
+    ctx.fillRect(x, y + 6, width, 9);
+    ctx.fillStyle = info.boss.phaseTwo ? "#ff5d6c" : "#f36b75";
+    ctx.fillRect(x, y + 6, width * ratio, 9);
+    ctx.fillStyle = "rgba(255, 255, 255, .25)";
+    ctx.fillRect(x, y + 6, width * ratio, 2);
+    ctx.fillStyle = "rgba(5, 11, 22, .7)";
+    for (let i = 1; i < 10; i += 1) ctx.fillRect(x + (width * i) / 10, y + 6, 1, 9);
+    ctx.strokeStyle = "rgba(255, 179, 185, .6)";
+    ctx.strokeRect(x + 0.5, y + 6.5, width - 1, 8);
+    ctx.font = "600 9px Rajdhani, sans-serif";
+    ctx.fillStyle = "#f3f7ff";
+    ctx.fillText(`${Math.ceil(info.boss.health)} / ${Math.ceil(info.boss.maxHealth)}`, this.#width / 2, y + 27);
+    ctx.restore();
+  }
+
+  #renderLevelUp(experience) {
+    const ctx = this.#context;
+    const remaining = experience.levelUpTimer;
+    const alpha = Math.min(1, remaining * 2, (2.6 - remaining) * 4);
+    const y = this.#height * 0.62;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, alpha);
+    ctx.textAlign = "center";
+    ctx.shadowColor = "#48dff5";
+    ctx.shadowBlur = 14;
+    ctx.font = "700 20px Rajdhani, sans-serif";
+    ctx.fillStyle = "#9af3ff";
+    ctx.fillText(`NÍVEL ${experience.level}`, this.#width / 2, y - (2.6 - remaining) * 6);
+    ctx.shadowBlur = 0;
+    ctx.font = "700 10px Rajdhani, sans-serif";
+    ctx.fillStyle = "#79e8c5";
+    ctx.fillText(`+${Math.round(LEVEL_HUD_DAMAGE * 100)}% DANO DA ARMA  ·  +2 VIDA`, this.#width / 2, y + 16 - (2.6 - remaining) * 6);
+    ctx.restore();
+  }
+
+  #renderWaveAnnouncement(info, remaining) {
     const ctx = this.#context;
     const alpha = Math.min(1, remaining * 2, (3 - remaining) * 3);
-    const panelWidth = 260;
+    const panelWidth = 280;
     const panelHeight = 66;
     const x = (this.#width - panelWidth) / 2;
-    const y = Math.max(82, this.#height * 0.2);
+    const y = Math.max(118, this.#height * 0.24);
+    const boss = info.bossWave;
 
     ctx.save();
     ctx.globalAlpha = Math.max(0, alpha);
-    ctx.fillStyle = "rgba(3, 12, 25, 0.88)";
+    ctx.fillStyle = boss ? "rgba(30, 6, 12, 0.9)" : "rgba(3, 12, 25, 0.88)";
     ctx.fillRect(x, y, panelWidth, panelHeight);
-    ctx.strokeStyle = "rgba(105, 229, 245, 0.8)";
+    ctx.strokeStyle = boss ? "rgba(243, 107, 117, .9)" : "rgba(105, 229, 245, 0.8)";
     ctx.lineWidth = 1.5;
     ctx.strokeRect(x, y, panelWidth, panelHeight);
     ctx.textAlign = "center";
-    ctx.shadowColor = "#48dff5";
+    ctx.shadowColor = boss ? "#f36b75" : "#48dff5";
     ctx.shadowBlur = 16;
-    ctx.fillStyle = "#9af3ff";
+    ctx.fillStyle = boss ? "#ffb3b9" : "#9af3ff";
     ctx.font = "700 25px Rajdhani, sans-serif";
-    ctx.fillText(`WAVE ${String(wave).padStart(2, "0")}`, this.#width / 2, y + 30);
+    ctx.fillText(`WAVE ${String(info.wave).padStart(2, "0")}`, this.#width / 2, y + 30);
     ctx.shadowBlur = 0;
     ctx.fillStyle = "#c3d7e5";
     ctx.font = "600 10px Rajdhani, sans-serif";
-    ctx.fillText("NOVA ONDA DE AMEAÇAS", this.#width / 2, y + 49);
+    ctx.fillText(boss ? `CHEFE: ${info.bossTitle}` : `${info.quota} AMEAÇAS DETECTADAS`, this.#width / 2, y + 49);
     ctx.restore();
   }
 

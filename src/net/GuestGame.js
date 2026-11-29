@@ -167,7 +167,7 @@ export class GuestGame {
       enemyCount: enemies?.count ?? 0,
       kills: enemies?.kills ?? 0,
       wave: enemies?.wave ?? 1,
-      waveTimeRemaining: enemies?.waveTimeRemaining ?? 45,
+      waveInfo: enemies?.waveInfo ?? null,
       waveAnnouncementRemaining: enemies?.announcementRemaining ?? 0,
       experience: enemies?.experienceState ?? null,
       allies: [{ player: this.#ally.player, weapons: this.#ally.weapons, abilities: this.#ally.abilities, label: "ALIADO" }],

@@ -63,6 +63,7 @@ jobs:
           test -f src/ui/mapInfo.js
           test -f src/ui/SettingsScreen.js
           test -f src/core/Settings.js
+          test -f src/core/WaveDirector.js
           test -f src/ui/TouchControls.js
           test -f src/ui/touchHud.js
           test -f styles/touch.css

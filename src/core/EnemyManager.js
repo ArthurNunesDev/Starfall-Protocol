@@ -1,17 +1,32 @@
 import { Enemy } from "./Enemy.js";
+import { WaveDirector, WAVE_PHASES, bossNumber, bossTitle, isBossWave, pickEnemyType, MAX_WAVES } from "./WaveDirector.js";
 
-const WAVE_DURATION = 45;
-const MAX_WAVES = 100;
-const FIRST_WAVE_TYPES = ["brute"];
 const SPAWN_GRID_COLUMNS = 5;
 const SPAWN_GRID_ROWS = 4;
 const SPAWN_JITTER = 75;
-const WAVE_UNLOCKS = Object.freeze([
-  { wave: 1, types: FIRST_WAVE_TYPES },
-  { wave: 15, types: ["brute", "spitter"] },
-  { wave: 35, types: ["brute", "spitter", "crawler"] },
-  { wave: 50, types: ["brute", "spitter", "crawler", "bloater"] },
-]);
+
+// Experiência: cada inimigo solta bolinhas pequenas que o operador recolhe.
+// Perto do operador elas são puxadas (ímã); no intervalo entre waves, todas vêm sozinhas.
+const XP_DROPS = Object.freeze({
+  brute: { count: 1, value: 1 },
+  spitter: { count: 2, value: 1.5 },
+  crawler: { count: 3, value: 2 },
+  bloater: { count: 4, value: 2.5 },
+  boss: { count: 16, value: 3 },
+});
+const MAGNET_RADIUS = 115;
+const COLLECT_RADIUS = 10;
+const MAX_ORBS = 260;
+const LEVEL_UP_BANNER = 2.6;
+// Chefes ficam mais fortes a cada aparição.
+const BOSS_HEALTH_STEP = 0.55;
+const BOSS_DAMAGE_STEP = 0.15;
+
+export const LEVEL_DAMAGE_BONUS = 0.05;
+export const LEVEL_DAMAGE_CAP = 1.5;
+export function levelDamageMultiplier(level) {
+  return 1 + Math.min(LEVEL_DAMAGE_CAP, Math.max(0, (Number(level) || 1) - 1) * LEVEL_DAMAGE_BONUS);
+}
 
 function nearestPlayer(point, players) {
   let nearest = players[0];
@@ -33,9 +48,11 @@ export class EnemyManager {
   #enemies = [];
   #projectiles = [];
   #elapsed = 0;
-  #wave = 1;
-  #spawnTimer = 0;
+  #director = new WaveDirector();
+  #net = null;
   #announcementTimer = 0;
+  #levelUpTimer = 0;
+  #pendingLevelUps = 0;
   #kills = 0;
   #onEnemyDefeated;
   #mapMultiplier;
@@ -43,7 +60,6 @@ export class EnemyManager {
   #experience = 0;
   #level = 1;
   #xpToNext = 10;
-  #lastBossWave = 0;
   #obstacles = null;
 
   constructor(assets, onEnemyDefeated = null, mapMultiplier = 1) {
@@ -58,7 +74,7 @@ export class EnemyManager {
 
   spawn(type, x, y) {
     if (!this.#assets?.[type]) return null;
-    const enemy = new Enemy(type, x, y, this.#assets, this.#wave, this.#mapMultiplier);
+    const enemy = new Enemy(type, x, y, this.#assets, this.wave, this.#mapMultiplier);
     this.#obstacles?.resolveCircle(enemy, enemy.radius);
     this.#enemies.push(enemy);
     return enemy;
@@ -66,7 +82,6 @@ export class EnemyManager {
 
   // A primeira leva também é controlada pelo relógio de waves.
   spawnInitialWave() {
-    this.#spawnTimer = 0;
     this.#announcementTimer = 3;
   }
 
@@ -77,28 +92,17 @@ export class EnemyManager {
     if (players.length === 0) return;
     this.#obstacles?.updateFlow(players, deltaTime);
     this.#elapsed = Math.max(0, elapsedTime);
-    const previousWave = this.#wave;
-    this.#wave = Math.min(MAX_WAVES, Math.floor(this.#elapsed / WAVE_DURATION) + 1);
-
-    if (this.#wave !== previousWave) {
-      this.#spawnTimer = 0;
-      this.#announcementTimer = 3;
-      if (this.#wave >= 10 && this.#wave % 10 === 0 && this.#lastBossWave !== this.#wave) {
-        this.#lastBossWave = this.#wave;
-        const corners = [{ x: 100, y: 100 }, { x: world.width - 100, y: 100 }, { x: 100, y: world.height - 100 }, { x: world.width - 100, y: world.height - 100 }];
-        const spawnPoint = corners.sort((a, b) => distanceToNearest(b, players) - distanceToNearest(a, players))[0];
-        this.spawn("boss", spawnPoint.x, spawnPoint.y);
-      }
-    }
     this.#announcementTimer = Math.max(0, this.#announcementTimer - deltaTime);
+    this.#levelUpTimer = Math.max(0, this.#levelUpTimer - deltaTime);
 
-    if (this.#wave <= MAX_WAVES && this.#elapsed < MAX_WAVES * WAVE_DURATION) {
-      this.#spawnTimer -= deltaTime;
-      if (this.#spawnTimer <= 0) {
-        this.#spawnGroup(players, world);
-        this.#spawnTimer = this.#getSpawnInterval(this.#wave);
-      }
-    }
+    const hostiles = this.#enemies.filter((enemy) => !enemy.dead && !enemy.removed && !enemy.isAlly);
+    const actions = this.#director.update(deltaTime, {
+      alive: hostiles.filter((enemy) => enemy.type !== "boss").length,
+      bossAlive: hostiles.some((enemy) => enemy.type === "boss"),
+    });
+    if (actions.waveStarted) this.#announcementTimer = 3;
+    if (actions.spawnBoss) this.#spawnBoss(players, world);
+    for (let i = 0; i < actions.spawn; i += 1) this.#spawnAtMapPoint(players, world, pickEnemyType(this.wave));
 
     for (const enemy of this.#enemies) {
       if (enemy.isAlly && !enemy.dead) {
@@ -166,10 +170,8 @@ export class EnemyManager {
     }
 
     for (const enemy of this.#enemies) {
-      if (enemy.dead && !enemy.defeatReported) {
-        enemy.defeatReported = true;
-        this.#reportDefeat(enemy);
-      }
+      // #reportDefeat marca o inimigo; marcar antes aqui impedia as bolinhas de XP de cair.
+      if (enemy.dead && !enemy.defeatReported) this.#reportDefeat(enemy);
     }
     this.#updateExperienceOrbs(players, deltaTime);
     this.#updateProjectiles(players, deltaTime, worldEffects);
@@ -190,56 +192,81 @@ export class EnemyManager {
   #reportDefeat(enemy) {
     if (!enemy || enemy.defeatReported) return;
     enemy.defeatReported = true;
-    const values = { brute: 1, spitter: 3, crawler: 6, bloater: 10, boss: 50 };
-    this.#xpOrbs.push({ x: enemy.x, y: enemy.y, value: values[enemy.type] ?? 1, phase: Math.random() * Math.PI * 2, collected: false });
+    this.#dropExperience(enemy);
     this.#onEnemyDefeated?.(enemy);
   }
 
+  #dropExperience(enemy) {
+    const drop = XP_DROPS[enemy.type] ?? XP_DROPS.brute;
+    for (let i = 0; i < drop.count; i += 1) {
+      // As bolinhas "pulam" do inimigo e se espalham um pouco antes de parar.
+      const angle = Math.random() * Math.PI * 2;
+      const speed = drop.count === 1 ? 40 + Math.random() * 40 : 70 + Math.random() * (enemy.type === "boss" ? 220 : 110);
+      this.#xpOrbs.push({
+        x: enemy.x, y: enemy.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+        value: drop.value, phase: Math.random() * Math.PI * 2, pulled: false, collected: false,
+      });
+    }
+    // Muitas bolinhas no chão: junta as mais antigas para não pesar.
+    while (this.#xpOrbs.length > MAX_ORBS) {
+      const oldest = this.#xpOrbs.shift();
+      const next = this.#xpOrbs[0];
+      if (next) next.value += oldest.value;
+    }
+  }
+
   #updateExperienceOrbs(players, deltaTime) {
+    const vacuum = this.#director.phase === "break";
     for (const orb of this.#xpOrbs) {
       if (orb.collected) continue;
-      orb.phase += deltaTime * 3;
-      // A experiência é do esquadrão: qualquer operador pode coletar o orbe.
-      if (!players.some((player) => Math.hypot(player.x - orb.x, player.y - orb.y) <= player.radius + 18)) continue;
+      orb.phase += deltaTime * 4;
+      const player = nearestPlayer(orb, players);
+      const distance = player ? Math.hypot(player.x - orb.x, player.y - orb.y) : Infinity;
+      if (player && (vacuum || orb.pulled || distance <= MAGNET_RADIUS)) {
+        orb.pulled = true;
+        orb.pullSpeed = Math.min(vacuum ? 900 : 640, (orb.pullSpeed ?? 160) + deltaTime * 900);
+        const step = Math.min(distance, orb.pullSpeed * deltaTime);
+        orb.x += ((player.x - orb.x) / Math.max(0.001, distance)) * step;
+        orb.y += ((player.y - orb.y) / Math.max(0.001, distance)) * step;
+      } else {
+        orb.x += orb.vx * deltaTime;
+        orb.y += orb.vy * deltaTime;
+        const drag = Math.exp(-5 * deltaTime);
+        orb.vx *= drag;
+        orb.vy *= drag;
+      }
+      // A experiência é do esquadrão: qualquer operador pode recolher a bolinha.
+      if (!player || Math.hypot(player.x - orb.x, player.y - orb.y) > player.radius + COLLECT_RADIUS) continue;
       orb.collected = true;
       this.#experience += orb.value * this.#mapMultiplier;
       while (this.#experience >= this.#xpToNext) {
         this.#experience -= this.#xpToNext;
         this.#level += 1;
         this.#xpToNext = 10 + this.#level * 5;
+        this.#pendingLevelUps += 1;
+        this.#levelUpTimer = LEVEL_UP_BANNER;
       }
     }
     this.#xpOrbs = this.#xpOrbs.filter((orb) => !orb.collected);
   }
 
-  #getAvailableTypes(wave) {
-    let available = FIRST_WAVE_TYPES;
-    for (const unlock of WAVE_UNLOCKS) {
-      if (wave >= unlock.wave) available = unlock.types;
-    }
-    return available;
+  // Quantos níveis foram ganhos desde a última consulta (o Game aplica a cura).
+  takeLevelUps() {
+    const count = this.#pendingLevelUps;
+    this.#pendingLevelUps = 0;
+    return count;
   }
 
-  #getSpawnInterval(wave) {
-    // Reduz linearmente de 2 s na wave 1 para 0,1 s na wave 100.
-    const progress = (wave - 1) / (MAX_WAVES - 1);
-    return 2 - progress * 1.9;
-  }
-
-  #getGroupSize(wave) {
-    // Cresce linearmente de 1 inimigo na wave 1 para 100 na wave 100.
-    const progress = (wave - 1) / (MAX_WAVES - 1);
-    return 1 + Math.floor(progress * 99);
-  }
-
-  #spawnGroup(players, world) {
-    const availableTypes = this.#getAvailableTypes(this.#wave);
-    const groupSize = this.#getGroupSize(this.#wave);
-
-    for (let i = 0; i < groupSize; i += 1) {
-      const type = availableTypes[Math.floor(Math.random() * availableTypes.length)];
-      this.#spawnAtMapPoint(players, world, type);
-    }
+  #spawnBoss(players, world) {
+    const corners = [{ x: 140, y: 140 }, { x: world.width - 140, y: 140 }, { x: 140, y: world.height - 140 }, { x: world.width - 140, y: world.height - 140 }];
+    const spawnPoint = corners.sort((a, b) => distanceToNearest(b, players) - distanceToNearest(a, players))[0];
+    const boss = this.spawn("boss", spawnPoint.x, spawnPoint.y);
+    if (!boss) return;
+    const tier = bossNumber(this.wave) - 1;
+    boss.maxHealth *= 1 + tier * BOSS_HEALTH_STEP;
+    boss.health = boss.maxHealth;
+    boss.damage *= 1 + tier * BOSS_DAMAGE_STEP;
+    boss.damageMultiplier *= 1 + tier * BOSS_DAMAGE_STEP;
   }
 
   #spawnAtMapPoint(players, world, type) {
@@ -347,15 +374,28 @@ export class EnemyManager {
     for (const projectile of this.#projectiles) this.#renderProjectile(ctx, projectile);
   }
 
+  // Bolinha pequena de experiência: núcleo claro, halo suave e um leve flutuar.
   #renderOrb(ctx, orb) {
-    const pulse = Math.sin(orb.phase) * 2;
+    const big = orb.value >= 2.5;
+    const mid = orb.value >= 1.5;
+    const color = big ? "255, 208, 112" : mid ? "126, 240, 176" : "120, 236, 255";
+    const size = big ? 3.5 : mid ? 3 : 2.5;
+    const bob = orb.pulled ? 0 : Math.sin(orb.phase) * 1.5;
+    const x = orb.x;
+    const y = orb.y + bob;
     ctx.save();
-    ctx.translate(orb.x, orb.y);
-    ctx.rotate(Math.PI / 4);
-    ctx.shadowColor = "#65e8ff";
-    ctx.shadowBlur = 16;
-    ctx.fillStyle = "#8cf3ff";
-    ctx.fillRect(-5 - pulse * 0.25, -5 - pulse * 0.25, 10 + pulse * 0.5, 10 + pulse * 0.5);
+    ctx.globalCompositeOperation = "lighter";
+    ctx.fillStyle = `rgba(${color}, ${0.18 + Math.sin(orb.phase * 1.3) * 0.06})`;
+    ctx.beginPath(); ctx.arc(x, y, size * 3.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = `rgba(${color}, .55)`;
+    ctx.beginPath(); ctx.arc(x, y, size * 1.7, 0, Math.PI * 2); ctx.fill();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = "rgba(4, 10, 20, .55)";
+    ctx.beginPath(); ctx.arc(x, y, size + 1, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = `rgb(${color})`;
+    ctx.beginPath(); ctx.arc(x, y, size, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(255, 255, 255, .9)";
+    ctx.fillRect(x - size * 0.45, y - size * 0.55, size * 0.6, size * 0.6);
     ctx.restore();
   }
 
@@ -371,17 +411,7 @@ export class EnemyManager {
   }
 
   render(ctx) {
-    for (const orb of this.#xpOrbs) {
-      const pulse = Math.sin(orb.phase) * 2;
-      ctx.save();
-      ctx.translate(orb.x, orb.y);
-      ctx.rotate(Math.PI / 4);
-      ctx.shadowColor = "#65e8ff";
-      ctx.shadowBlur = 16;
-      ctx.fillStyle = "#8cf3ff";
-      ctx.fillRect(-5 - pulse * 0.25, -5 - pulse * 0.25, 10 + pulse * 0.5, 10 + pulse * 0.5);
-      ctx.restore();
-    }
+    for (const orb of this.#xpOrbs) this.#renderOrb(ctx, orb);
     for (const projectile of this.#projectiles) {
       ctx.save();
       ctx.shadowColor = "#ff7c82";
@@ -402,11 +432,12 @@ export class EnemyManager {
       p: this.#projectiles.map((projectile) => [
         Math.round(projectile.x), Math.round(projectile.y), Math.round(projectile.vx), Math.round(projectile.vy), projectile.radius,
       ]),
-      o: this.#xpOrbs.map((orb) => [Math.round(orb.x), Math.round(orb.y), orb.value]),
+      o: this.#xpOrbs.map((orb) => [Math.round(orb.x), Math.round(orb.y), orb.value, orb.pulled ? 1 : 0]),
       k: this.#kills,
       el: Math.round(this.#elapsed * 100) / 100,
       an: Math.round(this.#announcementTimer * 100) / 100,
-      xp: [Math.round(this.#experience * 100) / 100, this.#level, this.#xpToNext],
+      xp: [Math.round(this.#experience * 100) / 100, this.#level, this.#xpToNext, Math.round(this.#levelUpTimer * 100) / 100],
+      wv: this.#waveWire(),
     };
   }
 
@@ -431,17 +462,27 @@ export class EnemyManager {
       x: Number(x) || 0, y: Number(y) || 0, vx: Number(vx) || 0, vy: Number(vy) || 0, radius: Number(radius) || 6, life: 1,
     }));
     const previousOrbs = this.#xpOrbs;
-    this.#xpOrbs = (Array.isArray(state.o) ? state.o : []).map(([x, y], index) => ({
-      x: Number(x) || 0, y: Number(y) || 0, value: 0, phase: previousOrbs[index]?.phase ?? 0, collected: false,
+    this.#xpOrbs = (Array.isArray(state.o) ? state.o : []).map(([x, y, value, pulled], index) => ({
+      x: Number(x) || 0, y: Number(y) || 0, value: Number(value) || 1, pulled: pulled === 1, phase: previousOrbs[index]?.phase ?? 0, collected: false,
     }));
     this.#kills = Number(state.k) || 0;
     this.#elapsed = Math.max(0, Number(state.el) || 0);
-    this.#wave = Math.min(MAX_WAVES, Math.floor(this.#elapsed / WAVE_DURATION) + 1);
     this.#announcementTimer = Math.max(0, Number(state.an) || 0);
     if (Array.isArray(state.xp)) {
       this.#experience = Number(state.xp[0]) || 0;
       this.#level = Number(state.xp[1]) || 1;
       this.#xpToNext = Number(state.xp[2]) || 10;
+      this.#levelUpTimer = Math.max(0, Number(state.xp[3]) || 0);
+    }
+    if (Array.isArray(state.wv)) {
+      const [wave, phase, timeLeft, remaining, quota] = state.wv;
+      this.#net = {
+        wave: Math.max(1, Math.min(MAX_WAVES, Number(wave) || 1)),
+        phase: WAVE_PHASES[phase] ?? "combat",
+        timeLeft: Math.max(0, Number(timeLeft) || 0),
+        remaining: Math.max(0, Number(remaining) || 0),
+        quota: Math.max(1, Number(quota) || 1),
+      };
     }
   }
 
@@ -455,18 +496,48 @@ export class EnemyManager {
     for (const orb of this.#xpOrbs) orb.phase += deltaTime * 3;
     this.#elapsed += deltaTime;
     this.#announcementTimer = Math.max(0, this.#announcementTimer - deltaTime);
+    this.#levelUpTimer = Math.max(0, this.#levelUpTimer - deltaTime);
+    if (this.#net) this.#net.timeLeft = Math.max(0, this.#net.timeLeft - deltaTime);
+  }
+
+  #waveWire() {
+    const info = this.waveInfo;
+    return [info.wave, WAVE_PHASES.indexOf(info.phase), Math.round(info.timeLeft * 10) / 10, info.remaining, info.quota];
+  }
+
+  // Tudo que o HUD precisa saber sobre a wave atual (no convidado, vem da rede).
+  get waveInfo() {
+    const base = this.#net ?? {
+      wave: this.#director.wave,
+      phase: this.#director.phase,
+      timeLeft: this.#director.timeLeft,
+      remaining: this.#director.remaining(this.#enemies.filter((enemy) => !enemy.dead && !enemy.removed && !enemy.isAlly && enemy.type !== "boss").length),
+      quota: this.#director.plan.quota,
+    };
+    const boss = this.#enemies.find((enemy) => enemy.type === "boss" && !enemy.dead && !enemy.removed);
+    return {
+      ...base,
+      bossWave: isBossWave(base.wave),
+      bossTitle: bossTitle(base.wave),
+      boss: boss ? { health: boss.health, maxHealth: boss.maxHealth, phaseTwo: boss.phaseTwo } : null,
+      maxWaves: MAX_WAVES,
+    };
   }
 
   get targets() { return this.#enemies.filter((enemy) => !enemy.dead && !enemy.removed && !enemy.isAlly); }
   get allTargets() { return this.#enemies.filter((enemy) => !enemy.dead && !enemy.removed); }
   get count() { return this.#enemies.length; }
-  get experienceSnapshot() { return { experience: this.#experience, level: this.#level, xpToNext: this.#xpToNext }; }
-  get experienceState() { return { current: Math.floor(this.#experience), required: this.#xpToNext, level: this.#level, multiplier: this.#mapMultiplier, orbs: this.#xpOrbs.length }; }
+  get experienceSnapshot() { return { experience: this.#experience, level: this.#level, xpToNext: this.#xpToNext, wave: this.wave, kills: this.#kills }; }
+  get experienceState() { return { current: Math.floor(this.#experience), required: this.#xpToNext, level: this.#level, multiplier: this.#mapMultiplier, orbs: this.#xpOrbs.length, levelUpTimer: this.#levelUpTimer, damageBonus: levelDamageMultiplier(this.#level) - 1 }; }
+  get level() { return this.#level; }
   restoreExperience(snapshot) {
     if (!snapshot || !Number.isFinite(snapshot.experience) || !Number.isFinite(snapshot.level) || !Number.isFinite(snapshot.xpToNext)) return false;
     this.#experience = Math.max(0, snapshot.experience);
     this.#level = Math.max(1, Math.floor(snapshot.level));
     this.#xpToNext = Math.max(1, snapshot.xpToNext);
+    // Partida salva: volta para o começo da wave em que parou.
+    if (Number.isFinite(snapshot.wave)) this.#director.begin(snapshot.wave);
+    if (Number.isFinite(snapshot.kills)) this.#kills = Math.max(0, Math.floor(snapshot.kills));
     while (this.#experience >= this.#xpToNext) {
       this.#experience -= this.#xpToNext;
       this.#level += 1;
@@ -476,10 +547,7 @@ export class EnemyManager {
   }
   get kills() { return this.#kills; }
   get elapsed() { return this.#elapsed; }
-  get wave() { return this.#wave; }
-  get waveTimeRemaining() {
-    if (this.#elapsed >= MAX_WAVES * WAVE_DURATION) return 0;
-    return WAVE_DURATION - (this.#elapsed % WAVE_DURATION);
-  }
+  get wave() { return this.#net?.wave ?? this.#director.wave; }
+  get waveTimeRemaining() { return this.waveInfo.timeLeft; }
   get announcementRemaining() { return this.#announcementTimer; }
 }
