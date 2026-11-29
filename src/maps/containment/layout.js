@@ -50,6 +50,44 @@ export const PROP_LIGHTS = Object.freeze({
   watchtower: [{ dx: 0, dy: -138, radius: 60, color: "255,236,196", intensity: 0.45, mode: "steady" }],
 });
 
+// Área de colisão de cada objeto, em unidades do mundo, a partir da base do sprite:
+// largura (w) e altura (h) do retângulo que termina "bottom" unidades abaixo da base.
+// Prédios e veículos bloqueiam o volume inteiro; torres, postes e placas só o pé.
+export const PROP_COLLIDERS = Object.freeze({
+  "research-lab": { w: 216, h: 156, bottom: 2 },
+  "quarantine-block": { w: 184, h: 156, bottom: 2 },
+  hangar: { w: 262, h: 186, bottom: 2 },
+  "command-bunker": { w: 200, h: 128, bottom: 2 },
+  watchtower: { w: 52, h: 24, bottom: 2 },
+  pod: { w: 46, h: 30, bottom: 2 },
+  "pod-broken": { w: 46, h: 30, bottom: 2 },
+  "fuel-tank": { w: 96, h: 48, bottom: 2 },
+  generator: { w: 84, h: 50, bottom: 2 },
+  "radar-dish": { w: 30, h: 26, bottom: 2 },
+  "server-rack": { w: 40, h: 36, bottom: 2 },
+  floodlight: { w: 12, h: 10, bottom: 2 },
+  antenna: { w: 22, h: 12, bottom: 2 },
+  apc: { w: 138, h: 78, bottom: 2 },
+  "apc-v": { w: 80, h: 138, bottom: 2 },
+  truck: { w: 154, h: 70, bottom: 2 },
+  "truck-v": { w: 70, h: 154, bottom: 2 },
+  jeep: { w: 86, h: 46, bottom: 2 },
+  crate: { w: 32, h: 24, bottom: 2 },
+  "crate-metal": { w: 32, h: 24, bottom: 2 },
+  "crate-stack": { w: 68, h: 38, bottom: 2 },
+  barrel: { w: 22, h: 16, bottom: 2 },
+  "barrel-toxic": { w: 22, h: 16, bottom: 2 },
+  "barrel-red": { w: 22, h: 16, bottom: 2 },
+  sandbags: { w: 68, h: 20, bottom: 2 },
+  barrier: { w: 70, h: 18, bottom: 2 },
+  "fence-h": { w: 128, h: 12, bottom: 2 },
+  "fence-v": { w: 12, h: 140, bottom: 2 },
+  "sign-bio": { w: 8, h: 6, bottom: 2 },
+  "sign-warning": { w: 8, h: 6, bottom: 2 },
+  "cable-spool": { w: 28, h: 18, bottom: 2 },
+  console: { w: 56, h: 28, bottom: 2 },
+});
+
 // Zonas temáticas: posições em blocos a partir do canto do pátio (12 × 8 blocos).
 const ZONES = Object.freeze({
   labs: {
@@ -117,7 +155,16 @@ const SCATTER = Object.freeze([
   { names: ["generator"], weight: 1 },
 ]);
 
-export function buildContainmentLayout(world, frames) {
+const layoutCache = new Map();
+
+// Planta compartilhada entre o cenário (desenho) e a simulação (colisão).
+export function getContainmentLayout(world) {
+  const key = `${world.width}x${world.height}`;
+  if (!layoutCache.has(key)) layoutCache.set(key, buildContainmentLayout(world));
+  return layoutCache.get(key);
+}
+
+export function buildContainmentLayout(world) {
   const random = seeded(Math.imul(world.width, 73856093) ^ Math.imul(world.height, 19349663) ^ 0x5eed);
   const cols = Math.ceil(world.width / TILE);
   const rows = Math.ceil(world.height / TILE);
@@ -185,13 +232,8 @@ export function buildContainmentLayout(world, frames) {
   const decals = [];
   const blocked = [];
   const pads = [];
-  const addProp = (name, x, y) => {
-    if (!frames[name]) return;
-    props.push({ name, x: Math.round(x), y: Math.round(y) });
-  };
-  const addDecal = (name, x, y, rotation = 0) => {
-    if (frames[name]) decals.push({ name, x: Math.round(x), y: Math.round(y), rotation });
-  };
+  const addProp = (name, x, y) => props.push({ name, x: Math.round(x), y: Math.round(y) });
+  const addDecal = (name, x, y, rotation = 0) => decals.push({ name, x: Math.round(x), y: Math.round(y), rotation });
   const center = { x: (cx + 0.5) * TILE, y: (cy + 0.5) * TILE };
   addDecal("decal-helipad", center.x, center.y);
 
@@ -341,5 +383,10 @@ export function buildContainmentLayout(world, frames) {
   const searchlights = props.filter((prop) => prop.name === "watchtower")
     .map((prop, index) => ({ x: prop.x, y: prop.y - 130, phase: index * 1.7 }));
 
-  return { cols, rows, tiles, props, decals, lights, searchlights };
+  const colliders = props.filter((prop) => PROP_COLLIDERS[prop.name]).map((prop) => {
+    const box = PROP_COLLIDERS[prop.name];
+    return { x0: prop.x - box.w / 2, x1: prop.x + box.w / 2, y0: prop.y + box.bottom - box.h, y1: prop.y + box.bottom };
+  });
+
+  return { cols, rows, tiles, props, decals, lights, searchlights, colliders };
 }

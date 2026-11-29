@@ -1,4 +1,4 @@
-import { buildContainmentLayout, TILE } from "./layout.js";
+import { getContainmentLayout, TILE } from "./layout.js";
 
 const ATLAS_URL = new URL("../../../assets/sprites/maps/containment/atlas.json", import.meta.url);
 const CHUNK = 512;
@@ -101,7 +101,7 @@ export class ContainmentScenery {
   #layoutFor(world) {
     const key = `${world.width}x${world.height}`;
     if (!this.#layouts.has(key)) {
-      this.#layouts.set(key, buildContainmentLayout(world, this.#frames));
+      this.#layouts.set(key, getContainmentLayout(world));
       this.#chunks.clear();
     }
     return this.#layouts.get(key);
