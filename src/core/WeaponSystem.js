@@ -26,9 +26,14 @@ export class WeaponSystem {
     this.#effects = this.#effects.filter((effect) => (effect.age += deltaTime) < effect.duration);
     const weapon = WEAPONS[this.#operatorId];
     const targets = (enemyManager?.targets ?? []).filter((enemy) => !enemy.dead && !enemy.removed && !enemy.exploding && !enemy.isAlly);
-    let target = this.#selectTarget(player, targets, weapon.targetRange, mouseWorldPosition);
+    // Com estruturas no mapa, a arma só mira em quem está à vista.
+    const obstacles = enemyManager?.obstacles ?? null;
+    const visible = obstacles
+      ? targets.filter((enemy) => Math.hypot(enemy.x - player.x, enemy.y - player.y) <= weapon.targetRange + 160 && obstacles.lineClear(player, enemy, 2))
+      : targets;
+    let target = this.#selectTarget(player, visible, weapon.targetRange, mouseWorldPosition);
     if (modifiers.beacon) {
-      const beaconTargets = targets.filter((enemy) =>
+      const beaconTargets = visible.filter((enemy) =>
         Math.hypot(enemy.x - modifiers.beacon.x, enemy.y - modifiers.beacon.y) <= 150
         && Math.hypot(enemy.x - player.x, enemy.y - player.y) <= weapon.targetRange);
       if (beaconTargets.length) {
@@ -41,17 +46,17 @@ export class WeaponSystem {
     const aimTarget = target ?? mouseWorldPosition;
     if (aimTarget) player.setFacingAngle(Math.atan2(aimTarget.y - player.y, aimTarget.x - player.x), deltaTime);
     if (modifiers.paused === true || this.#cooldown > 0 || !target) {
-      this.#updateProjectiles(targets, deltaTime);
+      this.#updateProjectiles(targets, deltaTime, obstacles);
       return;
     }
 
     const angle = Math.atan2(target.y - player.y, target.x - player.x);
     this.#cooldown = weapon.fireInterval / Math.max(0.1, modifiers.fireRate ?? 1);
-    if (weapon.mode === "cone") this.#fireCone(player, targets, weapon, angle, enemyManager);
-    else if (weapon.mode === "chain") this.#fireChain(target, targets, weapon, enemyManager);
+    if (weapon.mode === "cone") this.#fireCone(player, visible, weapon, angle, enemyManager);
+    else if (weapon.mode === "chain") this.#fireChain(target, targets, weapon, enemyManager, obstacles);
     else this.#fireProjectile(player, weapon, modifiers, angle, target);
     this.#registerUnlock(weapon);
-    this.#updateProjectiles(targets, deltaTime);
+    this.#updateProjectiles(targets, deltaTime, obstacles);
   }
 
   #selectTarget(player, targets, range, mouse) {
@@ -83,7 +88,7 @@ export class WeaponSystem {
     }
   }
 
-  #fireChain(firstTarget, targets, weapon, enemyManager) {
+  #fireChain(firstTarget, targets, weapon, enemyManager, obstacles = null) {
     const hit = new Set(); const segments = [];
     let current = firstTarget;
     for (let jump = 0; jump < 4 && current; jump += 1) {
@@ -94,7 +99,7 @@ export class WeaponSystem {
       for (const candidate of targets) {
         if (hit.has(candidate)) continue;
         const d = Math.hypot(candidate.x - current.x, candidate.y - current.y);
-        if (d <= 115 && d < nearest) { nearest = d; next = candidate; }
+        if (d <= 115 && d < nearest && (!obstacles || obstacles.lineClear(current, candidate, 0))) { nearest = d; next = candidate; }
       }
       current = next;
       if (current) segments.push({ x1: previous.x, y1: previous.y, x2: current.x, y2: current.y });
@@ -119,11 +124,12 @@ export class WeaponSystem {
     });
   }
 
-  #updateProjectiles(targets, deltaTime) {
+  #updateProjectiles(targets, deltaTime, obstacles = null) {
     for (const projectile of this.#projectiles) {
       const travel = Math.hypot(projectile.vx, projectile.vy) * deltaTime;
       projectile.x += projectile.vx * deltaTime; projectile.y += projectile.vy * deltaTime;
       projectile.remaining -= travel;
+      if (obstacles?.pointBlocked(projectile.x, projectile.y)) { projectile.remaining = 0; continue; }
       for (const enemy of targets) {
         if (enemy.dead || enemy.removed || enemy.exploding || projectile.hitEnemies.has(enemy)) continue;
         if (Math.hypot(enemy.x - projectile.x, enemy.y - projectile.y) > enemy.radius + projectile.radius) continue;
