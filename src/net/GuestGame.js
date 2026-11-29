@@ -152,7 +152,7 @@ export class GuestGame {
       this.#obstacles?.resolveCircle(me, me.radius);
       // Mira pelo cursor aplicada na hora, sem esperar a volta do anfitrião:
       // arma e corpo do convidado acompanham o mouse sem atraso de rede.
-      if (settings.get("aimMode") !== "auto") {
+      if (settings.get("weaponAim") === "mouse") {
         const mouse = this.#input.mousePosition; const aim = this.#input.aimDirection;
         const point = mouse ? { x: mouse.x + this.#camera.x, y: mouse.y + this.#camera.y }
           : aim ? { x: me.x + aim.x * 240, y: me.y + aim.y * 240 } : null;
@@ -276,7 +276,7 @@ export class GuestGame {
     const mouse = this.#input.mousePosition;
     const me = this.#self.player;
     const message = { t: "in", keys, down, up };
-    if (settings.get("aimMode") === "auto") message.am = 1;
+    message.am = settings.get("weaponAim") === "mouse" ? 0 : 1;
     if (mouse) {
       message.mx = Math.round(mouse.x + this.#camera.x);
       message.my = Math.round(mouse.y + this.#camera.y);

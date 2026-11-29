@@ -26,7 +26,7 @@ export class RemoteInput {
     this.#pressed = held;
     this.#mouseWorld = Number.isFinite(message.mx) && Number.isFinite(message.my) ? { x: message.mx, y: message.my } : null;
     // Preferência de mira do convidado (cursor ou automática).
-    this.aimMode = message.am === 1 ? "auto" : "mouse";
+    this.aimMode = message.am === 0 ? "mouse" : "auto";
     if (Number.isFinite(message.x) && Number.isFinite(message.y)) {
       this.#report = { x: message.x, y: message.y, epoch: Number(message.epoch) || 0, moving: message.mv === true };
     }

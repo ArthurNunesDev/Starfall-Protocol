@@ -298,7 +298,7 @@ export class Game {
       remote?.augments.addLevels(levelUps);
     }
     this.#weapons.update(this.#player, this.#enemies, deltaTime, mouseWorldPosition,
-      localAlive ? { ...this.#augments.weaponModifiers(this.#abilities.weaponModifiers, this.#player), aimMode: settings.get("aimMode") } : { paused: true });
+      localAlive ? { ...this.#augments.weaponModifiers(this.#abilities.weaponModifiers, this.#player), aimMode: settings.get("weaponAim") } : { paused: true });
     this.#augments.update(deltaTime, this.#player, this.#enemies);
     if (remote) {
       const remoteAlive = remote.player.health > 0;

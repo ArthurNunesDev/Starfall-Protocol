@@ -75,7 +75,7 @@ export class WeaponSystem {
     // Mira pelo cursor: a arma aponta exatamente para o mouse e só escolhe
     // inimigos que estejam nessa direção. Sem cursor (ou no modo automático),
     // continua mirando sozinha no mais próximo.
-    const manual = modifiers.aimMode !== "auto" && mouseWorldPosition
+    const manual = modifiers.aimMode === "mouse" && mouseWorldPosition
       && Math.hypot(mouseWorldPosition.x - player.x, mouseWorldPosition.y - player.y) > 4;
     const aimAngle = manual ? Math.atan2(mouseWorldPosition.y - player.y, mouseWorldPosition.x - player.x) : null;
     let target = manual

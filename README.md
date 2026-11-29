@@ -156,7 +156,7 @@ Se o servidor de salas estiver fora do ar, a tela abre a **conexão sem servidor
 
 ## Movimento e habilidades
 
-- **Mira:** a arma aponta exatamente para o mouse (o cursor vira uma mira em pixel) e atira sozinha quando há um inimigo nessa direção, com um ajuste leve de alguns graus para acertar quem está quase na linha. Em Configurações → Mira da arma dá para voltar à mira automática no inimigo mais próximo. O botão direito do mouse não abre o menu do navegador na área do jogo.
+- **Mira:** por padrão é automática: a arma mira e atira sozinha no inimigo mais próximo (o que estiver sob o cursor tem prioridade). Em Configurações → Mira da arma dá para trocar para "Cursor": a arma aponta exatamente para o mouse e só atira em inimigos nessa direção, com um ajuste leve de alguns graus. O cursor vira uma mira em pixel sobre o jogo e o botão direito não abre o menu do navegador.
 - **Movimento:** aceleração e frenagem curtas (~0,08 s), sem deslizar. Corpo e arma andam juntos: o operador sempre vira para onde mira, mesmo correndo, e ao andar para trás os passos tocam ao contrário. Só sem mira nenhuma (toque sem alvo) ele olha para onde anda. No co-op, a mira do convidado é aplicada na hora, sem esperar o anfitrião.
 - **Animação:** os passos acompanham a velocidade real, há poeira nos pés ao correr e o golpe recebido dá um clarão branco curto.
 - **Câmera:** adianta-se um pouco na direção do movimento e treme de leve ao levar dano e ao soltar a ultimate (desligado com "reduzir movimento").
