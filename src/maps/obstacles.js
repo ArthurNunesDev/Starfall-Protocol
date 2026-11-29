@@ -1,9 +1,15 @@
 import { Obstacles } from "../core/Obstacles.js";
 import { getContainmentLayout } from "./containment/layout.js";
+import { getLunarLayout } from "./lunar/layout.js";
 
-// Obstáculos sólidos de cada mapa. Por enquanto só o Setor de Contenção tem
-// estruturas com colisão; nos demais mapas o cenário é apenas decorativo.
+// Obstáculos sólidos de cada mapa com cenário próprio. Nos mapas ainda sem
+// cenário em pixel art, nada bloqueia o movimento.
+const LAYOUTS = Object.freeze({
+  containment: getContainmentLayout,
+  "lunar-wastes": getLunarLayout,
+});
+
 export function createObstacles(mapId, world) {
-  if (mapId === "containment") return new Obstacles(getContainmentLayout(world).colliders, world);
-  return null;
+  const getLayout = LAYOUTS[mapId];
+  return getLayout ? new Obstacles(getLayout(world).colliders, world) : null;
 }

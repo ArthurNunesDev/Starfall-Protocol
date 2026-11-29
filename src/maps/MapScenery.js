@@ -1,11 +1,6 @@
-import { getContainmentLayout, TILE } from "./layout.js";
-
-const ATLAS_URL = new URL("../../../assets/sprites/maps/containment/atlas.json", import.meta.url);
+const TILE = 64;
 const CHUNK = 512;
 const MAX_CHUNKS = 36;
-const SHADOW_ALPHA = 0.32;
-const SHADOW_SKEW = -0.55;
-const SHADOW_SQUASH = -0.3;
 
 function loadImage(url) {
   return new Promise((resolve, reject) => {
@@ -16,8 +11,14 @@ function loadImage(url) {
   });
 }
 
-// Cenário do Setor de Contenção: piso, decalques, estruturas, sombras e luzes.
-export class ContainmentScenery {
+// Cenário de um mapa em pixel art: piso, decalques, estruturas, sombras e luzes.
+// Cada mapa fornece o próprio atlas, a planta e o estilo de sombra e atmosfera.
+export class MapScenery {
+  #atlasUrl;
+  #getLayout;
+  #shadow;
+  #vignette;
+  #dust;
   #atlas = null;
   #frames = null;
   #scale = 2;
@@ -27,14 +28,22 @@ export class ContainmentScenery {
   #silhouettes = new Map();
   #glows = new Map();
 
+  constructor({ atlasUrl, getLayout, shadow = {}, vignette = "2, 6, 12", dust = false }) {
+    this.#atlasUrl = atlasUrl;
+    this.#getLayout = getLayout;
+    this.#shadow = { alpha: 0.32, skew: -0.55, squash: -0.3, ...shadow };
+    this.#vignette = vignette;
+    this.#dust = dust;
+  }
+
   get ready() { return this.#atlas !== null; }
 
   load() {
     this.#loading ??= (async () => {
-      const response = await fetch(ATLAS_URL);
-      if (!response.ok) throw new Error("Atlas do Setor de Contenção indisponível.");
+      const response = await fetch(this.#atlasUrl);
+      if (!response.ok) throw new Error(`Atlas indisponível: ${this.#atlasUrl}`);
       const data = await response.json();
-      const image = await loadImage(new URL(data.image, ATLAS_URL).href);
+      const image = await loadImage(new URL(data.image, this.#atlasUrl).href);
       this.#frames = data.frames;
       this.#scale = data.scale ?? 2;
       this.#atlas = image;
@@ -60,12 +69,33 @@ export class ContainmentScenery {
         if (chunk) ctx.drawImage(chunk, col * CHUNK, row * CHUNK);
       }
     }
+    // Gera antecipadamente um bloco vizinho por quadro, antes de a câmera chegar.
+    this.#prewarm(world, layout, left - 1, top - 1, right + 1, bottom + 1);
+    ctx.globalAlpha = this.#shadow.alpha;
+    for (const prop of this.visibleProps(world, camera, viewport)) this.#drawShadow(ctx, prop);
+    ctx.restore();
+  }
+
+  // Estruturas visíveis, para o Renderer intercalar com operadores e inimigos
+  // pela posição no chão (quem está atrás de uma torre fica escondido por ela).
+  visibleProps(world, camera, viewport) {
+    const layout = this.#layoutFor(world);
     const view = { x0: camera.x - 220, y0: camera.y - 120, x1: camera.x + viewport.width + 220, y1: camera.y + viewport.height + 260 };
-    const visible = layout.props.filter((prop) => prop.x > view.x0 && prop.x < view.x1 && prop.y > view.y0 && prop.y < view.y1);
-    ctx.globalAlpha = SHADOW_ALPHA;
-    for (const prop of visible) this.#drawShadow(ctx, prop);
-    ctx.globalAlpha = 1;
-    for (const prop of visible) this.#drawSprite(ctx, prop.name, prop.x, prop.y);
+    return layout.props.filter((prop) => prop.x > view.x0 && prop.x < view.x1 && prop.y > view.y0 && prop.y < view.y1);
+  }
+
+  // Retângulo do sprite no mundo (para saber se ele cobre um operador).
+  propBounds(prop) {
+    const frame = this.#frames?.[prop.name];
+    if (!frame) return null;
+    const s = this.#scale;
+    return { x0: prop.x - frame.ax * s, y0: prop.y - frame.ay * s, x1: prop.x - frame.ax * s + frame.w * s, y1: prop.y - frame.ay * s + frame.h * s };
+  }
+
+  drawProp(ctx, prop) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    this.#drawSprite(ctx, prop.name, prop.x, prop.y);
     ctx.restore();
   }
 
@@ -88,11 +118,23 @@ export class ContainmentScenery {
   }
 
   // Vinheta em espaço de tela: escurece as bordas e concentra o olhar no centro.
-  renderVignette(ctx, width, height) {
-    const gradient = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.35, width / 2, height / 2, Math.max(width, height) * 0.75);
-    gradient.addColorStop(0, "rgba(2, 6, 12, 0)");
-    gradient.addColorStop(1, "rgba(2, 6, 12, 0.55)");
+  // Mapas com "dust" ganham poeira flutuando devagar (baixa gravidade).
+  renderVignette(ctx, width, height, camera = null, time = 0) {
     ctx.save();
+    if (this.#dust && camera) {
+      for (let i = 0; i < 46; i += 1) {
+        const seed = (i * 9301 + 49297) % 233280;
+        const speed = 6 + (seed % 9);
+        const x = ((seed * 7.3 + time * speed - camera.x * 0.35) % (width + 40) + width + 40) % (width + 40) - 20;
+        const y = ((seed * 3.1 + Math.sin(time * 0.4 + i) * 14 - camera.y * 0.35) % (height + 40) + height + 40) % (height + 40) - 20;
+        const alpha = 0.12 + (seed % 5) * 0.05;
+        ctx.fillStyle = `rgba(214, 224, 245, ${alpha})`;
+        ctx.fillRect(Math.round(x), Math.round(y), 2, 2);
+      }
+    }
+    const gradient = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.35, width / 2, height / 2, Math.max(width, height) * 0.75);
+    gradient.addColorStop(0, `rgba(${this.#vignette}, 0)`);
+    gradient.addColorStop(1, `rgba(${this.#vignette}, 0.55)`);
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, width, height);
     ctx.restore();
@@ -101,10 +143,21 @@ export class ContainmentScenery {
   #layoutFor(world) {
     const key = `${world.width}x${world.height}`;
     if (!this.#layouts.has(key)) {
-      this.#layouts.set(key, getContainmentLayout(world));
+      this.#layouts.set(key, this.#getLayout(world));
       this.#chunks.clear();
     }
     return this.#layouts.get(key);
+  }
+
+  #prewarm(world, layout, left, top, right, bottom) {
+    for (let row = top; row <= bottom; row += 1) {
+      for (let col = left; col <= right; col += 1) {
+        if (col < 0 || row < 0 || col * CHUNK >= world.width || row * CHUNK >= world.height) continue;
+        if (this.#chunks.has(`${world.width}x${world.height}:${col}:${row}`)) continue;
+        this.#chunk(world, layout, col, row);
+        return;
+      }
+    }
   }
 
   #chunk(world, layout, col, row) {
@@ -130,6 +183,7 @@ export class ContainmentScenery {
         if (frame) ctx.drawImage(this.#atlas, frame.x, frame.y, frame.w, frame.h, c * TILE, r * TILE, TILE, TILE);
       }
     }
+    if (layout.overlays) this.#drawOverlays(ctx, layout, col, row, canvas.width, canvas.height);
     const x0 = col * CHUNK - 160; const y0 = row * CHUNK - 160;
     const x1 = (col + 1) * CHUNK + 160; const y1 = (row + 1) * CHUNK + 160;
     for (const decal of layout.decals) {
@@ -146,6 +200,59 @@ export class ContainmentScenery {
     this.#chunks.set(key, canvas);
     if (this.#chunks.size > MAX_CHUNKS) this.#chunks.delete(this.#chunks.keys().next().value);
     return canvas;
+  }
+
+  // Camadas de terreno com borda orgânica: cada pixel da arte (2×2 no mundo)
+  // recebe a camada se o "nível" for positivo; perto de zero, um pontilhado
+  // ordenado (Bayer 4×4) faz a transição.
+  #drawOverlays(ctx, layout, col, row, width, height) {
+    const s = this.#scale;
+    const w = Math.ceil(width / s); const h = Math.ceil(height / s);
+    const originX = col * CHUNK; const originY = row * CHUNK;
+    const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    for (const overlay of layout.overlays) {
+      // Camadas com área conhecida pulam blocos onde não aparecem.
+      const area = overlay.bounds;
+      if (area && (area.x1 < originX || area.x0 > originX + width || area.y1 < originY || area.y0 > originY + height)) continue;
+      if (overlay.skip?.(originX, originY, width, height)) continue;
+      // "step" > 1 avalia a camada em células maiores (formas grandes e suaves).
+      const step = overlay.step ?? 1;
+      const mask = new ImageData(w, h);
+      let any = false;
+      for (let py = 0; py < h; py += step) {
+        for (let px = 0; px < w; px += step) {
+          const level = overlay.level(originX + px * s + step, originY + py * s + step);
+          const threshold = (bayer[((py / step) % 4) * 4 + ((px / step) % 4)] / 16 - 0.5) * 0.06;
+          if (level <= threshold) continue;
+          any = true;
+          for (let j = 0; j < step && py + j < h; j += 1) {
+            for (let i = 0; i < step && px + i < w; i += 1) mask.data[((py + j) * w + px + i) * 4 + 3] = 255;
+          }
+        }
+      }
+      if (!any) continue;
+      const layer = document.createElement("canvas");
+      layer.width = width; layer.height = height;
+      const lctx = layer.getContext("2d");
+      lctx.imageSmoothingEnabled = false;
+      const tileSize = TILE;
+      for (let ty = Math.floor(originY / tileSize); ty * tileSize < originY + height; ty += 1) {
+        for (let tx = Math.floor(originX / tileSize); tx * tileSize < originX + width; tx += 1) {
+          const name = overlay.tiles[(tx * 7 + ty * 13) % overlay.tiles.length];
+          const frame = this.#frames[name];
+          if (frame) lctx.drawImage(this.#atlas, frame.x, frame.y, frame.w, frame.h, tx * tileSize - originX, ty * tileSize - originY, tileSize, tileSize);
+        }
+      }
+      const maskCanvas = document.createElement("canvas");
+      maskCanvas.width = w; maskCanvas.height = h;
+      maskCanvas.getContext("2d").putImageData(mask, 0, 0);
+      lctx.globalCompositeOperation = "destination-in";
+      lctx.drawImage(maskCanvas, 0, 0, w * s, h * s);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(layer, 0, 0);
+      ctx.restore();
+    }
   }
 
   #drawSprite(ctx, name, x, y) {
@@ -165,7 +272,7 @@ export class ContainmentScenery {
     const s = this.#scale;
     ctx.save();
     ctx.translate(prop.x, prop.y);
-    ctx.transform(1, 0, SHADOW_SKEW, SHADOW_SQUASH, 0, 0);
+    ctx.transform(1, 0, this.#shadow.skew, this.#shadow.squash, 0, 0);
     ctx.drawImage(silhouette, -frame.ax * s, -frame.ay * s, frame.w * s, frame.h * s);
     ctx.restore();
   }
@@ -239,5 +346,3 @@ export class ContainmentScenery {
   }
 }
 
-// Uma única instância compartilhada: o atlas é carregado uma vez para os dois modos de jogo.
-export const containmentScenery = new ContainmentScenery();
