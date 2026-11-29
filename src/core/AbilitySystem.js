@@ -24,6 +24,13 @@ function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 
+// Linha de visão entre dois pontos; sem obstáculos no mapa, sempre livre.
+// Só o Q (Salto de Fenda) ignora paredes; as demais habilidades param nelas.
+function sees(enemyManager, from, to) {
+  const obstacles = enemyManager?.obstacles;
+  return !obstacles || obstacles.lineClear(from, to, 0);
+}
+
 function distanceToSegment(pointX, pointY, startX, startY, endX, endY) {
   const dx = endX - startX;
   const dy = endY - startY;
@@ -176,7 +183,7 @@ export class AbilitySystem {
       const dx = enemy.x - player.x;
       const dy = enemy.y - player.y;
       const distance = Math.hypot(dx, dy);
-      if (distance > PULSE_RADIUS + enemy.radius) continue;
+      if (distance > PULSE_RADIUS + enemy.radius || !sees(enemyManager, player, enemy)) continue;
       this.#damageEnemy(enemy, PULSE_DAMAGE * damageMultiplier, enemyManager);
       const angle = distance > 0.001 ? Math.atan2(dy, dx) : 0;
       enemy.x = clamp(enemy.x + Math.cos(angle) * PULSE_PUSH, enemy.radius, world.width - enemy.radius);
@@ -224,6 +231,7 @@ export class AbilitySystem {
         let nearest = Infinity;
         for (const enemy of targets) {
           if (enemy.dead || enemy.removed || enemy.exploding) continue;
+          if (!sees(enemyManager, player, enemy)) continue;
           const distance = Math.hypot(enemy.x - drone.x, enemy.y - drone.y);
           if (distance < nearest) {
             nearest = distance;
@@ -257,7 +265,7 @@ export class AbilitySystem {
     const fullyCharged = charge >= ULTIMATE_MAX_CHARGE;
     const buffTier = fullyCharged ? "green" : charge > 5 ? "red" : null;
     const damage = (20 + 10 * charge) * (fullyCharged ? 1.45 : 1);
-    const targets = (enemyManager?.targets ?? []).filter((enemy) => !enemy.exploding);
+    const targets = (enemyManager?.targets ?? []).filter((enemy) => !enemy.exploding && sees(enemyManager, player, enemy));
     let target = null;
 
     if (mouseWorldPosition) {
@@ -358,6 +366,7 @@ export class AbilitySystem {
       for (const nearby of targets) {
         if (nearby === defeated || nearby.dead || nearby.exploding) continue;
         if (Math.hypot(nearby.x - defeated.x, nearby.y - defeated.y) > NUCLEUS_RADIUS + nearby.radius) continue;
+        if (!sees(enemyManager, defeated, nearby)) continue;
         this.#damageEnemy(nearby, NUCLEUS_DAMAGE, enemyManager, queue);
       }
     }

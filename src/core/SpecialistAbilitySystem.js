@@ -10,6 +10,12 @@ const segmentDistance = (point, start, end) => {
   return Math.hypot(point.x - start.x - dx * t, point.y - start.y - dy * t);
 };
 
+// Linha de visão; só o Q de cada operador ignora paredes.
+const sees = (enemyManager, from, to) => {
+  const obstacles = enemyManager?.obstacles;
+  return !obstacles || obstacles.lineClear(from, to, 0);
+};
+
 const SHIELD_PER_WAVE = Object.freeze({ "operator-02": 40, "operator-03": 15, "operator-04": 25 });
 
 const COOLDOWNS = Object.freeze({
@@ -160,7 +166,7 @@ export class SpecialistAbilitySystem {
       this.#structures.push(wall);
       let trapped = 0;
       for (const enemy of targets) {
-        if (enemy.type !== "crawler" || distance(enemy, center) >= 85 || trapped >= 2) continue;
+        if (enemy.type !== "crawler" || distance(enemy, center) >= 85 || trapped >= 2 || !sees(enemyManager, center, enemy)) continue;
         enemy.setTrapped?.(5);
         wall.trappedIds.add(enemy);
         trapped += 1;
@@ -168,7 +174,7 @@ export class SpecialistAbilitySystem {
     } else if (this.#operatorId === "operator-03") {
       let target = null;
       for (const enemy of targets) {
-        if (distance(enemy, player) > 450) continue;
+        if (distance(enemy, player) > 450 || !sees(enemyManager, player, enemy)) continue;
         if (!target || enemy.health > target.health) target = enemy;
       }
       if (target) {
@@ -178,11 +184,13 @@ export class SpecialistAbilitySystem {
         this.#effects.push({ type: "mark", x: target.x, y: target.y, age: 0, duration: 6, color: "#a78bfa", target });
       }
     } else {
-      const center = mouse ?? player;
+      // Lançado para trás de uma parede, o EMP explode onde bate nela.
+      const aimed = mouse ?? player;
+      const center = enemyManager?.obstacles ? enemyManager.obstacles.lastClearPoint(player, aimed) : aimed;
       const radius = 170;
       this.#effects.push({ type: "emp", x: center.x, y: center.y, radius, age: 0, duration: 0.55, color: "#65ead8" });
       for (const enemy of targets) {
-        if (distance(enemy, center) <= radius + enemy.radius) {
+        if (distance(enemy, center) <= radius + enemy.radius && sees(enemyManager, center, enemy)) {
           enemy.applyStun?.(2);
           if (enemy.type === "spitter") enemy.disableRanged?.(4);
           this.#damage(enemy, 2, enemyManager);
@@ -242,7 +250,7 @@ export class SpecialistAbilitySystem {
     } else if (this.#operatorId === "operator-03") {
       this.#rewind(player, enemyManager, world);
     } else {
-      const target = this.#findAimedEnemy(enemyManager, mouse);
+      const target = this.#findAimedEnemy(enemyManager, mouse, player);
       if (target?.type === "boss") target.applyStun?.(3);
       else if (target) {
         target.convertToAlly?.(12);
@@ -260,7 +268,7 @@ export class SpecialistAbilitySystem {
     const radius = clamp(140 + stored * 1.8, 140, 320);
     this.#effects.push({ type: "reservoir-blast", x: player.x, y: player.y, radius, age: 0, duration: 0.6, color: "#ffb14d" });
     for (const enemy of enemyManager?.targets ?? []) {
-      if (distance(enemy, player) <= radius + enemy.radius) this.#damage(enemy, stored, enemyManager);
+      if (distance(enemy, player) <= radius + enemy.radius && sees(enemyManager, player, enemy)) this.#damage(enemy, stored, enemyManager);
     }
     this.#reservoirDamage = 0;
     this.#timers.reservoir = 0;
@@ -298,13 +306,15 @@ export class SpecialistAbilitySystem {
     if (this.#timers.gravity > 0) {
       for (const enemy of enemyManager?.targets ?? []) {
         const d = distance(enemy, player);
-        if (d > 0 && d < 220) {
+        if (d > 0 && d < 220 && sees(enemyManager, player, enemy)) {
           enemy.x += (player.x - enemy.x) / d * 170 * dt;
           enemy.y += (player.y - enemy.y) / d * 170 * dt;
         }
       }
     } else if (this.#gravityDetonationPending) {
-      for (const enemy of enemyManager?.targets ?? []) if (distance(enemy, player) < 220) this.#damage(enemy, 3, enemyManager);
+      for (const enemy of enemyManager?.targets ?? []) {
+        if (distance(enemy, player) < 220 && sees(enemyManager, player, enemy)) this.#damage(enemy, 3, enemyManager);
+      }
       this.#gravityDetonationPending = false;
     }
     if (this.#timers.reservoir <= 0 && this.#reservoirActive) this.#releaseReservoir(player, enemyManager);
@@ -328,7 +338,7 @@ export class SpecialistAbilitySystem {
     if (this.#beacon) {
       this.#beacon.age += dt;
       for (const enemy of enemyManager?.targets ?? []) {
-        if (distance(enemy, this.#beacon) <= 150) enemy.applyDamageTakenMultiplier?.(1.5, 0.2, "signal-beacon");
+        if (distance(enemy, this.#beacon) <= 150 && sees(enemyManager, this.#beacon, enemy)) enemy.applyDamageTakenMultiplier?.(1.5, 0.2, "signal-beacon");
       }
       if (this.#beacon.age >= this.#beacon.duration) this.#beacon = null;
     }
@@ -343,7 +353,7 @@ export class SpecialistAbilitySystem {
       turret.shotTimer = 0.6;
       let target = null;
       for (const enemy of enemyManager?.targets ?? []) {
-        if (enemy.isAlly || distance(enemy, turret) > 220) continue;
+        if (enemy.isAlly || distance(enemy, turret) > 220 || !sees(enemyManager, turret, enemy)) continue;
         if (!target || distance(enemy, turret) < distance(target, turret)) target = enemy;
       }
       if (target) {
@@ -355,12 +365,14 @@ export class SpecialistAbilitySystem {
       const segments = [];
       for (let i = 1; i < turrets.length; i += 1) {
         const a = turrets[i - 1]; const b = turrets[i];
+        // A rede não liga torretas através de um prédio.
+        if (!sees(enemyManager, a, b)) continue;
         segments.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
         for (const enemy of enemyManager?.targets ?? []) {
           if (segmentDistance(enemy, a, b) < enemy.radius + 8) this.#damage(enemy, dt * 5, enemyManager);
         }
       }
-      this.#effects.push({ type: "network-arc", segments, age: 0, duration: 0.12, color: "#65ead8" });
+      if (segments.length) this.#effects.push({ type: "network-arc", segments, age: 0, duration: 0.12, color: "#65ead8" });
     }
   }
 
@@ -368,7 +380,7 @@ export class SpecialistAbilitySystem {
     this.#effects.push({ type: "repulsion", x, y, radius: 90, age: 0, duration: 0.35, color: "#ffb14d" });
     for (const enemy of enemyManager?.targets ?? []) {
       const d = Math.hypot(enemy.x - x, enemy.y - y);
-      if (d > 90 || d < 0.001) continue;
+      if (d > 90 || d < 0.001 || !sees(enemyManager, { x, y }, enemy)) continue;
       enemy.x += (enemy.x - x) / d * 65;
       enemy.y += (enemy.y - y) / d * 65;
     }
@@ -379,10 +391,10 @@ export class SpecialistAbilitySystem {
       .sort((a, b) => distance(a, player) - distance(b, player))[0] ?? null;
   }
 
-  #findAimedEnemy(enemyManager, mouse) {
+  #findAimedEnemy(enemyManager, mouse, player) {
     const targets = enemyManager?.targets ?? [];
     if (mouse) {
-      return targets.find((enemy) => distance(enemy, mouse) <= Math.max(enemy.radius, 20)) ?? null;
+      return targets.find((enemy) => distance(enemy, mouse) <= Math.max(enemy.radius, 20) && sees(enemyManager, player, enemy)) ?? null;
     }
     return null;
   }

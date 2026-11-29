@@ -117,6 +117,20 @@ export class Obstacles {
     return true;
   }
 
+  // Último ponto livre na linha de "a" até "b" (para efeitos lançados que batem numa parede).
+  lastClearPoint(a, b, step = 8) {
+    if (this.lineClear(a, b)) return { x: b.x, y: b.y };
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    const steps = Math.max(1, Math.ceil(length / step));
+    let last = { x: a.x, y: a.y };
+    for (let i = 1; i <= steps; i += 1) {
+      const point = { x: a.x + ((b.x - a.x) * i) / steps, y: a.y + ((b.y - a.y) * i) / steps };
+      if (this.pointBlocked(point.x, point.y)) break;
+      last = point;
+    }
+    return last;
+  }
+
   // Recalcula o mapa de rotas a partir dos operadores (busca em largura na grade).
   updateFlow(targets, deltaTime) {
     this.#flowTimer += deltaTime;
