@@ -64,10 +64,10 @@ export class Renderer {
     else this.#renderWorld(world, camera, map);
     enemies?.render(ctx);
     for (const ally of allies) {
-      ally.abilities?.render(ctx);
+      ally.abilities?.render(ctx, ally.player);
       ally.weapons?.render(ctx);
     }
-    abilities?.render(ctx);
+    abilities?.render(ctx, player);
     weapons?.render(ctx);
     for (const ally of allies) {
       if (ally.player.health <= 0) continue;

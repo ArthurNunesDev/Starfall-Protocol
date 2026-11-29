@@ -1,4 +1,5 @@
 import { toWire } from "../net/wire.js";
+import { additive, beam, bolt, brackets, easeIn, easeOut, glow, hexPath, rgba, ring, rng, seedFrom, sparks, TAU } from "./fx.js";
 const MAX_RIFT_CHARGES = 2;
 const RIFT_RECHARGE = 5;
 const RIFT_DISTANCE = 250;
@@ -418,180 +419,212 @@ export class AbilitySystem {
     };
   }
 
-  render(ctx) {
+  // Cor da energia: ciano normal, vermelho ou verde com o bônus do laser.
+  #tierColor(buffTier, empowered) {
+    if (buffTier === "green") return "57,255,136";
+    if (buffTier === "red" || empowered) return "255,49,88";
+    return "85,234,255";
+  }
+
+  render(ctx, owner = null) {
+    const time = performance.now() / 1000;
+    ctx.save();
+    if (owner && owner.health > 0) this.#renderAuras(ctx, owner, time);
     for (const effect of this.#effects) {
-      const progress = effect.age / effect.duration;
-      const effectColor = effect.buffTier === "green" ? "#39ff88" : effect.empowered ? "#ff3158" : "#55eaff";
-      const empoweredColor = effectColor;
-      if (effect.type === "trail") {
+      const progress = Math.min(1, effect.age / effect.duration);
+      if (effect.type === "trail") this.#renderRift(ctx, effect, progress, time);
+      else if (effect.type === "pulse") this.#renderPulse(ctx, effect, progress);
+      else if (effect.type === "laser") this.#renderLaser(ctx, effect, progress, time);
+      else if (effect.type === "drone-shot") this.#renderDroneShot(ctx, effect, progress);
+    }
+    for (const drone of this.#drones) this.#renderDrone(ctx, drone, time);
+    ctx.restore();
+  }
+
+  #renderAuras(ctx, owner, time) {
+    const { x, y } = owner;
+    if (this.#overloadTimer > 0) {
+      // Sobrecarga: arcos elétricos estalando ao redor do operador.
+      const rgb = this.#tierColor(this.#ultimateBuffTier, this.#ultimateBuffTimer > 0);
+      const flicker = Math.floor(time * 14);
+      additive(ctx, () => {
+        glow(ctx, x, y, 46, rgb, 0.22);
+        ring(ctx, x, y, 30 + Math.sin(time * 9) * 2, 1.6, rgb, 0.5);
+        const random = rng(flicker * 7919);
+        for (let i = 0; i < 4; i += 1) {
+          const a1 = random() * TAU; const a2 = a1 + 0.5 + random() * 0.9;
+          bolt(ctx, x + Math.cos(a1) * 30, y + Math.sin(a1) * 30, x + Math.cos(a2) * 34, y + Math.sin(a2) * 34,
+            flicker * 31 + i, rgb, 0.85, 1.6, 6);
+        }
+      });
+    }
+    if (this.#ultimateCharging) {
+      // Carga do laser: partículas sendo sugadas e um núcleo que cresce com a carga.
+      const ratio = clamp(this.#ultimateCharge / ULTIMATE_MAX_CHARGE, 0, 1);
+      const rgb = ratio >= 1 ? "57,255,136" : this.#ultimateCharge > 5 ? "255,49,88" : "85,234,255";
+      additive(ctx, () => {
+        glow(ctx, x, y, 30 + ratio * 40, rgb, 0.25 + ratio * 0.35);
+        ring(ctx, x, y, 58 - ratio * 26, 1.5 + ratio * 2, rgb, 0.4 + ratio * 0.5);
+        const random = rng(4242);
+        for (let i = 0; i < 16; i += 1) {
+          const angle = random() * TAU + time * 0.6;
+          const phase = (time * (1.2 + ratio * 1.6) + random()) % 1;
+          const distance = 76 * (1 - phase) + 10;
+          const px = x + Math.cos(angle) * distance; const py = y + Math.sin(angle) * distance;
+          ctx.strokeStyle = rgba(rgb, phase);
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + Math.cos(angle) * 9, py + Math.sin(angle) * 9); ctx.stroke();
+        }
+        brackets(ctx, x, y, 44 - ratio * 10, time * (2 + ratio * 6), rgb, 0.5 + ratio * 0.4, 2);
+      });
+    }
+  }
+
+  // Salto de Fenda: rasgo dimensional entre a origem e o destino.
+  #renderRift(ctx, effect, progress, time) {
+    const rgb = this.#tierColor(effect.buffTier, effect.empowered);
+    const fade = 1 - easeIn(progress);
+    const seed = seedFrom(effect.startX, effect.startY, effect.endX, effect.endY);
+    const { startX: x1, startY: y1, endX: x2, endY: y2 } = effect;
+    additive(ctx, () => {
+      // Fenda: faixa escura com bordas de energia irregulares.
+      ctx.lineCap = "round";
+      ctx.lineWidth = 26 * (1 - progress * 0.5);
+      ctx.strokeStyle = rgba(rgb, 0.12 * fade);
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      const shimmer = Math.floor(time * 10);
+      bolt(ctx, x1, y1, x2, y2, seed + shimmer, rgb, 0.9 * fade, 3.2 * (1 - progress * 0.4), 9);
+      bolt(ctx, x1, y1, x2, y2, seed * 3 + shimmer, rgb, 0.45 * fade, 1.6, 15);
+      // Partículas flutuando ao longo do rasgo.
+      const random = rng(seed);
+      for (let i = 0; i < 22; i += 1) {
+        const t = random();
+        const drift = Math.sin(time * 3 + i) * 10 + (random() - 0.5) * 16;
+        const length = Math.hypot(x2 - x1, y2 - y1) || 1;
+        const nx = -(y2 - y1) / length; const ny = (x2 - x1) / length;
+        const px = x1 + (x2 - x1) * t + nx * drift;
+        const py = y1 + (y2 - y1) * t + ny * drift - progress * 26 * random();
+        glow(ctx, px, py, 5 + random() * 4, rgb, 0.7 * fade);
+      }
+      // Portais nas duas pontas, girando e encolhendo.
+      for (const [px, py, direction] of [[x1, y1, 1], [x2, y2, -1]]) {
+        const radius = 22 * (1 - progress * 0.6);
+        glow(ctx, px, py, radius * 1.8, rgb, 0.45 * fade);
         ctx.save();
-        const alpha = Math.max(0, 1 - progress);
-        const dx = effect.endX - effect.startX;
-        const dy = effect.endY - effect.startY;
-        const angle = Math.atan2(dy, dx);
-        ctx.globalAlpha = alpha;
-        ctx.lineCap = "round";
-        ctx.shadowBlur = 24;
-        ctx.shadowColor = empoweredColor;
-        ctx.strokeStyle = effect.buffTier === "green" ? "rgba(57, 255, 136, 0.24)" : effect.empowered ? "rgba(255, 49, 88, 0.24)" : "rgba(87, 231, 255, 0.22)";
-        ctx.lineWidth = 30 * (1 - progress * 0.45);
-        ctx.beginPath();
-        ctx.moveTo(effect.startX, effect.startY);
-        ctx.lineTo(effect.endX, effect.endY);
-        ctx.stroke();
-        ctx.shadowBlur = 14;
-        ctx.strokeStyle = effect.buffTier === "green" ? "#39ff88" : effect.empowered ? "#ff3158" : "#6af1ff";
-        ctx.lineWidth = 9 * (1 - progress * 0.35);
-        ctx.beginPath();
-        ctx.moveTo(effect.startX, effect.startY);
-        ctx.lineTo(effect.endX, effect.endY);
-        ctx.stroke();
-        ctx.setLineDash([7, 12]);
-        ctx.lineDashOffset = -effect.age * 70;
-        ctx.strokeStyle = effect.buffTier === "green" ? "#e5ffef" : effect.empowered ? "#ffe1e7" : "#d8fbff";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(effect.startX, effect.startY);
-        ctx.lineTo(effect.endX, effect.endY);
-        ctx.stroke();
+        ctx.translate(px, py);
+        ctx.scale(1, 0.55);
+        ctx.setLineDash([8, 7]);
+        ctx.lineDashOffset = time * 40 * direction;
+        ring(ctx, 0, 0, radius, 2.4, rgb, fade);
         ctx.setLineDash([]);
-        for (const [x, y, direction] of [
-          [effect.startX, effect.startY, angle],
-          [effect.endX, effect.endY, angle + Math.PI],
-        ]) {
-          ctx.save();
-          ctx.translate(x, y);
-          ctx.rotate(direction);
-          ctx.strokeStyle = effect.buffTier === "green" ? "#d7ffe7" : effect.empowered ? "#ffd1da" : "#b9f8ff";
-          ctx.shadowColor = effect.buffTier === "green" ? "#19ff79" : effect.empowered ? "#ff1744" : "#4be7ff";
-          ctx.shadowBlur = 18;
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.ellipse(0, 0, 15 * (1 + progress * 0.3), 25 * (1 - progress * 0.25), 0, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.restore();
-        }
-        ctx.restore();
-      } else if (effect.type === "pulse") {
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, 1 - progress);
-        ctx.strokeStyle = effect.color;
-        ctx.shadowColor = effect.color;
-        ctx.shadowBlur = 18;
-        ctx.lineWidth = 5;
-        ctx.beginPath();
-        ctx.arc(effect.x, effect.y, effect.radius * progress, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      } else if (effect.type === "laser" || effect.type === "drone-shot") {
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, 1 - progress);
-        const isRedLaser = effect.type === "laser" && effect.red;
-        const isGreenLaser = effect.type === "laser" && effect.green;
-        const isEmpoweredShot = effect.type === "drone-shot" && effect.empowered;
-        const isGreenShot = effect.type === "drone-shot" && effect.buffTier === "green";
-        ctx.strokeStyle = isGreenLaser || isGreenShot ? "#39ff88" : isRedLaser || isEmpoweredShot ? "#ff1744" : effect.type === "laser" ? "#8af5ff" : "#5deaff";
-        ctx.shadowColor = ctx.strokeStyle;
-        ctx.shadowBlur = effect.type === "laser"
-          ? (isGreenLaser ? 58 : isRedLaser ? 48 : 34) + (effect.chargeRatio ?? 0) * 30
-          : isGreenShot ? 28 : isEmpoweredShot ? 24 : 12;
-        ctx.lineCap = "round";
-        const laserThickness = 10 + (effect.chargeRatio ?? 0) * 50;
-        ctx.lineWidth = effect.type === "laser"
-          ? laserThickness * (1 - progress * 0.35) + 2
-          : isEmpoweredShot ? 4 : 2;
-        ctx.beginPath();
-        ctx.moveTo(effect.x1, effect.y1);
-        ctx.lineTo(effect.x2, effect.y2);
-        ctx.stroke();
-        if (isRedLaser || isGreenLaser) {
-          ctx.shadowBlur = 8;
-          ctx.strokeStyle = isGreenLaser ? "#e5ffef" : "#fff0f3";
-          ctx.lineWidth = 4 + (effect.chargeRatio ?? 0) * 10;
-          ctx.beginPath();
-          ctx.moveTo(effect.x1, effect.y1);
-          ctx.lineTo(effect.x2, effect.y2);
-          ctx.stroke();
-          ctx.fillStyle = isGreenLaser ? "#39ff88" : "#ff3158";
-          ctx.shadowColor = isGreenLaser ? "#19ff79" : "#ff1744";
-          ctx.shadowBlur = 26;
-          ctx.beginPath();
-          ctx.arc(effect.x2, effect.y2, 13 * (1 - progress) + 4, 0, Math.PI * 2);
-          ctx.fill();
-        }
+        ring(ctx, 0, 0, radius * 0.55, 1.6, rgb, 0.7 * fade);
         ctx.restore();
       }
-    }
+    });
+  }
 
-    const dronesEmpowered = this.#ultimateBuffTimer > 0;
-    const dronesGreen = dronesEmpowered && this.#ultimateBuffTier === "green";
-    for (const drone of this.#drones) {
-      const mainColor = dronesGreen ? "#39ff88" : dronesEmpowered ? "#ff3158" : "#63eaff";
-      const coreColor = dronesGreen ? "#e5ffef" : dronesEmpowered ? "#fff0f3" : "#e5fcff";
-      const darkColor = dronesGreen ? "#145b35" : dronesEmpowered ? "#761c32" : "#15516a";
-      const pulse = 1 + Math.sin(drone.age * 7) * 0.08;
-
-      ctx.save();
-      ctx.translate(drone.x, drone.y);
-      ctx.rotate(drone.angle * 0.35);
-      ctx.globalAlpha = 0.9;
-      ctx.shadowColor = mainColor;
-      ctx.shadowBlur = dronesEmpowered ? 25 : 18;
-
-      // Propulsores laterais.
-      ctx.fillStyle = darkColor;
-      ctx.strokeStyle = mainColor;
-      ctx.lineWidth = 1.5;
-      for (const side of [-1, 1]) {
-        ctx.save();
-        ctx.rotate(side * 0.18);
+  // Onda de Pulso (e a explosão do Núcleo Instável, em laranja).
+  #renderPulse(ctx, effect, progress) {
+    const nucleus = effect.color === "#ffbd65";
+    const rgb = nucleus ? "255,170,80" : this.#tierColor(effect.buffTier, effect.empowered);
+    const radius = effect.radius * easeOut(progress);
+    const fade = 1 - progress;
+    const seed = seedFrom(effect.x, effect.y, effect.radius);
+    additive(ctx, () => {
+      glow(ctx, effect.x, effect.y, effect.radius * (0.35 + progress * 0.4), rgb, 0.7 * fade * fade);
+      ring(ctx, effect.x, effect.y, radius, 7 * fade + 1, rgb, fade);
+      ring(ctx, effect.x, effect.y, radius * 0.72, 2.5 * fade + 0.5, rgb, 0.6 * fade);
+      // Estrias radiais da onda de choque.
+      const random = rng(seed);
+      ctx.lineCap = "round";
+      for (let i = 0; i < 16; i += 1) {
+        const angle = random() * TAU;
+        const inner = radius * (0.55 + random() * 0.2); const outer = radius * (0.92 + random() * 0.12);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = rgba(rgb, 0.75 * fade);
         ctx.beginPath();
-        ctx.moveTo(-3, side * 3);
-        ctx.lineTo(-13, side * 10);
-        ctx.lineTo(-9, side * 14);
-        ctx.lineTo(1, side * 7);
-        ctx.closePath();
-        ctx.fill();
+        ctx.moveTo(effect.x + Math.cos(angle) * inner, effect.y + Math.sin(angle) * inner);
+        ctx.lineTo(effect.x + Math.cos(angle) * outer, effect.y + Math.sin(angle) * outer);
         ctx.stroke();
-        ctx.restore();
-        ctx.fillStyle = mainColor;
-        ctx.globalAlpha = 0.65 + Math.sin(drone.age * 12 + side) * 0.2;
-        ctx.beginPath();
-        ctx.ellipse(-10, side * 11, 2.5, 5, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 0.9;
       }
+      if (nucleus) sparks(ctx, effect.x, effect.y, seed, 14, progress, effect.radius * 1.1, "255,210,140", 2);
+    });
+  }
 
-      // Carcaça central e núcleo luminoso.
-      ctx.fillStyle = darkColor;
-      ctx.strokeStyle = mainColor;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(12, 0);
-      ctx.lineTo(5, -7);
-      ctx.lineTo(-7, -6);
-      ctx.lineTo(-11, 0);
-      ctx.lineTo(-7, 6);
-      ctx.lineTo(5, 7);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+  // Laser Gigante: feixe em camadas com espiral de energia e impacto radiante.
+  #renderLaser(ctx, effect, progress, time) {
+    const rgb = effect.green ? "57,255,136" : effect.red ? "255,49,88" : "138,245,255";
+    const charge = effect.chargeRatio ?? 0;
+    const width = (10 + charge * 50) * (1 - progress * 0.35) * 0.55 + 3;
+    const fade = 1 - easeIn(progress);
+    const { x1, y1, x2, y2 } = effect;
+    const length = Math.hypot(x2 - x1, y2 - y1) || 1;
+    const ux = (x2 - x1) / length; const uy = (y2 - y1) / length;
+    additive(ctx, () => {
+      beam(ctx, x1, y1, x2, y2, width, rgb, fade);
+      // Dupla espiral ao redor do feixe.
+      for (const phaseShift of [0, Math.PI]) {
+        ctx.beginPath();
+        for (let d = 0; d <= length; d += 6) {
+          const wave = Math.sin(d * 0.06 - time * 26 + phaseShift) * width * 0.9;
+          const px = x1 + ux * d - uy * wave; const py = y1 + uy * d + ux * wave;
+          if (d === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = rgba("255,255,255", 0.55 * fade);
+        ctx.stroke();
+      }
+      glow(ctx, x1, y1, width * 2.6, rgb, 0.8 * fade);
+      glow(ctx, x2, y2, width * 3.4 + 20, rgb, fade);
+      ring(ctx, x2, y2, (18 + charge * 30) * easeOut(progress) + 8, 3 * fade + 1, rgb, fade);
+      sparks(ctx, x2, y2, seedFrom(x2, y2), 18, progress, 70 + charge * 60, rgb, 2.5);
+    });
+  }
 
-      ctx.fillStyle = coreColor;
-      ctx.shadowBlur = dronesEmpowered ? 22 : 14;
-      ctx.beginPath();
-      ctx.arc(0, 0, 3.5 * pulse, 0, Math.PI * 2);
-      ctx.fill();
+  #renderDroneShot(ctx, effect, progress) {
+    const rgb = this.#tierColor(effect.buffTier, effect.empowered);
+    const fade = 1 - progress;
+    additive(ctx, () => {
+      beam(ctx, effect.x1, effect.y1, effect.x2, effect.y2, effect.empowered ? 3 : 2, rgb, fade);
+      glow(ctx, effect.x2, effect.y2, 16, rgb, fade);
+      glow(ctx, effect.x1, effect.y1, 10, rgb, 0.8 * fade);
+    });
+  }
 
-      ctx.shadowBlur = 0;
-      ctx.strokeStyle = mainColor;
-      ctx.globalAlpha = 0.75;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 16, 10, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
+  // Drone Sentinela: casco hexagonal, rotores girando e propulsor.
+  #renderDrone(ctx, drone, time) {
+    const rgb = this.#tierColor(this.#ultimateBuffTier, this.#ultimateBuffTimer > 0);
+    const bob = Math.sin(drone.age * 5 + drone.slot) * 2;
+    const x = drone.x; const y = drone.y + bob;
+    const life = drone.age > DRONE_DURATION - 1 ? Math.max(0.25, (Math.sin(time * 30) + 1) / 2) : 1;
+    // Sombra no chão.
+    ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+    ctx.beginPath(); ctx.ellipse(x, y + 26, 11, 4, 0, 0, TAU); ctx.fill();
+    additive(ctx, () => {
+      glow(ctx, x, y + 9, 14, rgb, 0.5 * life);
+      glow(ctx, x, y, 22, rgb, 0.22 * life);
+    });
+    ctx.save();
+    ctx.globalAlpha = life;
+    // Rotores nos quatro cantos.
+    for (let i = 0; i < 4; i += 1) {
+      const angle = Math.PI / 4 + (i / 4) * TAU;
+      const rx = x + Math.cos(angle) * 12; const ry = y + Math.sin(angle) * 8;
+      ctx.fillStyle = "#14222f";
+      ctx.beginPath(); ctx.arc(rx, ry, 4, 0, TAU); ctx.fill();
+      ctx.strokeStyle = rgba(rgb, 0.8);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.ellipse(rx, ry, 6, 2.2, time * 30 + i, 0, TAU); ctx.stroke();
     }
+    ctx.fillStyle = "#1b3446";
+    hexPath(ctx, x, y, 9, time * 0.8 + drone.slot);
+    ctx.fill();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = rgba(rgb, 0.95);
+    ctx.stroke();
+    ctx.fillStyle = "#e9fdff";
+    ctx.beginPath(); ctx.arc(x, y, 2.6 + Math.sin(time * 8) * 0.6, 0, TAU); ctx.fill();
+    ctx.restore();
   }
 
   // Multijogador: estado visual e da HUD enviado ao convidado.
