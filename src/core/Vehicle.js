@@ -1,8 +1,10 @@
 // M3A3 Bradley: veículo de combate blindado estacionado em cada mapa.
 // Só dirige quem tem o aprimoramento prata "Motorista de Tanque": chegue perto
 // e aperte F para entrar (F de novo para sair). Dentro dele o operador não leva
-// dano: quem apanha é a blindagem do tanque. Se ela zerar, o Bradley explode,
-// o motorista é ejetado e o tanque volta à garagem 45 s depois.
+// dano: quem apanha é a blindagem do tanque. A blindagem NÃO se recupera sozinha:
+// só quem tem o aprimoramento ouro "Reparador de Máquinas" conserta (a pé, perto
+// do tanque, ou com o Reparo de Campo no C). Se ela zerar, o Bradley explode, o
+// motorista é ejetado e um tanque novo chega à garagem 90 s depois.
 //
 // Armas (no lugar da arma e das habilidades do operador enquanto dirige):
 //   canhão 25 mm automático · Q míssil TOW · Z fumaça · X investida blindada
@@ -19,16 +21,21 @@ const MAX_SPEED = 210;
 const ACCELERATION = 520;
 const TURN_RATE = 3.4;
 const TURRET_RATE = 7;
-const ARMOR = 0.6;
+const ARMOR = 0.75;
 const HIT_COOLDOWN = 0.15;
-const RESPAWN_TIME = 45;
-const PARKED_REPAIR = 0.02;
+const RESPAWN_TIME = 90;
+// Blindagem: base + por wave (bem menos que antes; não se cura sozinha).
+const ARMOR_BASE = 220;
+const ARMOR_PER_WAVE = 30;
+// Reparador de Máquinas: conserto a pé, encostado no tanque (% da blindagem por segundo).
+const WELD_RATE = 0.04;
+export const WELD_DISTANCE = 80;
 const CANNON = { damage: 4, interval: 0.28, range: 460, speed: 950, splash: 30 };
 const CRUSH = { damage: 12, interval: 0.6, minSpeed: 70 };
 const TOW = { damage: 55, splash: 25, radius: 95, range: 620, cooldown: 7 };
 const SMOKE = { radius: 170, duration: 6, cooldown: 18 };
 const DASH = { duration: 2.5, speed: 1.75, cooldown: 14 };
-const REPAIR = { share: 0.35, duration: 3, cooldown: 30 };
+const REPAIR = { share: 0.25, duration: 3, cooldown: 35 };
 const SALVO = { missiles: 6, damage: 40, splash: 20, radius: 80, range: 650, cooldown: 45 };
 
 // Ficha mostrada no tooltip do HUD (mesmo formato da ficha dos operadores).
@@ -40,10 +47,10 @@ export const BRADLEY_INFO = Object.freeze({
     { key: "Q", name: "Míssil TOW", category: "ofensiva", description: "Míssil guiado no inimigo mais forte à vista (ou no que está sob o cursor). Explode no impacto.", stats: [stat("Dano", String(TOW.damage)), stat("Dano em área", `${TOW.splash} (raio ${TOW.radius})`), stat("Alcance", String(TOW.range)), stat("Recarga", `${TOW.cooldown} s`)] },
     { key: "Z", name: "Fumaça", category: "defensiva", description: "Lança granadas de fumaça em volta do tanque. Projéteis inimigos somem na fumaça e o tanque recebe metade do dano dentro dela.", stats: [stat("Raio", String(SMOKE.radius)), stat("Duração", `${SMOKE.duration} s`), stat("Proteção", "metade do dano dentro dela"), stat("Recarga", `${SMOKE.cooldown} s`)] },
     { key: "X", name: "Investida Blindada", category: "mobilidade", description: "Motor no máximo: muito mais velocidade e o atropelamento causa o triplo de dano e empurra.", stats: [stat("Velocidade", `+${Math.round((DASH.speed - 1) * 100)}%`), stat("Dano de atropelamento", `${CRUSH.damage * 3} por inimigo`), stat("Duração", `${String(DASH.duration).replace(".", ",")} s`), stat("Recarga", `${DASH.cooldown} s`)] },
-    { key: "C", name: "Reparo de Campo", category: "defensiva", description: "A tripulação conserta a blindagem durante alguns segundos.", stats: [stat("Reparo", `${Math.round(REPAIR.share * 100)}% da blindagem`), stat("Duração", `${REPAIR.duration} s`), stat("Recarga", `${REPAIR.cooldown} s`)] },
+    { key: "C", name: "Reparo de Campo", category: "defensiva", description: "Só com o aprimoramento ouro Reparador de Máquinas: o motorista conserta a blindagem durante alguns segundos. Sem ele, o tanque não se recupera.", stats: [stat("Reparo", `${Math.round(REPAIR.share * 100)}% da blindagem`), stat("Duração", `${REPAIR.duration} s`), stat("Recarga", `${REPAIR.cooldown} s`), stat("Requer", "Reparador de Máquinas")] },
   ],
   ultimate: { key: "V", name: "Salva de TOW", description: "Dispara uma salva de mísseis guiados, um em cada inimigo diferente à vista.", stats: [stat("Mísseis", String(SALVO.missiles)), stat("Dano por míssil", String(SALVO.damage)), stat("Dano em área", `${SALVO.splash} (raio ${SALVO.radius})`), stat("Alcance", String(SALVO.range)), stat("Recarga", `${SALVO.cooldown} s`)] },
-  armor: [stat("Blindagem", "400 + 60 por wave"), stat("Dano recebido", "−40%"), stat("Atropelar", `${CRUSH.damage} por inimigo`), stat("Volta após destruído", `${RESPAWN_TIME} s`)],
+  armor: [stat("Blindagem", `${ARMOR_BASE} + ${ARMOR_PER_WAVE} por wave`), stat("Dano recebido", `−${Math.round((1 - ARMOR) * 100)}%`), stat("Conserto", "Só com Reparador de Máquinas"), stat("Atropelar", `${CRUSH.damage} por inimigo`), stat("Tanque novo após destruído", `${RESPAWN_TIME} s`)],
 });
 
 const SLOT_INFO = [
@@ -98,8 +105,10 @@ export class Vehicle {
   driver = null;
   hull = -Math.PI / 2;
   turret = -Math.PI / 2;
-  hp = 460;
-  maxHp = 460;
+  hp = ARMOR_BASE + ARMOR_PER_WAVE;
+  maxHp = ARMOR_BASE + ARMOR_PER_WAVE;
+  // Alguém com Reparador de Máquinas soldando a blindagem (faíscas).
+  welding = 0;
   destroyedTimer = 0;
   vx = 0;
   vy = 0;
@@ -125,6 +134,8 @@ export class Vehicle {
   #netTarget = null;
   #netAge = 0;
   #puffs = [];
+  // Faíscas da solda (Reparador de Máquinas).
+  #weldSparks = [];
 
   constructor(spot) {
     this.baseX = spot.x; this.baseY = spot.y;
@@ -141,12 +152,18 @@ export class Vehicle {
 
   near(player, distance = ENTER_DISTANCE) { return Math.hypot(player.x - this.x, player.y - this.y) <= distance; }
 
-  // Vida máxima cresce com a wave (a atual sobe junto, sem curar além do ganho).
+  // A blindagem máxima cresce com a wave, mas a atual não sobe junto (não é cura).
   scaleArmor(wave) {
-    const max = 400 + 60 * Math.max(1, wave);
-    if (max > this.maxHp) this.hp += max - this.maxHp;
-    this.maxHp = max;
+    this.maxHp = Math.max(this.maxHp, ARMOR_BASE + ARMOR_PER_WAVE * Math.max(1, wave));
     this.hp = Math.min(this.hp, this.maxHp);
+  }
+
+  // Reparador de Máquinas a pé, encostado no tanque: solda a blindagem.
+  weld(deltaTime) {
+    if (this.destroyed || this.hp >= this.maxHp) return false;
+    this.hp = Math.min(this.maxHp, this.hp + this.maxHp * WELD_RATE * deltaTime);
+    this.welding = 0.25;
+    return true;
   }
 
   // Dano vindo de inimigos (o Player repassa enquanto dirige). Devolve se acertou.
@@ -186,9 +203,8 @@ export class Vehicle {
       return null;
     }
     if (!this.driver) {
-      // Estacionado: freia e a tripulação de solo conserta aos poucos.
+      // Estacionado: só freia (sem conserto automático).
       this.vx *= Math.exp(-6 * dt); this.vy *= Math.exp(-6 * dt);
-      this.hp = Math.min(this.maxHp, this.hp + this.maxHp * PARKED_REPAIR * dt);
       this.dashTimer = 0;
       return null;
     }
@@ -318,7 +334,8 @@ export class Vehicle {
       this.dashTimer = DASH.duration;
       this.cooldowns.dash = DASH.cooldown;
     }
-    if (pressed("KeyC") && this.cooldowns.repair <= 0 && this.hp < this.maxHp) {
+    // Reparo de Campo: só para quem dirige com o Reparador de Máquinas.
+    if (pressed("KeyC") && ctx.canRepair && this.cooldowns.repair <= 0 && this.hp < this.maxHp) {
       this.repairTimer = REPAIR.duration;
       this.cooldowns.repair = REPAIR.cooldown;
     }
@@ -424,19 +441,36 @@ export class Vehicle {
     }
     for (const puff of this.#puffs) { puff.age += dt; puff.y -= 22 * dt; puff.x += 6 * dt; }
     this.#puffs = this.#puffs.filter((puff) => puff.age < puff.life).slice(-40);
+    // Solda: faíscas saltando da lateral do casco.
+    this.welding = Math.max(0, this.welding - dt);
+    if (this.welding > 0 && !this.destroyed) {
+      for (let i = 0; i < 2; i += 1) {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const along = (Math.random() - 0.5) * 60;
+        const px = this.x + Math.cos(this.hull) * along - Math.sin(this.hull) * 20 * side;
+        const py = this.y + Math.sin(this.hull) * along + Math.cos(this.hull) * 20 * side;
+        const angle = Math.random() * TAU;
+        this.#weldSparks.push({ x: px, y: py, vx: Math.cos(angle) * 90, vy: Math.sin(angle) * 90 - 40, age: 0, life: 0.25 + Math.random() * 0.25 });
+      }
+    }
+    for (const spark of this.#weldSparks) { spark.age += dt; spark.x += spark.vx * dt; spark.y += spark.vy * dt; spark.vy += 260 * dt; }
+    this.#weldSparks = this.#weldSparks.filter((spark) => spark.age < spark.life).slice(-60);
   }
 
   // ---------- HUD ----------
 
-  get hudState() {
+  // canRepair: o motorista tem o Reparador de Máquinas (libera o C).
+  hudFor(canRepair = false) {
     return {
       operatorId: "bradley",
       slots: SLOT_INFO.map((slot) => {
         const cooldown = this.cooldowns[slot.cooldown];
         const active = slot.key === "X" ? this.dashTimer : slot.key === "C" ? this.repairTimer : 0;
+        const locked = slot.key === "C" && !canRepair;
         return {
-          key: slot.key, label: slot.label, ready: cooldown <= 0 && !this.destroyed, cooldown, maxCooldown: slot.max,
+          key: slot.key, label: slot.label, ready: cooldown <= 0 && !this.destroyed && !locked, cooldown, maxCooldown: slot.max,
           active, activeMax: slot.key === "X" ? DASH.duration : slot.key === "C" ? REPAIR.duration : 0,
+          status: locked ? "BLOQUEADO" : undefined,
         };
       }),
     };
@@ -449,7 +483,7 @@ export class Vehicle {
       p: [round(this.x), round(this.y), round(this.hull, 3), round(this.turret, 3), round(this.hp), round(this.maxHp),
         // Motorista: 0 ninguém; senão a vaga dele + 1.
         this.driver ? indexOfOwner(this.driver) + 1 : 0, round(this.destroyedTimer, 1), round(this.track, 1),
-        round(this.dashTimer, 1), round(this.repairTimer, 1), round(this.vx), round(this.vy)],
+        round(this.dashTimer, 1), round(this.repairTimer, 1), round(this.vx), round(this.vy), this.welding > 0 ? 1 : 0],
       c: SLOT_INFO.map((slot) => round(this.cooldowns[slot.cooldown], 1)),
       pr: this.projectiles.map((shot) => [round(shot.x), round(shot.y), round(shot.angle, 3), round(shot.distance)]),
       m: this.missiles.filter((missile) => missile.delay <= 0).map((missile) => [round(missile.x), round(missile.y), round(missile.angle, 3), round(missile.speed), round(missile.tx), round(missile.ty)]),
@@ -461,7 +495,8 @@ export class Vehicle {
 
   applyNetState(state) {
     if (!state?.p) return;
-    const [x, y, hull, turret, hp, maxHp, driver, destroyed, track, dash, repair, vx, vy] = state.p;
+    const [x, y, hull, turret, hp, maxHp, driver, destroyed, track, dash, repair, vx, vy, weld] = state.p;
+    if (weld === 1) this.welding = 0.25;
     this.#netTarget = { x, y };
     this.#netAge = 0;
     if (Math.hypot(x - this.x, y - this.y) > 160) { this.x = x; this.y = y; }
@@ -535,6 +570,16 @@ export class Vehicle {
 
   // Tiros, mísseis e explosões: por cima de tudo.
   renderEffects(ctx) {
+    if (this.#weldSparks.length) {
+      additive(ctx, () => {
+        for (const spark of this.#weldSparks) {
+          const t = spark.age / spark.life;
+          ctx.fillStyle = `rgba(255, ${Math.round(240 - 120 * t)}, ${Math.round(160 - 140 * t)}, ${1 - t})`;
+          ctx.fillRect(spark.x - 1, spark.y - 1, 2.5, 2.5);
+        }
+        if (this.welding > 0) glow(ctx, this.#weldSparks.at(-1)?.x ?? this.x, this.#weldSparks.at(-1)?.y ?? this.y, 14, "190,230,255", 0.8);
+      });
+    }
     additive(ctx, () => {
       for (const shot of this.projectiles) {
         const tail = 22;
@@ -586,7 +631,7 @@ export class Vehicle {
   }
 
   // Barra de blindagem e aviso de entrar (só para quem está olhando).
-  renderOverlay(ctx, { viewer = null, canDrive = false, time = performance.now() / 1000 } = {}) {
+  renderOverlay(ctx, { viewer = null, canDrive = false, canRepair = false, time = performance.now() / 1000 } = {}) {
     const y = this.y - 60;
     ctx.save();
     ctx.textAlign = "center";
@@ -596,7 +641,7 @@ export class Vehicle {
       // Embaixo da carcaça: em cima fica quem acabou de ser ejetado.
       ctx.font = "700 10px Rajdhani, sans-serif";
       ctx.fillStyle = "#ff8a80";
-      ctx.fillText(`BRADLEY DESTRUÍDO · VOLTA EM ${Math.ceil(this.destroyedTimer)} s`, this.x, this.y + 58);
+      ctx.fillText(`BRADLEY DESTRUÍDO · TANQUE NOVO EM ${Math.ceil(this.destroyedTimer)} s`, this.x, this.y + 58);
       ctx.restore();
       return;
     }
@@ -608,6 +653,16 @@ export class Vehicle {
       ctx.fillStyle = ratio > 0.5 ? "#c9b27a" : ratio > 0.25 ? "#f2b45c" : "#f2626e";
       ctx.fillRect(this.x - width / 2 + 1, y - 3, (width - 2) * ratio, 4);
       ctx.shadowBlur = 4;
+    }
+    // Conserto: só com o Reparador de Máquinas, encostado no tanque.
+    if (this.welding > 0) {
+      ctx.font = "700 10px Rajdhani, sans-serif";
+      ctx.fillStyle = "#bfe6ff";
+      ctx.fillText(`CONSERTANDO · ${Math.round((this.hp / Math.max(1, this.maxHp)) * 100)}%`, this.x, y + 12);
+    } else if (canRepair && damaged && viewer && !viewer.inVehicle && viewer.health > 0 && this.near(viewer, 220)) {
+      ctx.font = "700 10px Rajdhani, sans-serif";
+      ctx.fillStyle = "#9fc8e0";
+      ctx.fillText("ENCOSTE NO TANQUE PARA CONSERTAR", this.x, y + 12);
     }
     if (viewer && !this.driver && viewer.health > 0 && this.near(viewer, ENTER_DISTANCE + 40)) {
       const inReach = this.near(viewer);

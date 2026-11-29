@@ -12,6 +12,7 @@ const WEAPONS = Object.freeze({
   "operator-02": { id: "shock-cannon", name: "Canhão de Choque", damage: 3, fireInterval: 1.8, targetRange: 140, mode: "cone" },
   "operator-03": { id: "gauss-rifle", name: "Rifle Gauss", damage: 4, fireInterval: 2.4, targetRange: 520, projectileRange: 560, projectileSpeed: 900, projectileRadius: 3, mode: "piercing" },
   "operator-04": { id: "arc-emitter", name: "Emissor de Arco", damage: 1, fireInterval: 1.1, targetRange: 240, mode: "chain" },
+  "operator-05": { id: "nano-lance", name: "Lança-Nanitos", damage: 1.2, fireInterval: 0.9, targetRange: 300, projectileRange: 330, projectileSpeed: 720, projectileRadius: 3, mode: "projectile" },
 });
 
 // Cores de cada arma por estágio de evolução (original, evolução 5, evolução 10).
@@ -20,6 +21,7 @@ const TIER_COLORS = Object.freeze({
   "operator-02": [["#ffb14d", "#ffe2b8"], ["#ff7a3d", "#ffd2b0"], ["#ffd36b", "#fff3c8"]],
   "operator-03": [["#b19aff", "#eee6ff"], ["#c58bff", "#ffffff"], ["#e06bff", "#1a0624"]],
   "operator-04": [["#65ead8", "#d8fff8"], ["#8af5ff", "#ffffff"], ["#e0a8ff", "#ffffff"]],
+  "operator-05": [["#a3f05c", "#eaffd6"], ["#7dffb0", "#ffffff"], ["#ffe36b", "#fffbe0"]],
 });
 
 const GIANTS = new Set(["boss", "crawler", "bloater"]);
@@ -200,7 +202,7 @@ export class WeaponSystem {
     if (evolution?.chill > 0) enemy.applyChill?.(evolution.chill, 2);
     if (evolution?.shock > 0) enemy.applyBurn?.(evolution.shock * (modifiers.damage ?? 1), 3, this.owner, "shock");
     if (evolution?.mark > 0) enemy.applyDamageTakenMultiplier(1 + evolution.mark, 3, "void-mark");
-    modifiers.onHit?.(enemy, hit.damage, hit.crit);
+    modifiers.onHit?.(enemy, hit.damage, hit.crit, evolution);
     if (wasAlive && enemy.dead) {
       if (evolution?.killRefund > 0) this.#cooldown = Math.max(0, this.#cooldown - evolution.killRefund);
       this.#onEnemyDefeated?.({ id: enemy.type, name: enemy.name, description: "Ameaça neutralizada: " + enemy.name + ".", enemy });

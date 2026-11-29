@@ -1,5 +1,6 @@
 import { toWire } from "../net/wire.js";
 import { additive, beam, bolt, brackets, easeIn, easeOut, glow, hexPath, rgba, ring, rng, seedFrom, sparks, TAU } from "./fx.js";
+import { abilityWaveScale, shakeRequest } from "./abilityScale.js";
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const segmentDistance = (point, start, end) => {
@@ -17,7 +18,18 @@ const sees = (enemyManager, from, to) => {
   return !obstacles || obstacles.lineClear(from, to, 0);
 };
 
-const SHIELD_PER_WAVE = Object.freeze({ "operator-02": 40, "operator-03": 15, "operator-04": 25 });
+const SHIELD_PER_WAVE = Object.freeze({ "operator-02": 40, "operator-03": 15, "operator-04": 25, "operator-05": 20 });
+
+// Égide (suporte): números das habilidades.
+const AEGIS = Object.freeze({
+  rgb: "163,240,92", light: "230,255,205", color: "#a3f05c",
+  leap: 200, leapAllyRadius: 140, leapShield: 15,
+  restoreRadius: 230, restoreHeal: 0.25, restoreDamage: 6, restorePush: 80,
+  stasisRange: 360, stasisRadius: 130, stasisDuration: 5, stasisDamage: 3, stasisSlow: 0.6, stasisRegen: 0.03,
+  adrenalRadius: 260, adrenalDuration: 6, adrenalShield: 10,
+  phoenixRadius: 260, phoenixDamage: 25, phoenixPush: 120, reviveHealth: 0.5, reviveProtection: 2,
+  needleHeal: 0.015, needleRange: 260, triage: 0.35, triageBonus: 1.5, idleDelay: 4, idleRegen: 0.015,
+});
 
 // Habilidades começam prontas (como no Operador 01); estes valores são as
 // recargas aplicadas depois de cada uso.
@@ -26,6 +38,7 @@ const COOLDOWNS = Object.freeze({
   "operator-02": { q: 7, z: 10, x: 18, c: 16, v: 60 },
   "operator-03": { q: 6, z: 9, x: 18, c: 14, v: 75 },
   "operator-04": { q: 8, z: 12, x: 20, c: 6, v: 65 },
+  "operator-05": { q: 7, z: 12, x: 16, c: 18, v: 80 },
 });
 
 export class SpecialistAbilitySystem {
@@ -36,7 +49,12 @@ export class SpecialistAbilitySystem {
   #structures = [];
   #history = [];
   #historyTimer = 0;
-  #timers = { focus: 0, gravity: 0, anchor: 0, reservoir: 0, network: 0, rewindInvulnerability: 0 };
+  #timers = { focus: 0, gravity: 0, anchor: 0, reservoir: 0, network: 0, rewindInvulnerability: 0, stasis: 0, adrenal: 0 };
+  // Égide: tempo sem levar dano (Autorreparo), vida no quadro anterior e espera entre os "+" de cura.
+  #idle = 0;
+  #lastHealth = null;
+  #healPopup = 0;
+  #self = null;
   #reservoirDamage = 0;
   #reservoirActive = false;
   #gravityDetonationPending = false;
@@ -53,6 +71,13 @@ export class SpecialistAbilitySystem {
   cooldownRate = 1;
   damageMultiplier = 1;
   owner;
+  // Tremor de tela da última habilidade forte (o Game/GuestGame aplica na câmera).
+  shake = { seq: 0, strength: 0, duration: 0 };
+  #waveScale = 1;
+  // Esquadrão (anfitrião): [{ player, augments }] de todos, você incluído. A Égide
+  // cura, protege e acelera os aliados por aqui.
+  squad = null;
+  #anchorPulse = 0;
 
   constructor(operatorId, { onEnemyDefeated = null, owner = "host" } = {}) {
     if (!COOLDOWNS[operatorId]) throw new TypeError("Operador especialista inválido.");
@@ -65,6 +90,7 @@ export class SpecialistAbilitySystem {
   update(input, player, enemyManager, deltaTime, world, mouseWorldPosition = null) {
     const dt = clamp(deltaTime, 0, 0.1);
     const wave = enemyManager?.wave ?? 1;
+    this.#waveScale = abilityWaveScale(wave);
     for (const key of Object.keys(this.#cooldowns)) this.#cooldowns[key] = Math.max(0, this.#cooldowns[key] - dt * this.cooldownRate);
     for (const key of Object.keys(this.#timers)) this.#timers[key] = Math.max(0, this.#timers[key] - dt);
     if (this.#operatorId === "operator-03" && this.#spectreCharges < 2) {
@@ -74,7 +100,18 @@ export class SpecialistAbilitySystem {
     this.#markedTimer = Math.max(0, this.#markedTimer - dt);
     if (this.#markedTimer <= 0) this.#markedEnemy = null;
     this.#effects = this.#effects.filter((effect) => (effect.age += dt) < effect.duration);
-    this.#structures = this.#structures.filter((item) => (item.age += dt) < item.duration);
+    for (const item of this.#structures) {
+      item.age += dt;
+      // Holograma do Passo Fantasma explode quando some.
+      if (item.type === "decoy" && item.explodes && item.age >= item.duration) {
+        item.explodes = false;
+        for (const enemy of enemyManager?.targets ?? []) {
+          if (distance(enemy, item) <= 90 + enemy.radius && sees(enemyManager, item, enemy)) this.#damage(enemy, 8, enemyManager);
+        }
+        this.#effects.push({ type: "reservoir-blast", x: item.x, y: item.y, radius: 90, age: 0, duration: 0.45, rgb: "167,139,250", light: "225,215,255" });
+      }
+    }
+    this.#structures = this.#structures.filter((item) => item.age < item.duration);
 
     if (wave !== this.#lastWave) {
       const waves = this.#lastWave === 0 ? wave : Math.max(0, wave - this.#lastWave);
@@ -87,7 +124,7 @@ export class SpecialistAbilitySystem {
 
     if (input.consumePressed("KeyQ") && this.#cooldowns.q <= 0 && (this.#operatorId !== "operator-03" || this.#spectreCharges > 0)) this.#activateQ(player, enemyManager, world, mouseWorldPosition);
     if (input.consumePressed("KeyZ") && this.#cooldowns.z <= 0) this.#activateZ(player, enemyManager, mouseWorldPosition);
-    if (input.consumePressed("KeyX") && this.#cooldowns.x <= 0) this.#activateX(player, enemyManager);
+    if (input.consumePressed("KeyX") && this.#cooldowns.x <= 0) this.#activateX(player, enemyManager, mouseWorldPosition);
     if (input.consumePressed("KeyC") && this.#cooldowns.c <= 0) this.#activateC(player, enemyManager);
     if (input.consumePressed("KeyV")
       && (this.#cooldowns.v <= 0 || (this.#operatorId === "operator-02" && this.#reservoirActive))
@@ -98,10 +135,11 @@ export class SpecialistAbilitySystem {
     if (this.#operatorId === "operator-02") this.#updateVanguard(player, enemyManager, dt);
     if (this.#operatorId === "operator-03") this.#updateSpectre(player, enemyManager, dt);
     if (this.#operatorId === "operator-04") this.#updateArchitect(player, enemyManager, dt);
+    if (this.#operatorId === "operator-05") this.#updateAegis(player, enemyManager, dt);
   }
 
   #applyOperatorState(player, enemyManager, dt) {
-    player.setMovementModifier?.(this.#operatorId === "operator-03" && this.#timers.focus > 0 ? 0.5 : 1);
+    player.setMovementModifier?.(this.#operatorId === "operator-03" && this.#timers.focus > 0 ? 0.7 : 1);
     player.setDamageReduction?.(this.#operatorId === "operator-02" && this.#timers.anchor > 0 ? 0.5 : 1);
     player.setMovementLocked?.(this.#operatorId === "operator-02" && this.#timers.anchor > 0);
     player.setReflectProjectiles?.(this.#operatorId === "operator-02" && this.#timers.anchor > 0);
@@ -121,6 +159,7 @@ export class SpecialistAbilitySystem {
   }
 
   #activateQ(player, enemyManager, world, mouse) {
+    if (this.#operatorId === "operator-05") { this.#aegisLeap(player, world, mouse); return; }
     const target = mouse ?? { x: player.x + Math.cos(player.facingAngle) * 160, y: player.y + Math.sin(player.facingAngle) * 160 };
     const dx = target.x - player.x;
     const dy = target.y - player.y;
@@ -134,18 +173,20 @@ export class SpecialistAbilitySystem {
       let hits = 0;
       for (const enemy of enemyManager?.targets ?? []) {
         if (segmentDistance(enemy, start, end) <= enemy.radius + 24 && hits < 5) {
-          this.#damage(enemy, 4, enemyManager);
+          this.#damage(enemy, 8, enemyManager);
+          enemy.applyStun?.(0.6);
           player.addShield(10);
           hits += 1;
         }
       }
       this.#effects.push({ type: "ram", start, end, age: 0, duration: 0.45, color: "#ffb14d" });
+      this.#requestShake(hits ? 5 : 3, 0.22);
     } else if (this.#operatorId === "operator-03") {
       const start = { x: player.x, y: player.y };
       const travel = Math.min(220, length);
       player.x = clamp(player.x + dx / length * travel, player.radius, world.width - player.radius);
       player.y = clamp(player.y + dy / length * travel, player.radius, world.height - player.radius);
-      this.#structures.push({ type: "decoy", x: start.x, y: start.y, age: 0, duration: 3 });
+      this.#structures.push({ type: "decoy", x: start.x, y: start.y, age: 0, duration: 3, explodes: true });
       this.#spectreCharges = Math.max(0, this.#spectreCharges - 1);
       this.#cooldowns.q = 0;
       for (const enemy of enemyManager?.targets ?? []) {
@@ -163,16 +204,24 @@ export class SpecialistAbilitySystem {
         player.y = clamp(player.y + Math.sin(angle) * 150, player.radius, world.height - player.radius);
       }
       this.#effects.push({ type: "blink", x: player.x, y: player.y, age: 0, duration: 0.4, color: "#65ead8" });
+      // Chegada: choque nos inimigos colados.
+      for (const enemy of enemyManager?.targets ?? []) {
+        if (distance(enemy, player) <= 80 + enemy.radius) { this.#damage(enemy, 4, enemyManager); enemy.applyStun?.(0.5); }
+      }
+      this.#effects.push({ type: "emp", x: player.x, y: player.y, radius: 80, age: 0, duration: 0.35, color: "#65ead8" });
+      this.#requestShake(2, 0.12);
     }
     this.#cooldowns.q = this.#operatorId === "operator-03" ? 0 : COOLDOWNS[this.#operatorId].q;
   }
 
   #activateZ(player, enemyManager, mouse) {
+    if (this.#operatorId === "operator-05") { this.#aegisRestore(player, enemyManager); return; }
     const targets = enemyManager?.targets ?? [];
     if (this.#operatorId === "operator-02") {
       const angle = player.facingAngle;
       const center = { x: player.x + Math.cos(angle) * 82, y: player.y + Math.sin(angle) * 82 };
       const wall = { type: "wall", x: center.x, y: center.y, angle: angle + Math.PI / 2, width: 150, age: 0, duration: 5, trappedIds: new Set() };
+      this.#requestShake(3, 0.18);
       this.#structures.push(wall);
       let trapped = 0;
       for (const enemy of targets) {
@@ -191,6 +240,7 @@ export class SpecialistAbilitySystem {
         this.#markedEnemy = target;
         this.#markedTimer = 6;
         target.applyDamageTakenMultiplier?.(2, 6, "hunt-mark");
+        target.applyChill?.(0.3, 6);
         this.#effects.push({ type: "mark", x: target.x, y: target.y, age: 0, duration: 6, color: "#a78bfa", target });
       }
     } else {
@@ -203,21 +253,25 @@ export class SpecialistAbilitySystem {
         if (distance(enemy, center) <= radius + enemy.radius && sees(enemyManager, center, enemy)) {
           enemy.applyStun?.(2);
           if (enemy.type === "spitter") enemy.disableRanged?.(4);
-          this.#damage(enemy, 2, enemyManager);
+          this.#damage(enemy, 6, enemyManager);
         }
       }
+      this.#requestShake(4, 0.22);
     }
     this.#cooldowns.z = COOLDOWNS[this.#operatorId].z;
   }
 
-  #activateX(player, enemyManager) {
+  #activateX(player, enemyManager, mouse = null) {
+    if (this.#operatorId === "operator-05") { this.#aegisStasis(player, enemyManager, mouse); return; }
     if (this.#operatorId === "operator-02") {
       this.#timers.gravity = 1.5;
       this.#gravityDetonationPending = true;
       this.#effects.push({ type: "gravity", x: player.x, y: player.y, radius: 220, age: 0, duration: 1.5, color: "#ffb14d" });
+      this.#requestShake(2.5, 1.2);
     } else if (this.#operatorId === "operator-03") {
       this.#timers.focus = 5;
-      player.setMovementModifier?.(0.5);
+      player.setMovementModifier?.(0.7);
+      this.#requestShake(2, 0.15);
       this.#effects.push({ type: "focus", x: player.x, y: player.y, age: 0, duration: 5, color: "#9a83ff" });
     } else {
       this.#timers.network = 8;
@@ -228,18 +282,21 @@ export class SpecialistAbilitySystem {
   }
 
   #activateC(player, enemyManager) {
+    if (this.#operatorId === "operator-05") { this.#aegisAdrenal(player); return; }
     if (this.#operatorId === "operator-02") {
       this.#timers.anchor = 6;
       player.setMovementLocked?.(true);
       player.setDamageReduction?.(0.5);
       player.setReflectProjectiles?.(true);
       this.#effects.push({ type: "anchor", x: player.x, y: player.y, age: 0, duration: 6, color: "#ffb14d" });
+      this.#anchorPulse = 0;
+      this.#requestShake(4, 0.2);
     } else if (this.#operatorId === "operator-03") {
       this.#beacon = { x: player.x, y: player.y, age: 0, duration: 10 };
       this.#effects.push({ type: "beacon", x: player.x, y: player.y, age: 0, duration: 10, color: "#9a83ff" });
     } else {
       const active = this.#structures.filter((item) => item.type === "turret");
-      if (active.length < 2) this.#structures.push({ type: "turret", x: player.x, y: player.y, age: 0, duration: 15, shotTimer: 0, color: "#65ead8" });
+      if (active.length < 2) this.#structures.push({ type: "turret", x: player.x, y: player.y, age: 0, duration: 18, shotTimer: 0, color: "#65ead8" });
       else return;
     }
     this.#cooldowns.c = COOLDOWNS[this.#operatorId].c;
@@ -247,6 +304,7 @@ export class SpecialistAbilitySystem {
   }
 
   #activateUltimate(player, enemyManager, world, mouse) {
+    if (this.#operatorId === "operator-05") { this.#aegisPhoenix(player, enemyManager, world); return; }
     if (this.#operatorId === "operator-02") {
       if (this.#reservoirActive) {
         this.#releaseReservoir(player, enemyManager);
@@ -261,13 +319,14 @@ export class SpecialistAbilitySystem {
       this.#rewind(player, enemyManager, world);
     } else {
       const target = this.#findAimedEnemy(enemyManager, mouse, player);
-      if (target?.type === "boss") target.applyStun?.(3);
+      if (target?.type === "boss") target.applyStun?.(4);
       else if (target) {
         target.convertToAlly?.(12);
         target.isAlly = true;
         target.allyTimer = 12;
       }
       this.#effects.push({ type: "hack", x: target?.x ?? player.x, y: target?.y ?? player.y, age: 0, duration: 1.2, color: "#65ead8" });
+      this.#requestShake(5, 0.3);
     }
     this.#cooldowns.v = COOLDOWNS[this.#operatorId].v;
     this.#ultimateUsed = true;
@@ -277,9 +336,11 @@ export class SpecialistAbilitySystem {
     const stored = this.#reservoirDamage;
     const radius = clamp(140 + stored * 1.8, 140, 320);
     this.#effects.push({ type: "reservoir-blast", x: player.x, y: player.y, radius, age: 0, duration: 0.6, color: "#ffb14d" });
+    // Mesmo sem nada guardado a onda machuca; cada ponto guardado vale 1,5 de dano.
     for (const enemy of enemyManager?.targets ?? []) {
-      if (distance(enemy, player) <= radius + enemy.radius && sees(enemyManager, player, enemy)) this.#damage(enemy, stored, enemyManager);
+      if (distance(enemy, player) <= radius + enemy.radius && sees(enemyManager, player, enemy)) this.#damage(enemy, 20 + stored * 1.5, enemyManager);
     }
+    this.#requestShake(6 + stored * 0.05, 0.4);
     this.#reservoirDamage = 0;
     this.#timers.reservoir = 0;
     this.#reservoirActive = false;
@@ -292,8 +353,9 @@ export class SpecialistAbilitySystem {
     const snapshot = path[0];
     for (const enemy of enemyManager?.targets ?? []) {
       const hit = path.some((point, index) => index > 0 && segmentDistance(enemy, path[index - 1], point) <= enemy.radius + 12);
-      if (hit) this.#damage(enemy, 4, enemyManager);
+      if (hit) this.#damage(enemy, 12, enemyManager);
     }
+    this.#requestShake(6, 0.35);
     player.x = clamp(snapshot.x, player.radius, world.width - player.radius);
     player.y = clamp(snapshot.y, player.radius, world.height - player.radius);
     player.restoreVitals?.(snapshot.health, snapshot.shield);
@@ -323,11 +385,33 @@ export class SpecialistAbilitySystem {
       }
     } else if (this.#gravityDetonationPending) {
       for (const enemy of enemyManager?.targets ?? []) {
-        if (distance(enemy, player) < 220 && sees(enemyManager, player, enemy)) this.#damage(enemy, 3, enemyManager);
+        if (distance(enemy, player) < 220 && sees(enemyManager, player, enemy)) this.#damage(enemy, 12, enemyManager);
       }
+      this.#effects.push({ type: "reservoir-blast", x: player.x, y: player.y, radius: 220, age: 0, duration: 0.45, color: "#ffb14d" });
       this.#gravityDetonationPending = false;
+      this.#requestShake(6, 0.3);
     }
     if (this.#timers.reservoir <= 0 && this.#reservoirActive) this.#releaseReservoir(player, enemyManager);
+    // Muralha: quem encosta leva choque (4 por segundo).
+    for (const wall of this.#structures) {
+      if (wall.type !== "wall") continue;
+      const cos = Math.cos(wall.angle); const sin = Math.sin(wall.angle);
+      for (const enemy of enemyManager?.targets ?? []) {
+        const dx = enemy.x - wall.x; const dy = enemy.y - wall.y;
+        if (Math.abs(dx * cos + dy * sin) <= wall.width / 2 && Math.abs(-dx * sin + dy * cos) <= enemy.radius + 12) this.#damage(enemy, 4 * dt, enemyManager);
+      }
+    }
+    // Ancoragem: uma onda de choque por segundo em volta.
+    if (this.#timers.anchor > 0) {
+      this.#anchorPulse -= dt;
+      if (this.#anchorPulse <= 0) {
+        this.#anchorPulse = 1;
+        for (const enemy of enemyManager?.targets ?? []) {
+          if (distance(enemy, player) <= 110 + enemy.radius && sees(enemyManager, player, enemy)) this.#damage(enemy, 3, enemyManager);
+        }
+        this.#effects.push({ type: "repulsion", x: player.x, y: player.y, radius: 110, age: 0, duration: 0.35, color: "#ffb14d" });
+      }
+    }
   }
 
   #updateSpectre(player, enemyManager, dt) {
@@ -348,7 +432,7 @@ export class SpecialistAbilitySystem {
     if (this.#beacon) {
       this.#beacon.age += dt;
       for (const enemy of enemyManager?.targets ?? []) {
-        if (distance(enemy, this.#beacon) <= 150 && sees(enemyManager, this.#beacon, enemy)) enemy.applyDamageTakenMultiplier?.(1.5, 0.2, "signal-beacon");
+        if (distance(enemy, this.#beacon) <= 170 && sees(enemyManager, this.#beacon, enemy)) enemy.applyDamageTakenMultiplier?.(1.5, 0.2, "signal-beacon");
       }
       if (this.#beacon.age >= this.#beacon.duration) this.#beacon = null;
     }
@@ -368,7 +452,7 @@ export class SpecialistAbilitySystem {
       }
       if (target) {
         this.#effects.push({ type: "turret-shot", x: turret.x, y: turret.y, targetX: target.x, targetY: target.y, age: 0, duration: 0.15, color: "#65ead8" });
-        this.#damage(target, 1, enemyManager);
+        this.#damage(target, 2, enemyManager);
       }
     }
     if (this.#timers.network > 0 && turrets.length > 1) {
@@ -379,11 +463,180 @@ export class SpecialistAbilitySystem {
         if (!sees(enemyManager, a, b)) continue;
         segments.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
         for (const enemy of enemyManager?.targets ?? []) {
-          if (segmentDistance(enemy, a, b) < enemy.radius + 8) this.#damage(enemy, dt * 5, enemyManager);
+          if (segmentDistance(enemy, a, b) < enemy.radius + 8) this.#damage(enemy, dt * 10, enemyManager);
         }
       }
       if (segments.length) this.#effects.push({ type: "network-arc", segments, age: 0, duration: 0.12, color: "#65ead8" });
     }
+  }
+
+  // ---------- Égide (suporte) ----------
+
+  // Todo o esquadrão (você incluído); sem esquadrão informado, só você.
+  #squadMembers(player) {
+    const squad = Array.isArray(this.squad) && this.squad.length ? this.squad : [{ player, augments: null }];
+    return squad.some((member) => member.player === player) ? squad : [{ player, augments: null }, ...squad];
+  }
+
+  // Cura com Triagem: quem está abaixo de 35% da vida recebe 50% a mais.
+  #healPlayer(target, amount, { popup = true } = {}) {
+    if (!target || target.health <= 0 || !(amount > 0) || target.health >= target.maxHealth) return 0;
+    const boosted = target.health < target.maxHealth * AEGIS.triage ? amount * AEGIS.triageBonus : amount;
+    const before = target.health;
+    target.heal(boosted);
+    const healed = target.health - before;
+    if (popup && healed > 0.05) this.#effects.push({ type: "heal", x: target.x, y: target.y - 34, age: 0, duration: 0.8, amount: Math.round(healed * 10) / 10 });
+    return healed;
+  }
+
+  #aegisLeap(player, world, mouse) {
+    const aim = mouse ?? { x: player.x + Math.cos(player.facingAngle) * AEGIS.leap, y: player.y + Math.sin(player.facingAngle) * AEGIS.leap };
+    const dx = aim.x - player.x; const dy = aim.y - player.y;
+    const length = Math.max(0.001, Math.hypot(dx, dy));
+    const travel = Math.min(AEGIS.leap, length);
+    let x = player.x + dx / length * travel; let y = player.y + dy / length * travel;
+    // Aliado perto da mira: pousa colado nele (alcance um pouco maior que o salto).
+    const ally = this.#squadMembers(player).map((member) => member.player)
+      .filter((other) => other !== player && other.health > 0 && distance(other, aim) <= AEGIS.leapAllyRadius && distance(other, player) <= AEGIS.leap * 2)
+      .sort((a, b) => distance(a, aim) - distance(b, aim))[0] ?? null;
+    if (ally) {
+      const angle = Math.atan2(player.y - ally.y, player.x - ally.x);
+      x = ally.x + Math.cos(angle) * 42; y = ally.y + Math.sin(angle) * 42;
+    }
+    const start = { x: player.x, y: player.y };
+    player.x = clamp(x, player.radius, world.width - player.radius);
+    player.y = clamp(y, player.radius, world.height - player.radius);
+    player.addShield(AEGIS.leapShield);
+    if (ally) {
+      ally.addShield(AEGIS.leapShield);
+      this.#effects.push({ type: "aid-link", x1: player.x, y1: player.y, x2: ally.x, y2: ally.y, age: 0, duration: 0.6 });
+    }
+    this.#effects.push({ type: "aid-trail", x1: start.x, y1: start.y, x2: player.x, y2: player.y, age: 0, duration: 0.45 });
+    this.#effects.push({ type: "blink", x: player.x, y: player.y, age: 0, duration: 0.4, color: AEGIS.color });
+    this.#requestShake(2, 0.12);
+    this.#cooldowns.q = COOLDOWNS["operator-05"].q;
+  }
+
+  #aegisRestore(player, enemyManager) {
+    for (const member of this.#squadMembers(player)) {
+      const target = member.player;
+      if (target.health > 0 && distance(target, player) <= AEGIS.restoreRadius) this.#healPlayer(target, target.maxHealth * AEGIS.restoreHeal);
+    }
+    for (const enemy of enemyManager?.targets ?? []) {
+      const d = distance(enemy, player);
+      if (d > AEGIS.restoreRadius + enemy.radius || !sees(enemyManager, player, enemy)) continue;
+      this.#damage(enemy, AEGIS.restoreDamage, enemyManager);
+      if (d > 0.001 && enemy.type !== "boss") {
+        enemy.x += (enemy.x - player.x) / d * AEGIS.restorePush;
+        enemy.y += (enemy.y - player.y) / d * AEGIS.restorePush;
+      }
+    }
+    this.#effects.push({ type: "restore", x: player.x, y: player.y, radius: AEGIS.restoreRadius, age: 0, duration: 0.6 });
+    this.#requestShake(3, 0.2);
+    this.#cooldowns.z = COOLDOWNS["operator-05"].z;
+  }
+
+  #aegisStasis(player, enemyManager, mouse) {
+    const aim = mouse ?? { x: player.x + Math.cos(player.facingAngle) * 200, y: player.y + Math.sin(player.facingAngle) * 200 };
+    const dx = aim.x - player.x; const dy = aim.y - player.y;
+    const length = Math.max(0.001, Math.hypot(dx, dy));
+    const reach = Math.min(AEGIS.stasisRange, length);
+    const wanted = { x: player.x + dx / length * reach, y: player.y + dy / length * reach };
+    // Não atravessa paredes: o campo abre onde a linha bate.
+    const center = enemyManager?.obstacles ? enemyManager.obstacles.lastClearPoint(player, wanted) : wanted;
+    this.#structures = this.#structures.filter((item) => item.type !== "stasis");
+    this.#structures.push({ type: "stasis", x: center.x, y: center.y, radius: AEGIS.stasisRadius, age: 0, duration: AEGIS.stasisDuration });
+    this.#timers.stasis = AEGIS.stasisDuration;
+    this.#effects.push({ type: "restore", x: center.x, y: center.y, radius: AEGIS.stasisRadius, age: 0, duration: 0.45 });
+    this.#requestShake(2, 0.15);
+    this.#cooldowns.x = COOLDOWNS["operator-05"].x;
+  }
+
+  #aegisAdrenal(player) {
+    const points = [];
+    for (const member of this.#squadMembers(player)) {
+      const target = member.player;
+      if (target.health <= 0 || distance(target, player) > AEGIS.adrenalRadius) continue;
+      member.augments?.addBuff?.("pressa", AEGIS.adrenalDuration, { silent: true });
+      target.addShield(AEGIS.adrenalShield);
+      points.push({ x: target.x, y: target.y });
+    }
+    this.#timers.adrenal = AEGIS.adrenalDuration;
+    this.#effects.push({ type: "adrenal", x: player.x, y: player.y, points, radius: AEGIS.adrenalRadius, age: 0, duration: 0.9 });
+    this.#requestShake(1.5, 0.12);
+    this.#cooldowns.c = COOLDOWNS["operator-05"].c;
+  }
+
+  #aegisPhoenix(player, enemyManager, world) {
+    const members = this.#squadMembers(player);
+    const fallen = members.map((member) => member.player).filter((other) => other !== player && other.health <= 0);
+    // Cura total só para quem estava de pé; quem levanta volta com 50%.
+    const standing = members.map((member) => member.player).filter((other) => other.health > 0);
+    const revived = [];
+    fallen.forEach((other, index) => {
+      const angle = (index / Math.max(1, fallen.length)) * TAU + Math.PI / 2;
+      other.restoreVitals?.(other.maxHealth * AEGIS.reviveHealth, 0);
+      other.x = clamp(player.x + Math.cos(angle) * 64, other.radius, world.width - other.radius);
+      other.y = clamp(player.y + Math.sin(angle) * 64, other.radius, world.height - other.radius);
+      other.protect?.(AEGIS.reviveProtection);
+      // O Game avisa o convidado que a posição dele mudou aqui no anfitrião.
+      other.forcedMove = true;
+      revived.push({ x: other.x, y: other.y });
+    });
+    for (const target of standing) this.#healPlayer(target, target.maxHealth);
+    for (const enemy of enemyManager?.targets ?? []) {
+      const d = distance(enemy, player);
+      if (d > AEGIS.phoenixRadius + enemy.radius || !sees(enemyManager, player, enemy)) continue;
+      this.#damage(enemy, AEGIS.phoenixDamage, enemyManager);
+      if (d > 0.001 && enemy.type !== "boss") {
+        enemy.x += (enemy.x - player.x) / d * AEGIS.phoenixPush;
+        enemy.y += (enemy.y - player.y) / d * AEGIS.phoenixPush;
+      }
+    }
+    this.#effects.push({ type: "phoenix", x: player.x, y: player.y, radius: AEGIS.phoenixRadius, revived, age: 0, duration: 1.2 });
+    this.#requestShake(7, 0.45);
+    this.#cooldowns.v = COOLDOWNS["operator-05"].v;
+    this.#ultimateUsed = true;
+  }
+
+  #updateAegis(player, enemyManager, dt) {
+    this.#self = player;
+    this.#healPopup = Math.max(0, this.#healPopup - dt);
+    // Autorreparo: 4 s sem levar dano, regenera aos poucos.
+    if (this.#lastHealth !== null && player.health < this.#lastHealth - 0.001) this.#idle = 0;
+    else this.#idle += dt;
+    if (this.#idle >= AEGIS.idleDelay && player.health > 0) this.#healPlayer(player, player.maxHealth * AEGIS.idleRegen * dt, { popup: false });
+    this.#lastHealth = player.health;
+    // Campo de Estase: inimigos lentos e feridos; aliados dentro regeneram.
+    for (const field of this.#structures) {
+      if (field.type !== "stasis") continue;
+      for (const enemy of enemyManager?.targets ?? []) {
+        if (distance(enemy, field) > field.radius + enemy.radius) continue;
+        enemy.applyChill?.(AEGIS.stasisSlow, 0.3);
+        this.#damage(enemy, AEGIS.stasisDamage * dt, enemyManager);
+      }
+      for (const member of this.#squadMembers(player)) {
+        const target = member.player;
+        if (target.health > 0 && distance(target, field) <= field.radius) this.#healPlayer(target, target.maxHealth * AEGIS.stasisRegen * dt, { popup: false });
+      }
+    }
+  }
+
+  // Lança-Nanitos: cada acerto cura quem estiver mais ferido por perto.
+  #needleHeal(evolution) {
+    const player = this.#self;
+    if (!player || player.health <= 0) return;
+    let target = null; let lowest = Infinity;
+    for (const member of this.#squadMembers(player)) {
+      const other = member.player;
+      if (other.health <= 0 || other.health >= other.maxHealth || distance(other, player) > AEGIS.needleRange) continue;
+      const ratio = other.health / other.maxHealth;
+      if (ratio < lowest) { lowest = ratio; target = other; }
+    }
+    if (!target) return;
+    const popup = this.#healPopup <= 0;
+    if (popup) this.#healPopup = 0.45;
+    this.#healPlayer(target, target.maxHealth * AEGIS.needleHeal * (evolution?.heal ?? 1), { popup });
   }
 
   #repulsion(x, y, enemyManager) {
@@ -412,10 +665,12 @@ export class SpecialistAbilitySystem {
   #damage(enemy, amount, enemyManager) {
     if (!enemy || enemy.dead || enemy.removed || enemy.isAlly || !(amount > 0)) return false;
     const alive = !enemy.dead;
-    enemy.takeDamage(amount * this.damageMultiplier, { owner: this.owner });
+    enemy.takeDamage(amount * this.damageMultiplier * this.#waveScale, { owner: this.owner });
     if (alive && enemy.dead) this.onEnemyDefeated(enemy, enemyManager);
     return true;
   }
+
+  #requestShake(strength, duration) { this.shake = shakeRequest(this.shake, strength, duration); }
 
   onEnemyDefeated(enemy, enemyManager) {
     if (!enemy || this.#lastEnemyDefeated.has(enemy)) return;
@@ -441,6 +696,7 @@ export class SpecialistAbilitySystem {
       rangeDamage: this.#operatorId === "operator-03",
       beacon: this.#beacon,
       focus: this.#timers.focus > 0,
+      onHit: this.#operatorId === "operator-05" ? (enemy, damage, crit, evolution) => this.#needleHeal(evolution) : undefined,
     };
   }
 
@@ -455,7 +711,9 @@ export class SpecialistAbilitySystem {
       ? ["ARÍETE", "MURALHA", "GRAVIDADE", "ANCORAGEM", "RESERVATÓRIO"]
       : this.#operatorId === "operator-03"
         ? ["PASSO", "MARCA", "FOCO", "BALIZA", "RETROCESSO"]
-        : ["TROCA", "EMP", "REDE", "TORRETA", "HACKEAR"];
+        : this.#operatorId === "operator-05"
+          ? ["SOCORRO", "RESTAURAR", "ESTASE", "ADRENAL", "FÊNIX"]
+          : ["TROCA", "EMP", "REDE", "TORRETA", "HACKEAR"];
     return {
       operatorId: this.#operatorId,
       slots: ["q", "z", "x", "c", "v"].map((key, index) => ({
@@ -489,6 +747,7 @@ export class SpecialistAbilitySystem {
       "operator-02": { x: ["gravity", 1.5], c: ["anchor", 6], v: ["reservoir", 6] },
       "operator-03": { x: ["focus", 5] },
       "operator-04": { x: ["network", 8] },
+      "operator-05": { x: ["stasis", AEGIS.stasisDuration], c: ["adrenal", AEGIS.adrenalDuration] },
     }[id]?.[key];
     if (!active) return {};
     return { active: this.#timers[active[0]], activeMax: active[1], stored: key === "v" && id === "operator-02" && this.#timers.reservoir > 0 ? this.#reservoirDamage : null };
@@ -503,13 +762,20 @@ export class SpecialistAbilitySystem {
       if (item.type === "wall") this.#renderWall(ctx, item, life, time);
       else if (item.type === "turret") this.#renderTurret(ctx, item, life, time);
       else if (item.type === "decoy") this.#renderDecoy(ctx, item, life, time);
+      else if (item.type === "stasis") this.#renderStasis(ctx, item, life, time);
     }
     if (this.#beacon) this.#renderBeacon(ctx, this.#beacon, time);
     for (const effect of this.#effects) {
       const progress = Math.min(1, effect.age / effect.duration);
       const draw = {
         ram: () => this.#renderRam(ctx, effect, progress),
-        blink: () => this.#renderBlink(ctx, effect, progress, effect.color === "#9a83ff" ? "167,139,250" : "101,234,216"),
+        blink: () => this.#renderBlink(ctx, effect, progress, effect.color === "#9a83ff" ? "167,139,250" : effect.color === AEGIS.color ? AEGIS.rgb : "101,234,216"),
+        heal: () => this.#renderHeal(ctx, effect, progress),
+        "aid-trail": () => this.#renderAidTrail(ctx, effect, progress),
+        "aid-link": () => this.#renderAidLink(ctx, effect, progress, time),
+        restore: () => this.#renderRestore(ctx, effect, progress),
+        adrenal: () => this.#renderAdrenal(ctx, effect, progress),
+        phoenix: () => this.#renderPhoenix(ctx, effect, progress),
         mark: () => this.#renderMark(ctx, effect, progress, time),
         emp: () => this.#renderEmp(ctx, effect, progress, time),
         gravity: () => this.#renderGravity(ctx, effect, progress, time, owner),
@@ -528,6 +794,120 @@ export class SpecialistAbilitySystem {
     }
     void rgb;
     ctx.restore();
+  }
+
+  // ---------- Égide (verde-lima) ----------
+
+  // Campo de Estase: círculo de hexágonos girando devagar, com bolhas subindo.
+  #renderStasis(ctx, item, life, time) {
+    const rgb = AEGIS.rgb;
+    const { x, y, radius } = item;
+    additive(ctx, () => {
+      const gradient = ctx.createRadialGradient(x, y, radius * 0.2, x, y, radius);
+      gradient.addColorStop(0, rgba(rgb, 0.04 * life));
+      gradient.addColorStop(0.85, rgba(rgb, 0.16 * life));
+      gradient.addColorStop(1, rgba(rgb, 0));
+      ctx.fillStyle = gradient;
+      ctx.beginPath(); ctx.arc(x, y, radius, 0, TAU); ctx.fill();
+      ring(ctx, x, y, radius, 2, rgb, 0.75 * life);
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = rgba(AEGIS.light, 0.35 * life);
+      for (let i = 0; i < 6; i += 1) {
+        const angle = time * 0.4 + (i / 6) * TAU;
+        hexPath(ctx, x + Math.cos(angle) * radius * 0.55, y + Math.sin(angle) * radius * 0.55, 18, time * 0.6);
+        ctx.stroke();
+      }
+      hexPath(ctx, x, y, 22, -time * 0.5);
+      ctx.stroke();
+      // Bolhas de nanitos subindo dentro do campo.
+      const random = rng(seedFrom(x, y));
+      for (let i = 0; i < 14; i += 1) {
+        const angle = random() * TAU; const reach = Math.sqrt(random()) * radius * 0.9;
+        const rise = ((time * (0.4 + random() * 0.5) + random()) % 1);
+        ctx.fillStyle = rgba(AEGIS.light, 0.6 * life * (1 - rise));
+        ctx.fillRect(x + Math.cos(angle) * reach - 1, y + Math.sin(angle) * reach - rise * 26 - 1, 2.5, 2.5);
+      }
+    });
+  }
+
+  // "+" verde subindo em quem foi curado.
+  #renderHeal(ctx, effect, progress) {
+    const fade = 1 - progress;
+    const y = effect.y - easeOut(progress) * 22;
+    additive(ctx, () => {
+      glow(ctx, effect.x, y, 14, AEGIS.rgb, 0.6 * fade);
+      ctx.fillStyle = rgba(AEGIS.light, fade);
+      ctx.fillRect(effect.x - 1.5, y - 6, 3, 12);
+      ctx.fillRect(effect.x - 6, y - 1.5, 12, 3);
+    });
+  }
+
+  // Salto de Socorro: rastro de luz e o elo com o aliado protegido.
+  #renderAidTrail(ctx, effect, progress) {
+    const fade = 1 - progress;
+    additive(ctx, () => beam(ctx, effect.x1, effect.y1 - 12, effect.x2, effect.y2 - 12, 10 * fade + 2, AEGIS.rgb, fade));
+  }
+
+  #renderAidLink(ctx, effect, progress, time) {
+    const fade = 1 - progress;
+    additive(ctx, () => {
+      bolt(ctx, effect.x1, effect.y1 - 14, effect.x2, effect.y2 - 14, Math.floor(time * 20), AEGIS.rgb, fade, 2, 10);
+      ring(ctx, effect.x2, effect.y2 - 10, 22 + progress * 10, 2.4, AEGIS.rgb, fade);
+    });
+  }
+
+  // Pulso Restaurador: anel que abre com cruzes de cura na borda.
+  #renderRestore(ctx, effect, progress) {
+    const fade = 1 - progress;
+    const radius = effect.radius * easeOut(progress);
+    additive(ctx, () => {
+      glow(ctx, effect.x, effect.y, effect.radius * 0.7, AEGIS.rgb, 0.35 * fade);
+      ring(ctx, effect.x, effect.y, radius, 6 * fade + 1, AEGIS.rgb, fade);
+      ctx.fillStyle = rgba(AEGIS.light, 0.9 * fade);
+      for (let i = 0; i < 10; i += 1) {
+        const angle = (i / 10) * TAU + progress;
+        const px = effect.x + Math.cos(angle) * radius; const py = effect.y + Math.sin(angle) * radius;
+        ctx.fillRect(px - 1, py - 4, 2, 8);
+        ctx.fillRect(px - 4, py - 1, 8, 2);
+      }
+    });
+  }
+
+  // Injeção Adrenal: setas subindo em quem recebeu a injeção.
+  #renderAdrenal(ctx, effect, progress) {
+    const fade = 1 - progress;
+    additive(ctx, () => {
+      ring(ctx, effect.x, effect.y, effect.radius * easeOut(Math.min(1, progress * 1.5)), 2, "255,214,110", 0.6 * fade);
+      for (const point of effect.points ?? []) {
+        for (let i = 0; i < 3; i += 1) {
+          const y = point.y - 20 - progress * 40 - i * 9;
+          ctx.strokeStyle = rgba("255,224,130", fade * (1 - i * 0.25));
+          ctx.lineWidth = 2.5;
+          ctx.beginPath(); ctx.moveTo(point.x - 7, y + 5); ctx.lineTo(point.x, y); ctx.lineTo(point.x + 7, y + 5); ctx.stroke();
+        }
+        glow(ctx, point.x, point.y - 18, 26, "255,214,110", 0.5 * fade);
+      }
+    });
+  }
+
+  // Protocolo Fênix: explosão de luz e pilares onde os aliados voltaram.
+  #renderPhoenix(ctx, effect, progress) {
+    const fade = 1 - progress;
+    const radius = effect.radius * easeOut(Math.min(1, progress * 1.4));
+    additive(ctx, () => {
+      glow(ctx, effect.x, effect.y, effect.radius, "255,236,150", 0.55 * fade * fade);
+      ring(ctx, effect.x, effect.y, radius, 10 * fade + 1, AEGIS.rgb, fade);
+      ring(ctx, effect.x, effect.y, radius * 0.7, 5 * fade + 1, "255,226,120", 0.8 * fade);
+      sparks(ctx, effect.x, effect.y, seedFrom(effect.x, effect.y, 7), 36, progress, effect.radius, "255,240,190", 3);
+      for (const point of effect.revived ?? []) {
+        const gradient = ctx.createLinearGradient(point.x, point.y - 160, point.x, point.y + 10);
+        gradient.addColorStop(0, rgba("255,236,150", 0));
+        gradient.addColorStop(1, rgba("255,236,150", 0.7 * fade));
+        ctx.fillStyle = gradient;
+        ctx.fillRect(point.x - 16, point.y - 160, 32, 170);
+        ring(ctx, point.x, point.y, 30 + progress * 30, 3, "255,226,120", fade);
+      }
+    });
   }
 
   // ---------- Vanguarda (âmbar) ----------
@@ -688,15 +1068,17 @@ export class SpecialistAbilitySystem {
     });
   }
 
+  // Explosão em anel (âmbar por padrão; effect.rgb troca a cor).
   #renderBlast(ctx, effect, progress) {
-    const rgb = "255,177,77";
+    const rgb = effect.rgb ?? "255,177,77";
+    const light = effect.light ?? "255,220,160";
     const fade = 1 - progress;
     const radius = effect.radius * easeOut(progress);
     additive(ctx, () => {
-      glow(ctx, effect.x, effect.y, effect.radius * 0.8, "255,220,160", fade * fade);
+      glow(ctx, effect.x, effect.y, effect.radius * 0.8, light, fade * fade);
       ring(ctx, effect.x, effect.y, radius, 9 * fade + 1, rgb, fade);
-      ring(ctx, effect.x, effect.y, radius * 0.62, 4 * fade + 1, "255,120,60", 0.8 * fade);
-      sparks(ctx, effect.x, effect.y, seedFrom(effect.x, effect.y, effect.radius), 28, progress, effect.radius, "255,210,150", 3);
+      ring(ctx, effect.x, effect.y, radius * 0.62, 4 * fade + 1, effect.rgb ?? "255,120,60", 0.8 * fade);
+      sparks(ctx, effect.x, effect.y, seedFrom(effect.x, effect.y, effect.radius), 28, progress, effect.radius, light, 3);
     });
   }
 
@@ -998,6 +1380,8 @@ export class SpecialistAbilitySystem {
       spectreRechargeTimer: this.#spectreRechargeTimer, beacon: this.#beacon,
       structures: this.#structures.map(({ trappedIds, ...item }) => item),
       effects: this.#effects,
+      sk: [this.shake.seq, this.shake.strength, this.shake.duration],
+      dm: this.damageMultiplier,
     });
   }
 
@@ -1012,6 +1396,8 @@ export class SpecialistAbilitySystem {
     this.#beacon = state.beacon ?? null;
     this.#structures = Array.isArray(state.structures) ? state.structures : [];
     this.#effects = Array.isArray(state.effects) ? state.effects : [];
+    if (Number.isFinite(state.dm)) this.damageMultiplier = state.dm;
+    if (Array.isArray(state.sk)) this.shake = { seq: Number(state.sk[0]) || 0, strength: Number(state.sk[1]) || 0, duration: Number(state.sk[2]) || 0 };
   }
 
   advanceNet(deltaTime) {
@@ -1025,7 +1411,8 @@ export class SpecialistAbilitySystem {
     this.#historyTimer = 0; this.#markedEnemy = null; this.#markedTimer = 0;
     this.#beacon = null; this.#reservoirDamage = 0; this.#reservoirActive = false;
     this.#gravityDetonationPending = false; this.#spectreCharges = 2; this.#spectreRechargeTimer = 0; this.#lastWave = 0;
-    this.#timers = { focus: 0, gravity: 0, anchor: 0, reservoir: 0, network: 0, rewindInvulnerability: 0 };
+    this.#timers = { focus: 0, gravity: 0, anchor: 0, reservoir: 0, network: 0, rewindInvulnerability: 0, stasis: 0, adrenal: 0 };
     this.#lastEnemyDefeated = new WeakSet();
+    this.#idle = 0; this.#lastHealth = null; this.#healPopup = 0;
   }
 }

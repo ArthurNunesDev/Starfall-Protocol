@@ -149,21 +149,21 @@ Acesse `http://localhost:8000`.
 | Olho de Águia | +40% de chance de crítico |
 | Gravidade | Ímã 4× maior e +25% de experiência |
 
-- **M3A3 Bradley (`src/core/Vehicle.js`):** um veículo de combate blindado fica estacionado em cada mapa, numa clareira perto do centro (minimapa: retângulo cor de areia). Só dirige quem pegou o aprimoramento prata **Motorista de Tanque** (tag VEÍCULO): chegue perto e aperte **F** (no celular, o botão DIRIGIR); **F** de novo sai pela lateral do casco. Com a carta e o tanque fora da tela, uma seta "BRADLEY" mostra onde ele está. Dentro dele o operador não leva dano: quem apanha é a blindagem, e o HUD troca a arma e as habilidades pelas do tanque. As habilidades do operador continuam recarregando e os pets e aprimoramentos passivos seguem junto. No co-op só cabe um motorista; o outro vê o tanque, os tiros e os mísseis do mesmo jeito.
+- **M3A3 Bradley (`src/core/Vehicle.js`):** um veículo de combate blindado fica estacionado em cada mapa, numa clareira perto do centro (minimapa: retângulo cor de areia). Só dirige quem pegou o aprimoramento prata **Motorista de Tanque** (tag VEÍCULO): chegue perto e aperte **F** (no celular, o botão DIRIGIR); **F** de novo sai pela lateral do casco. Com a carta e o tanque fora da tela, uma seta "BRADLEY" mostra onde ele está. Dentro dele o operador não leva dano: quem apanha é a blindagem, e o HUD troca a arma e as habilidades pelas do tanque. A blindagem **não se recupera sozinha** (nem parado, nem com curas do operador): o único jeito de consertar é o aprimoramento ouro **Reparador de Máquinas**. Com ele, a pé e encostado no tanque (até 80 px), o operador solda 4% da blindagem por segundo (faíscas e "CONSERTANDO · X%" em cima do tanque); dirigindo, libera o Reparo de Campo (**C**). Sem a carta, o **C** aparece como BLOQUEADO. As habilidades do operador continuam recarregando e os pets e aprimoramentos passivos seguem junto. No co-op só cabe um motorista; o outro vê o tanque, os tiros e os mísseis do mesmo jeito.
 
 | Bradley | Valor |
 | --- | --- |
-| Blindagem | 400 + 60 por wave (cresce junto com a wave) |
-| Dano recebido | −40% (e −50% a mais dentro da própria fumaça) |
-| Parado | Conserta 2% da blindagem por segundo |
+| Blindagem | 220 + 30 por wave (a nova wave aumenta o máximo, mas não conserta o que já foi perdido) |
+| Dano recebido | −25% (e −50% a mais dentro da própria fumaça) |
+| Conserto | Só com Reparador de Máquinas: 4%/s a pé, encostado no tanque, ou o **C** dirigindo |
 | Velocidade | 210 (ré mais lenta); gira o casco para a direção do movimento |
 | Atropelar | 12 de dano por inimigo a cada 0,6 s e empurra (triplo na Investida) |
-| Destruído | Explode (60 de dano num raio de 150), ejeta o motorista com 2 s de proteção e volta à garagem em 45 s |
+| Destruído | Explode (60 de dano num raio de 150), ejeta o motorista com 2 s de proteção e um tanque novo chega à garagem em 90 s |
 | Canhão 25 mm (arma) | 4 de dano por tiro + metade em área pequena, a cada 0,28 s, alcance 460; a torre mira sozinha (ou no cursor) |
 | **Q** Míssil TOW | 55 de dano + 25 em área (raio 95) no inimigo mais forte à vista ou no que está sob o cursor; recarga 7 s |
 | **Z** Fumaça | Nuvem de raio 170 por 6 s: projéteis inimigos somem dentro dela; recarga 18 s |
 | **X** Investida Blindada | +75% de velocidade por 2,5 s, atropelamento mais forte; recarga 14 s |
-| **C** Reparo de Campo | Conserta 35% da blindagem em 3 s; recarga 30 s |
+| **C** Reparo de Campo | Só com Reparador de Máquinas: conserta 25% da blindagem em 3 s; recarga 35 s |
 | **V** Salva de TOW | 6 mísseis de 40 + 20 em área, um em cada inimigo diferente; recarga 45 s |
 
 Todo o dano do tanque cresce 10% por wave e segue Fúria e os bônus de "todo o dano"; abates e dano contam no placar de quem está dirigindo.
@@ -212,12 +212,41 @@ Se o servidor de salas estiver fora do ar, a tela abre a **conexão sem servidor
 - **Experiência:** inimigos derrotados soltam cristais em pixel art que giram e flutuam; a cor e o tamanho mostram quanto valem (ciano, verde, dourado e violeta quando vários se juntam) e, puxados pelo ímã, deixam rastro. No topo da tela, um trilho em toda a largura mostra o progresso (dividido a cada 10 %, com o ganho recente em branco e pulsando perto do próximo nível) e um selo mostra o nível, quanto já tem e quanto falta. Ao subir de nível o trilho pisca, o selo pula e uma onda de luz sai do operador.
 - **Movimento:** aceleração e frenagem curtas (~0,08 s), sem deslizar. Corpo e arma andam juntos: o operador sempre vira para onde mira, mesmo correndo, e ao andar para trás os passos tocam ao contrário. Só sem mira nenhuma (toque sem alvo) ele olha para onde anda. No co-op, a mira do convidado é aplicada na hora, sem esperar o anfitrião.
 - **Animação:** os passos acompanham a velocidade real, há poeira nos pés ao correr e o golpe recebido dá um clarão branco curto.
-- **Câmera:** adianta-se um pouco na direção do movimento e treme de leve ao levar dano e ao soltar a ultimate (desligado com "reduzir movimento").
+- **Câmera:** adianta-se um pouco na direção do movimento e treme ao levar dano, nas explosões e nas habilidades fortes (Onda de Pulso, Laser Gigante, Aríete, Gravidade, Reservatório, Retrocesso, PEM, Invasão, Protocolo Fênix…). No co-op, cada um sente só o tremor das próprias habilidades. Desliga em Configurações → **Tremor de tela** (e também com "reduzir movimento").
 - **Habilidades:** apertar a tecla até 0,35 s antes do fim da recarga guarda o comando, e a habilidade sai sozinha quando fica pronta. Os especialistas começam a partida com as habilidades prontas, como o Operador 01.
 - **HUD de habilidades:** um bloco por tecla com o ícone próprio da habilidade (20 ícones em pixel art, um para cada habilidade de cada operador, na cor do tipo: mobilidade, ofensiva, defensiva, controle e ultimate), varredura da recarga com os segundos, cargas, barra do efeito em andamento, brilho quando fica pronta, clarão ao usar e tremor vermelho quando a tecla é apertada sem a habilidade disponível. Ao lado ficam arma, vida (com marcas por ponto até 20 de vida e, depois, a cada 10) e escudo. No celular, os botões de toque mostram os mesmos ícones e a mesma varredura de recarga.
 - **Descrição ao passar o mouse:** com o cursor sobre um bloco aparece uma caixa com a tecla, o nome, o tipo, a descrição, os números da habilidade (o dano em destaque, já com o bônus dos aprimoramentos e o valor base) e o estado atual (pronta, em uso, recarga e cargas). Sobre o nome da arma aparecem o dano por disparo, o intervalo, o alcance e o nível de evolução.
 - **Laser Gigante (ultimate do Operador 01):** segurar V carrega e soltar dispara. Um "soltou" antigo do V (de quando a tecla era apertada durante a recarga) ficava guardado e disparava a ultimate na hora, sem carregar, do segundo uso em diante; agora ele é descartado e a carga funciona toda vez.
+- **Dano das habilidades por wave (`src/core/abilityScale.js`):** o dano de todas as habilidades dos operadores cresce 12% por wave (wave 10 ≈ 2×), para acompanhar os inimigos. A descrição ao passar o mouse mostra o multiplicador atual (wave e aprimoramentos juntos).
 - **Desempenho:** a cor de cada operador é aplicada uma vez numa cópia da folha de sprites, em vez de um filtro a cada quadro (que derrubava o jogo para ~10 FPS com Vanguarda, Espectro e Arquiteto em máquinas sem aceleração).
+
+## Operadores
+
+O Operador 01 começa liberado; os outros saem derrotando um inimigo pela primeira vez no solo (Spitter → Vanguarda, Crawler → Espectro, Bloater → Arquiteto, **chefe → Égide**). No online todos ficam liberados.
+
+Melhorias nas habilidades (números na ficha de cada operador e na descrição do HUD):
+
+- **Operador 01:** Salto de Fenda solta uma explosão no ponto de chegada; Onda de Pulso também atordoa (0,4 s); Sobrecarga dá +20% de velocidade enquanto dura; drone e núcleo batem mais forte.
+- **Vanguarda:** Aríete atordoa 0,6 s; a Muralha fere quem encosta; a Gravidade termina numa detonação; a Ancoragem solta pulsos que ferem em volta a cada segundo; o Reservatório explode com mais força.
+- **Espectro:** a Marca também deixa o alvo mais lento; Foco absoluto desacelera mais; o farol cobre uma área maior; o Retrocesso causa mais dano; o chamariz explode quando acaba.
+- **Arquiteto:** a Troca fere e atordoa quem está no ponto de chegada; PEM e rede de arcos mais fortes; torreta dura 18 s; a Invasão segura o chefe por 4 s.
+
+### Égide (Suporte / Cura)
+
+Operadora de suporte, verde-lima, feita para o co-op (no solo, as curas valem para ela mesma). Vida 10, velocidade 240, +20 de escudo por wave.
+
+| Tecla | Habilidade | Efeito |
+| --- | --- | --- |
+| Arma | Lança-Nanitos | 1,2 de dano a cada 0,9 s, alcance 300; cada acerto cura 1,5% da vida de quem estiver mais ferido num raio de 260 (você ou um aliado) |
+| **Q** | Salto de Socorro | Salta até 200 na direção da mira; se houver aliado perto do ponto, pousa ao lado dele. Os dois ganham 15 de escudo. Recarga 7 s |
+| **Z** | Pulso Restaurador | Cura 25% da vida de todos num raio de 230, causa 6 de dano e empurra os inimigos. Recarga 12 s |
+| **X** | Campo de Estase | Campo de raio 130 na mira por 5 s: inimigos 60% mais lentos e 3 de dano/s; aliados dentro regeneram 3% da vida por segundo. Recarga 16 s |
+| **C** | Injeção Adrenal | Pressa (+40% de velocidade e +30% de cadência) por 6 s e 10 de escudo para todos num raio de 260. Recarga 18 s |
+| **V** | Protocolo Fênix | Levanta na hora os aliados caídos ao lado dela (50% da vida e 2 s de proteção), cura por completo quem está de pé e solta uma onda de 25 de dano que empurra (raio 260). Recarga 80 s |
+| Passiva | Triagem | Curas em quem está abaixo de 35% da vida são 50% mais fortes |
+| Passiva | Autorreparo | Depois de 4 s sem levar dano, regenera 1,5% da vida por segundo |
+
+No co-op, as curas, o escudo e a Pressa valem para os aliados; o anfitrião aplica tudo e manda ao convidado, que vê a vida subir e, no Fênix, volta a jogar ao lado da Égide. A Pressa da Injeção Adrenal não conta como poção coletada.
 
 ## Música e sons
 
@@ -262,6 +291,7 @@ A cada nível a partida pausa e aparecem **3 cartas de aprimoramento** para esco
 | Coração Estelar | Prismático | Por wave | +30 de vida máxima e vida cheia a cada wave |
 | Avatar Imortal | Estelar | Tudo junto | +60 de vida máxima, −25% de dano e 2% por segundo |
 - **Motorista de Tanque (Prata, VEÍCULO):** libera o M3A3 Bradley estacionado no mapa (veja acima, em Fluxo atual).
+- **Reparador de Máquinas (Ouro, VEÍCULO):** o único jeito de consertar o Bradley: a pé, encostado nele, conserta 4% da blindagem por segundo; dirigindo, libera o Reparo de Campo (**C**). No co-op, quem tem a carta pode consertar o tanque enquanto outro dirige.
 - **Acúmulo:** a maioria pode ser escolhida mais de uma vez; a carta mostra o nível que vai ganhar e o total somado.
 - **Sinergias:** cada carta pertence a um ou mais elementos. Juntar cartas diferentes do mesmo elemento ativa bônus extras, mostrados na própria carta ("FOGO 2/2 — ativa…") e na faixa de sinergias:
 
@@ -342,6 +372,7 @@ A carta **Evolução da Arma** melhora a arma do seu operador em até **10 níve
 | Canhão de Choque | **Canhão Sísmico**: cone de 90° | **Martelo Tectônico**: também solta uma onda ao redor | dano, alcance, cadência, empurrão com atordoamento, lentidão |
 | Rifle Gauss | **Rifle de Trilho**: atravessa todos os inimigos | **Lança do Vazio**: 2 trilhos paralelos que marcam os alvos (+30% de dano recebido) | dano, perfuração, cadência, crítico, abates reduzem a recarga, críticos 3× |
 | Emissor de Arco | **Arco Bifurcado**: começa em 2 alvos | **Tempestade de Arco**: começa em 3 alvos e salta sem perder dano | dano, saltos, cadência, menos perda por salto, inimigos eletrizados |
+| Lança-Nanitos | **Lança-Nanitos Duplo**: 2 dardos lado a lado | **Enxame Restaurador**: 3 dardos em leque e a cura por acerto dobra | dano, cadência, +50% de cura por acerto, perfuração, alcance, ricochete |
 
 No co-op cada operador escolhe os próprios aprimoramentos quando sobe de nível, sem parar a partida dos outros (veja Multijogador online). Na partida salva, os aprimoramentos (inclusive pets e evolução) voltam junto.
 
@@ -349,7 +380,7 @@ No co-op cada operador escolhe os próprios aprimoramentos quando sobe de nível
 
 A tela **Configurações** do menu inicial guarda as preferências no navegador (`localStorage`, chave `starfall-protocol:settings`), então elas continuam valendo depois de recarregar a página:
 
-- **Interface:** reduzir movimento e tela cheia.
+- **Interface:** reduzir movimento, tela cheia e **tremor de tela** (ligado por padrão; desligado, a câmera não treme em golpes, explosões e habilidades).
 - **Vídeo:** qualidade gráfica (a baixa desliga luzes, sombras, holofotes, poeira e vinheta dos mapas em pixel art) e contador de FPS.
 - **Combate e HUD:** números de dano, quando exibir a vida dos inimigos (ao sofrer dano, sempre ou nunca), minimapa, seta do aliado e etiquetas "VOCÊ"/"ALIADO" no co-op.
 - **Dados:** restaurar os padrões e apagar o progresso solo (pede um segundo clique para confirmar).

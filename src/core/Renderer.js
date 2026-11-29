@@ -11,6 +11,7 @@ import { WORLD } from "./World.js";
 import { createMapStructures, renderMapStructures } from "./MapStructures.js";
 import { getScenery, loadSceneries } from "../maps/scenery.js";
 import { vehicleDamageScale } from "./Vehicle.js";
+import { abilityWaveScale } from "./abilityScale.js";
 import { SELF_COLOR } from "../data/squad.js";
 
 export class Renderer {
@@ -70,6 +71,7 @@ export class Renderer {
   #lastAbilities = null;
   #lastVehicle = null;
   #lastCanDrive = false;
+  #lastCanRepair = false;
   #leftColumnBottom = 64;
 
   render({ world, map, player, enemies, weapons, abilities, camera, experience = null, elapsedTime = 0, enemyCount = 0, kills = 0, wave = 1, waveInfo = null, waveAnnouncementRemaining = 0, allies = [], squad = false, augments = null, vehicle = null, canDrive = false }) {
@@ -81,6 +83,7 @@ export class Renderer {
     this.#lastAbilities = abilities;
     this.#lastVehicle = vehicle;
     this.#lastCanDrive = canDrive;
+    this.#lastCanRepair = augments?.canRepairMachines === true;
     // Sons da partida (anfitrião e convidado desenham pelo mesmo caminho).
     observeGameFrame({ map, player, enemies, weapons, allies, waveInfo, experience, kills, augments, vehicle });
     const ctx = this.#context;
@@ -128,10 +131,11 @@ export class Renderer {
     const driving = player?.inVehicle && vehicle ? vehicle : null;
     this.#renderHud({ augments, elapsedTime, enemyCount, kills, wave, waveInfo, waveAnnouncementRemaining, player, experience, map,
       weaponName: driving ? "Canhão 25 mm" : weapons?.weapon?.name,
-      abilities: driving ? driving.hudState : abilities?.hudState ?? null,
+      abilities: driving ? driving.hudFor(augments?.canRepairMachines === true) : abilities?.hudState ?? null,
       operatorId: driving ? "bradley" : player?.operatorId,
       vitals: driving ? { health: driving.hp, maxHealth: driving.maxHp, totalShield: 0, vitalsLabel: "Blindagem", vitalsColor: "#d4bb86" } : player,
-      abilityDamage: driving ? vehicleDamageScale(wave) * (augments?.vehicleDamageMultiplier ?? 1) : abilities?.damageMultiplier ?? 1 });
+      // Dano real das habilidades: cresce com a wave e com os aprimoramentos.
+      abilityDamage: driving ? vehicleDamageScale(wave) * (augments?.vehicleDamageMultiplier ?? 1) : (abilities?.damageMultiplier ?? 1) * abilityWaveScale(wave) });
     // Botão de toque do Bradley: perto dele com o aprimoramento, ou dirigindo.
     touchHud.vehicle = !vehicle || player?.health <= 0 ? null : player.inVehicle ? "exit"
       : canDrive && !vehicle.driver && !vehicle.destroyed && vehicle.near(player) ? "enter" : null;
@@ -226,7 +230,7 @@ export class Renderer {
   #renderVehicleTop(ctx, vehicle, player, allies, squad, canDrive) {
     if (!vehicle) return;
     vehicle.renderEffects(ctx);
-    vehicle.renderOverlay(ctx, { viewer: player, canDrive });
+    vehicle.renderOverlay(ctx, { viewer: player, canDrive, canRepair: this.#lastCanRepair });
     // Quem está dirigindo ganha o nome em cima do tanque.
     if (!squad) return;
     const driving = allies.find((ally) => ally.player.inVehicle);

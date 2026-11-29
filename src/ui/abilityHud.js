@@ -193,9 +193,9 @@ export function abilityTooltip(slot, damageMultiplier = 1) {
     key: slot.key, name: data.name, kind: KIND_LABELS[category] ?? String(category).toUpperCase(),
     color: COLORS[category] ?? COLORS.ofensiva, description: data.description,
     rows,
-    note: damageMultiplier <= 1.01 || (operator === BRADLEY_INFO && !rows.some((row) => row.damage)) ? ""
+    note: damageMultiplier <= 1.01 || !rows.some((row) => row.damage) ? ""
       : operator === BRADLEY_INFO ? `Dano atual (wave e bônus): ×${formatNumber(damageMultiplier)}`
-      : `Aprimoramentos: +${Math.round((damageMultiplier - 1) * 100)}% de dano das habilidades`,
+      : `Dano atual (wave e aprimoramentos): ×${formatNumber(damageMultiplier)}`,
     status, statusColor,
   };
 }

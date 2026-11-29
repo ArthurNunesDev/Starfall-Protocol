@@ -8,6 +8,7 @@ const SPRITE_STYLES = Object.freeze({
   "operator-02": "vanguard",
   "operator-03": "spectre",
   "operator-04": "architect",
+  "operator-05": "aegis",
 });
 
 export const MULTIPLAYER_ROSTER = Object.freeze(OPERATORS.map((operator) => Object.freeze({

@@ -25,10 +25,12 @@
 .op-sprite--operator-02 { filter: sepia(.7) saturate(1.8) hue-rotate(350deg); }
 .op-sprite--operator-03 { filter: hue-rotate(55deg) saturate(1.3); }
 .op-sprite--operator-04 { filter: hue-rotate(125deg) saturate(1.4); }
+.op-sprite--operator-05 { filter: hue-rotate(250deg) saturate(1.35) brightness(1.05); }
 [class*="--operator-01"] { --op-color: #69e5f5; }
 [class*="--operator-02"] { --op-color: #ffb14d; }
 [class*="--operator-03"] { --op-color: #a58bff; }
 [class*="--operator-04"] { --op-color: #65ead8; }
+[class*="--operator-05"] { --op-color: #a3f05c; }
 
 /* Seta de brasa (3 × 5 pixels), a mesma do menu principal. */
 .pixel-cursor, .roster-item__cursor, .map-card__text strong::before, .map-size-card strong::before {
@@ -146,6 +148,7 @@
 .operator-showcase__sprite.op-sprite--operator-02 { filter: sepia(.7) saturate(1.8) hue-rotate(350deg) drop-shadow(0 0 14px rgba(255, 177, 77, .4)); }
 .operator-showcase__sprite.op-sprite--operator-03 { filter: hue-rotate(55deg) saturate(1.3) drop-shadow(0 0 14px rgba(165, 139, 255, .4)); }
 .operator-showcase__sprite.op-sprite--operator-04 { filter: hue-rotate(125deg) saturate(1.4) drop-shadow(0 0 14px rgba(101, 234, 216, .4)); }
+.operator-showcase__sprite.op-sprite--operator-05 { filter: hue-rotate(250deg) saturate(1.35) brightness(1.05) drop-shadow(0 0 14px rgba(163, 240, 92, .4)); }
 .operator-showcase__info { min-width: 0; text-align: left; }
 .operator-showcase__name { margin: 0; color: var(--starlight); font-family: "Barlow Condensed", "Rajdhani", sans-serif; font-size: clamp(2rem, 3.4vw, 2.7rem); font-weight: 700; line-height: 1; }
 .operator-showcase__class { margin: 6px 0 0; color: var(--op-color); font-size: 1.05rem; font-weight: 600; }

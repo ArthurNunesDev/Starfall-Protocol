@@ -22,7 +22,7 @@ import { createObstacles } from "../maps/obstacles.js";
 import { showMapInfo } from "../ui/mapInfo.js";
 import { bufferAbilityPresses, normalizeSlots } from "../ui/abilityHud.js";
 import { settings } from "./Settings.js";
-import { Vehicle, vehicleSpot } from "./Vehicle.js";
+import { Vehicle, vehicleSpot, WELD_DISTANCE } from "./Vehicle.js";
 import { Progress } from "./Progress.js";
 import { ownerOf, playerColor, playerLabel } from "../data/squad.js";
 
@@ -100,6 +100,8 @@ export class Game {
   #obstacles = null;
   // M3A3 Bradley estacionado no mapa (dirige quem tem "Motorista de Tanque").
   #vehicle = null;
+  // Último pedido de tremor de tela visto das habilidades do operador local.
+  #shakeSeen = { system: null, seq: 0 };
 
   constructor(canvas, profile = null, onGameOver = null) {
     this.#canvas = canvas;
@@ -375,7 +377,13 @@ export class Game {
     if (this.#updateAugmentChoice(deltaTime)) return;
     const members = this.#members;
     // Cada operador tem o próprio nível (vida máxima e raridade das cartas).
-    for (const member of members) member.augments.apply(member.player, member.abilities, member.progress?.level ?? 1);
+    for (const member of members) {
+      member.augments.apply(member.player, member.abilities, member.progress?.level ?? 1);
+      // Habilidades de suporte (Égide) alcançam o esquadrão inteiro.
+      member.abilities.squad = members;
+    }
+    // Levantado pela Égide de um convidado: a posição já foi ajustada aqui.
+    this.#player.forcedMove = false;
     const localAlive = this.#player.health > 0;
     const hostDriving = this.#player.inVehicle;
     const hostChoosing = this.#player.choosing;
@@ -409,6 +417,7 @@ export class Game {
       // Habilidades de deslocamento (fenda, investida) não podem terminar dentro de um prédio.
       this.#obstacles?.resolveCircle(this.#player, this.#player.radius);
     }
+    this.#watchShake(this.#abilities);
     for (const remote of this.#remotes) this.#updateRemote(remote, deltaTime);
     this.#updateVehicle(deltaTime, mouseWorldPosition);
     const players = squad ? members.map((member) => member.player) : this.#player;
@@ -479,6 +488,16 @@ export class Game {
     }
   }
 
+  // Habilidade forte do operador local: tremor de tela (desligável nas configurações).
+  #watchShake(abilities) {
+    const request = abilities?.shake;
+    if (!request) return;
+    if (this.#shakeSeen.system !== abilities) { this.#shakeSeen = { system: abilities, seq: request.seq }; return; }
+    if (request.seq <= this.#shakeSeen.seq) return;
+    this.#shakeSeen.seq = request.seq;
+    this.#camera.shake(request.strength, request.duration);
+  }
+
   #createRemoteSlot(index, characterId) {
     const operator = OPERATORS.find((entry) => entry.id === characterId) ?? OPERATORS[0];
     const owner = ownerOf(index);
@@ -530,7 +549,13 @@ export class Game {
 
   #updateRemote(remote, deltaTime) {
     const player = remote.player;
-    const report = remote.input.takeReport();
+    let report = remote.input.takeReport();
+    // Movido por habilidade de outro (Protocolo Fênix): o convidado adota a posição daqui.
+    if (player.forcedMove) {
+      player.forcedMove = false;
+      remote.epoch += 1;
+      report = null;
+    }
     if (player.choosing) drainActionKeys(remote.input);
     else if (remote.input.consumePressed("KeyF")) this.#toggleVehicle(remote);
     const driving = player.inVehicle;
@@ -639,6 +664,7 @@ export class Game {
       mouse: !steering ? null : steering.remote ? steering.input.mouseWorldPosition : mouseWorldPosition,
       aimMode: !steering ? "auto" : steering.remote ? steering.input.aimMode : settings.get("weaponAim"),
       owner: vehicle.driver, damage: driver?.augments.vehicleDamageMultiplier ?? 1,
+      canRepair: driver?.augments.canRepairMachines === true,
     });
     if (driver) { driver.player.x = vehicle.x; driver.player.y = vehicle.y; }
     if (result === "destroyed" && driver) {
@@ -651,6 +677,9 @@ export class Game {
     for (const member of this.#members) {
       const player = member.player;
       if (player.inVehicle || player.health <= 0) continue;
+      // Reparador de Máquinas encostado no tanque: solda a blindagem.
+      if (member.augments.canRepairMachines && !player.choosing
+        && Math.hypot(player.x - vehicle.x, player.y - vehicle.y) <= WELD_DISTANCE) vehicle.weld(deltaTime);
       const dx = player.x - vehicle.x; const dy = player.y - vehicle.y;
       const minimum = vehicle.radius + player.radius;
       const distance = Math.hypot(dx, dy);

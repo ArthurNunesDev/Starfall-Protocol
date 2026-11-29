@@ -31,7 +31,7 @@ export class Camera {
 
   // Tremor curto (px, s). O mais forte em andamento prevalece.
   shake(strength, duration = 0.2) {
-    if (settings.get("reducedMotion")) return;
+    if (settings.get("reducedMotion") || !settings.get("screenShake")) return;
     const current = this.#shakeTime > 0 ? this.#shake * (this.#shakeTime / this.#shakeDuration) : 0;
     if (strength < current) return;
     this.#shake = strength;

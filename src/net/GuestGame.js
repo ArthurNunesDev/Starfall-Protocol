@@ -77,6 +77,8 @@ export class GuestGame {
   #menuPaused = false;
   // Placar vindo do anfitrião: vaga → [abates, mortes, dano].
   #score = new Map();
+  // Último pedido de tremor de tela visto nas suas habilidades.
+  #shakeSeen = { system: null, seq: 0 };
 
   constructor(canvas) {
     this.#canvas = canvas;
@@ -202,6 +204,12 @@ export class GuestGame {
     if (this.#paused) {
       this.#sendInput();
       return;
+    }
+    // Habilidade forte sua (simulada no anfitrião): tremor de tela aqui.
+    const request = this.#self.abilities.shake;
+    if (request) {
+      if (this.#shakeSeen.system !== this.#self.abilities) this.#shakeSeen = { system: this.#self.abilities, seq: request.seq };
+      else if (request.seq > this.#shakeSeen.seq) { this.#shakeSeen.seq = request.seq; this.#camera.shake(request.strength, request.duration); }
     }
     const vehicle = this.#vehicle;
     if (vehicle) vehicle.advanceNet(deltaTime);

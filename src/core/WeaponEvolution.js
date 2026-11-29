@@ -73,12 +73,28 @@ const EVOLUTIONS = Object.freeze({
       { text: "EVOLUÇÃO FINAL: Tempestade de Arco. Começa em 3 alvos e salta sem perder dano.", apply: all(set("forks", 3), set("falloff", 1)), evolve: true },
     ],
   },
+  // Lança-Nanitos (Égide): dardos que curam quem está mais ferido por perto.
+  "operator-05": {
+    names: ["Lança-Nanitos", "Lança-Nanitos Duplo", "Enxame Restaurador"],
+    levels: [
+      { text: "+20% de dano.", apply: add("damage", 0.2) },
+      { text: "+15% de cadência.", apply: add("fireRate", 0.15) },
+      { text: "Cura por acerto +50%.", apply: add("heal", 0.5) },
+      { text: "Atravessa +1 inimigo.", apply: add("pierce", 1) },
+      { text: "EVOLUÇÃO: Lança-Nanitos Duplo. Dispara 2 dardos lado a lado.", apply: all(set("projectiles", 2), set("parallel", true)), evolve: true },
+      { text: "+20% de dano.", apply: add("damage", 0.2) },
+      { text: "+15% de cadência.", apply: add("fireRate", 0.15) },
+      { text: "+25% de alcance e dardos mais rápidos.", apply: all(add("range", 0.25), add("speed", 0.25)) },
+      { text: "Os dardos ricocheteiam em mais 1 inimigo.", apply: add("ricochet", 1) },
+      { text: "EVOLUÇÃO FINAL: Enxame Restaurador. 3 dardos em leque e a cura por acerto dobra.", apply: all(set("projectiles", 3), set("parallel", false), add("heal", 1)), evolve: true },
+    ],
+  },
 });
 
 const BASE = Object.freeze({
   damage: 1, fireRate: 1, range: 1, size: 1, speed: 1, pierce: 0, projectiles: 1, parallel: false, ricochet: 0, charged: 0,
   cone: 1, knock: 1, stun: 0, chill: 0, nova: 0, crit: 0, critMultiplier: 0, killRefund: 0, mark: 0,
-  jumps: 0, falloff: 0.75, forks: 1, jumpRange: 0, shock: 0,
+  jumps: 0, falloff: 0.75, forks: 1, jumpRange: 0, shock: 0, heal: 1,
 });
 
 const cache = new Map();

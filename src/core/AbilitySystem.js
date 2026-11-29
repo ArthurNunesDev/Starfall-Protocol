@@ -1,24 +1,30 @@
 import { toWire } from "../net/wire.js";
 import { additive, beam, bolt, brackets, easeIn, easeOut, glow, hexPath, rgba, ring, rng, seedFrom, sparks, TAU } from "./fx.js";
+import { abilityWaveScale, shakeRequest } from "./abilityScale.js";
 const MAX_RIFT_CHARGES = 2;
 const RIFT_RECHARGE = 5;
 const RIFT_DISTANCE = 250;
 const PULSE_RADIUS = 160;
-const PULSE_DAMAGE = 5;
+const PULSE_DAMAGE = 8;
+const PULSE_STUN = 0.4;
+const RIFT_TRAIL_DPS = 5;
+const RIFT_ARRIVAL_DAMAGE = 4;
+const RIFT_ARRIVAL_RADIUS = 70;
+const OVERLOAD_SPEED = 1.2;
 const PULSE_PUSH = 120;
 const OVERLOAD_DURATION = 8;
 const OVERLOAD_COOLDOWN = 20;
 const DRONE_DURATION = 10;
 const DRONE_COOLDOWN = 4;
 const DRONE_MAX = 3;
-const DRONE_DAMAGE = 3;
+const DRONE_DAMAGE = 4;
 const DRONE_INTERVAL = 1;
 const ULTIMATE_MAX_CHARGE = 10;
 const ULTIMATE_COOLDOWN = 50;
 const ULTIMATE_BUFF_DURATION = 30;
 const NUCLEUS_CHANCE = 0.1;
 const NUCLEUS_RADIUS = 80;
-const NUCLEUS_DAMAGE = 3;
+const NUCLEUS_DAMAGE = 6;
 const EMERGENCY_HEALTH_THRESHOLD = 1;
 
 function clamp(value, min, max) {
@@ -63,6 +69,9 @@ export class AbilitySystem {
   cooldownRate = 1;
   damageMultiplier = 1;
   owner;
+  // Tremor de tela da última habilidade forte (o Game/GuestGame aplica na câmera).
+  shake = { seq: 0, strength: 0, duration: 0 };
+  #waveScale = 1;
 
   constructor({ onEnemyDefeated = null, owner = "host" } = {}) {
     this.#onEnemyDefeated = onEnemyDefeated;
@@ -72,6 +81,7 @@ export class AbilitySystem {
   update(input, player, enemyManager, deltaTime, world, mouseWorldPosition = null) {
     const dt = Math.max(0, Math.min(deltaTime, 0.1));
     const wave = enemyManager?.wave ?? 1;
+    this.#waveScale = abilityWaveScale(wave);
 
     for (const key of Object.keys(this.#cooldowns)) {
       this.#cooldowns[key] = Math.max(0, this.#cooldowns[key] - dt * this.cooldownRate);
@@ -94,7 +104,7 @@ export class AbilitySystem {
       this.#lastResourceWave = wave;
     }
 
-    if (input.consumePressed("KeyQ")) this.#activateRift(player, world, mouseWorldPosition);
+    if (input.consumePressed("KeyQ")) this.#activateRift(player, world, mouseWorldPosition, enemyManager);
     if (input.consumePressed("KeyZ")) this.#activatePulse(player, enemyManager, world);
     if (input.consumePressed("KeyX")) this.#activateOverload();
     if (input.consumePressed("KeyC")) this.#activateDrone();
@@ -123,6 +133,8 @@ export class AbilitySystem {
 
     this.#updateDrones(player, enemyManager, dt);
     this.#updateRiftTrails(enemyManager, dt);
+    // Sobrecarga também deixa o operador 20% mais rápido.
+    player.setMovementModifier?.(this.#overloadTimer > 0 ? OVERLOAD_SPEED : 1);
   }
 
   #updateRiftRecharge(deltaTime) {
@@ -137,7 +149,7 @@ export class AbilitySystem {
     }
   }
 
-  #activateRift(player, world, mouseWorldPosition) {
+  #activateRift(player, world, mouseWorldPosition, enemyManager = null) {
     if (this.#riftCharges <= 0) return;
     const targetX = mouseWorldPosition?.x ?? player.x + Math.cos(player.facingAngle) * RIFT_DISTANCE;
     const targetY = mouseWorldPosition?.y ?? player.y + Math.sin(player.facingAngle) * RIFT_DISTANCE;
@@ -156,6 +168,12 @@ export class AbilitySystem {
     player.y = endY;
     const empowered = this.#ultimateBuffTimer > 0;
     const damageMultiplier = this.#getBuffDamageMultiplier();
+    // Chegada: um estalo que fere quem estiver em volta.
+    for (const enemy of enemyManager?.targets ?? []) {
+      if (enemy.exploding || Math.hypot(enemy.x - endX, enemy.y - endY) > RIFT_ARRIVAL_RADIUS + enemy.radius) continue;
+      this.#damageEnemy(enemy, RIFT_ARRIVAL_DAMAGE * damageMultiplier, enemyManager);
+    }
+    this.#requestShake(2, 0.12);
     this.#effects.push({
       type: "trail",
       startX,
@@ -198,16 +216,19 @@ export class AbilitySystem {
       const distance = Math.hypot(dx, dy);
       if (distance > PULSE_RADIUS + enemy.radius || !sees(enemyManager, player, enemy)) continue;
       this.#damageEnemy(enemy, PULSE_DAMAGE * damageMultiplier, enemyManager);
+      enemy.applyStun?.(PULSE_STUN);
       const angle = distance > 0.001 ? Math.atan2(dy, dx) : 0;
       enemy.x = clamp(enemy.x + Math.cos(angle) * PULSE_PUSH, enemy.radius, world.width - enemy.radius);
       enemy.y = clamp(enemy.y + Math.sin(angle) * PULSE_PUSH, enemy.radius, world.height - enemy.radius);
     }
+    this.#requestShake(5, 0.25);
   }
 
   #activateOverload() {
     if (this.#cooldowns.overload > 0) return;
     this.#cooldowns.overload = OVERLOAD_COOLDOWN;
     this.#overloadTimer = OVERLOAD_DURATION;
+    this.#requestShake(2, 0.15);
   }
 
   #activateDrone() {
@@ -313,6 +334,8 @@ export class AbilitySystem {
       });
       this.#damageEnemy(target, damage, enemyManager);
     }
+    // Quanto mais carregado, mais o laser sacode a tela.
+    this.#requestShake(5 + charge * 0.7, 0.3 + charge * 0.03);
 
     if (buffTier) {
       this.#ultimateBuffTimer = ULTIMATE_BUFF_DURATION;
@@ -331,7 +354,7 @@ export class AbilitySystem {
         if (enemy.exploding || enemy.dead) continue;
         if (distanceToSegment(enemy.x, enemy.y, effect.startX, effect.startY, effect.endX, effect.endY)
           <= enemy.radius + 10) {
-          this.#damageEnemy(enemy, 2 * deltaTime * (effect.damageMultiplier ?? 1), enemyManager);
+          this.#damageEnemy(enemy, RIFT_TRAIL_DPS * deltaTime * (effect.damageMultiplier ?? 1), enemyManager);
         }
       }
     }
@@ -340,7 +363,7 @@ export class AbilitySystem {
   #damageEnemy(enemy, amount, enemyManager, defeatedQueue = null) {
     if (!enemy || enemy.dead || enemy.removed || enemy.exploding) return false;
     const wasAlive = !enemy.dead;
-    const applied = enemy.takeDamage(amount * this.damageMultiplier, { owner: this.owner });
+    const applied = enemy.takeDamage(amount * this.damageMultiplier * this.#waveScale, { owner: this.owner });
     if (applied && wasAlive && enemy.dead) {
       if (defeatedQueue) defeatedQueue.push(enemy);
       else this.onEnemyDefeated(enemy, enemyManager);
@@ -389,6 +412,8 @@ export class AbilitySystem {
     for (const effect of this.#effects) effect.age += deltaTime;
     this.#effects = this.#effects.filter((effect) => effect.age < effect.duration);
   }
+
+  #requestShake(strength, duration) { this.shake = shakeRequest(this.shake, strength, duration); }
 
   #getBuffDamageMultiplier() {
     if (this.#ultimateBuffTimer <= 0) return 1;
@@ -653,6 +678,8 @@ export class AbilitySystem {
       ultimateCharging: this.#ultimateCharging, ultimateCharge: this.#ultimateCharge,
       drones: this.#drones.map((drone) => ({ slot: drone.slot, angle: drone.angle, age: drone.age, x: drone.x, y: drone.y })),
       effects: this.#effects,
+      sk: [this.shake.seq, this.shake.strength, this.shake.duration],
+      dm: this.damageMultiplier,
     });
   }
 
@@ -668,6 +695,8 @@ export class AbilitySystem {
     this.#ultimateCharge = Number(state.ultimateCharge) || 0;
     this.#drones = Array.isArray(state.drones) ? state.drones : [];
     this.#effects = Array.isArray(state.effects) ? state.effects : [];
+    if (Number.isFinite(state.dm)) this.damageMultiplier = state.dm;
+    if (Array.isArray(state.sk)) this.shake = { seq: Number(state.sk[0]) || 0, strength: Number(state.sk[1]) || 0, duration: Number(state.sk[2]) || 0 };
   }
 
   advanceNet(deltaTime) {

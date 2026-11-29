@@ -46,6 +46,11 @@ const RECIPES = {
     tone("metal", 1400, 0.02, 0.03 * v, { filter: "highpass", filterFrequency: 3000 });
   },
   "shot-operator-04": (v, p) => tone("metal", 900 * p, 0.07, 0.05 * v, { endFreq: 2400, filter: "bandpass", filterFrequency: 2600 }),
+  // Lança-Nanitos: um "tic" agudo e limpo.
+  "shot-operator-05": (v, p) => {
+    tone("sine", 1400 * p, 0.06, 0.04 * v, { endFreq: 2100 });
+    tone("triangle", 700 * p, 0.05, 0.025 * v, { endFreq: 1100 });
+  },
 
   // Combate
   hit: (v) => tone("noise", 1200, 0.018, 0.035 * v, { filter: "highpass", filterFrequency: 2500, release: 0.015 }),
@@ -151,7 +156,7 @@ const RECIPES = {
 
 const MIN_GAP = {
   hover: 0.04, tick: 0.05, hit: 0.035, kill: 0.045, xp: 0.03, shieldHit: 0.06, hurt: 0.1,
-  "shot-operator-01": 0.045, "shot-operator-02": 0.06, "shot-operator-03": 0.06, "shot-operator-04": 0.05,
+  "shot-operator-01": 0.045, "shot-operator-02": 0.06, "shot-operator-03": 0.06, "shot-operator-04": 0.05, "shot-operator-05": 0.05,
   ready: 0.08, deny: 0.08, horde: 0.8, supernova: 0.3, potionSpawn: 1, potion: 0.3,
   tankShot: 0.1, tow: 0.06, tankBoom: 0.07, tankHit: 0.12, tankEnter: 0.5,
 };

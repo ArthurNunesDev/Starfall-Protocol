@@ -127,6 +127,9 @@ export const AUGMENTS = Object.freeze([
     text: "A cada 12 s, todas as bolinhas de XP do mapa vêm até você.", total: () => "Puxa tudo a cada 12 s", stats: (s) => { s.magnetPulse = 12; } },
 
   // ---------- Ouro ----------
+  { id: "reparador", name: "Reparador de Máquinas", rarity: "gold", tag: "VEÍCULO", traits: [], icon: "wrench", max: 1,
+    text: "O único jeito de consertar o Bradley: a pé, encostado nele, conserta 4% da blindagem por segundo; dirigindo, libera o Reparo de Campo (C).",
+    total: () => "Conserta o Bradley", stats: () => {} },
   { id: "pontofraco", name: "Ponto Fraco", rarity: "gold", tag: "ARMA", traits: ["precisao"], icon: "crit", max: 3,
     text: "+15% de chance de crítico. Crítico causa o dobro de dano.", total: (r) => `${15 * r}% de chance de crítico`, stats: (s, r) => { s.crit += 0.15 * r; } },
   { id: "sifao", name: "Sifão Vital", rarity: "gold", tag: "DEFESA", traits: ["sangue"], icon: "drop", max: 3,
@@ -445,9 +448,11 @@ export class AugmentLoadout {
 
   addLevels(count) { this.pending += Math.max(0, count); }
   // ---------- Poções (efeitos de 30 s) ----------
-  addBuff(id, duration = POTION_DURATION) {
+  // silent: efeito dado por habilidade (Injeção Adrenal), sem o aviso de poção bebida.
+  addBuff(id, duration = POTION_DURATION, { silent = false } = {}) {
     if (!potionById(id)) return;
     this.#buffs.set(id, Math.max(this.#buffs.get(id) ?? 0, duration));
+    if (silent) return;
     this.buffsCollected += 1;
     this.lastBuff = id;
   }
@@ -459,6 +464,8 @@ export class AugmentLoadout {
   // Bradley: só dirige quem pegou "Motorista de Tanque"; o dano do tanque segue
   // os bônus gerais (Fúria, aprimoramentos de "todo o dano").
   get canDriveTank() { return this.rank("motorista") > 0; }
+  // Reparador de Máquinas: único jeito de consertar o Bradley.
+  get canRepairMachines() { return this.rank("reparador") > 0; }
   get vehicleDamageMultiplier() { return this.stats.allDamage * this.#buffDamage; }
 
   #ageBuffs(deltaTime) {
@@ -628,7 +635,8 @@ export class AugmentLoadout {
       bonusPierce: stats.pierce,
       weaponLevel: stats.weaponLevel,
       owner: this.owner,
-      onHit: (enemy, damage, crit) => this.#onWeaponHit(enemy, damage, crit),
+      // Acerto da arma: efeito do operador (Égide cura) e depois o dos aprimoramentos.
+      onHit: (enemy, damage, crit, evolution) => { base.onHit?.(enemy, damage, crit, evolution); this.#onWeaponHit(enemy, damage, crit); },
       onFire: (player) => this.#onWeaponFire(player),
     };
   }

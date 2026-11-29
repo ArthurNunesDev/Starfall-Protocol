@@ -12,6 +12,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   allyArrow: true,
   nameTags: true,
   minimap: true,
+  // Tremor de tela (golpes recebidos, habilidades fortes, explosões).
+  screenShake: true,
   // "auto": mira sozinha no inimigo mais próximo; "mouse": a arma segue o cursor.
   // (Chave nova: quem tinha salvo a opção antiga volta para o padrão automático.)
   weaponAim: "auto",

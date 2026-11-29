@@ -28,6 +28,7 @@ const OPERATOR_TINTS = Object.freeze({
   "operator-02": "sepia(.65) saturate(1.5) hue-rotate(350deg)",
   "operator-03": "hue-rotate(55deg) saturate(1.2)",
   "operator-04": "hue-rotate(125deg) saturate(1.25)",
+  "operator-05": "hue-rotate(250deg) saturate(1.35) brightness(1.05)",
 });
 const tintedSheets = new Map();
 function tintedSheet(image, operatorId, flash = false) {
@@ -105,6 +106,8 @@ export class Player {
   progress = null;
   // Escolhendo aprimoramento no co-op: parado e protegido até escolher.
   choosing = false;
+  // Posição mudada por habilidade de outro operador (ex.: levantado pela Égide).
+  forcedMove = false;
   damageFlash = 0;
   #moving = false;
 
