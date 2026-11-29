@@ -146,6 +146,17 @@ Se o servidor de salas estiver fora do ar, a tela abre a **conexão sem servidor
 - Para atravessar redes diferentes é usado um servidor STUN público. Em redes muito restritivas (algumas redes corporativas ou móveis) a conexão direta pode falhar, porque não há servidor de retransmissão (TURN).
 - A simulação para quando a aba do anfitrião fica em segundo plano, porque o navegador pausa o `requestAnimationFrame`.
 
+## Configurações
+
+A tela **Configurações** do menu inicial guarda as preferências no navegador (`localStorage`, chave `starfall-protocol:settings`), então elas continuam valendo depois de recarregar a página:
+
+- **Interface:** reduzir movimento e tela cheia.
+- **Vídeo:** qualidade gráfica (a baixa desliga luzes, sombras, holofotes, poeira e vinheta dos mapas em pixel art) e contador de FPS.
+- **Combate e HUD:** números de dano, quando exibir a vida dos inimigos (ao sofrer dano, sempre ou nunca), seta do aliado e etiquetas "VOCÊ"/"ALIADO" no co-op.
+- **Dados:** restaurar os padrões e apagar o progresso solo (pede um segundo clique para confirmar).
+
+O código fica em `src/core/Settings.js` (valores, validação e salvamento) e `src/ui/SettingsScreen.js` (liga a tela aos valores).
+
 ## Mapas
 
 ### Setor de Contenção

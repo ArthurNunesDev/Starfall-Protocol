@@ -6,6 +6,7 @@ import { ParallaxBackground } from "./ui/ParallaxBackground.js";
 import { PlayerProfile } from "./core/PlayerProfile.js";
 import { GuestGame } from "./net/GuestGame.js";
 import { MultiplayerController } from "./net/MultiplayerController.js";
+import { SettingsScreen } from "./ui/SettingsScreen.js";
 
 const canvas = document.querySelector("#game-canvas");
 if (!(canvas instanceof HTMLCanvasElement)) {
@@ -13,6 +14,7 @@ if (!(canvas instanceof HTMLCanvasElement)) {
 }
 
 const screenManager = new ScreenManager();
+new SettingsScreen();
 const playerProfile = new PlayerProfile();
 const game = new Game(canvas, playerProfile, () => screenManager.show("death-screen"));
 const guestGame = new GuestGame(canvas);

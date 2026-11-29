@@ -296,15 +296,69 @@
       <div class="panel-content">
         <p class="eyebrow">SISTEMA CENTRAL // PREFERÊNCIAS</p>
         <h2 class="screen-title" id="settings-title">CONFIGURAÇÕES</h2>
-        <p class="screen-description">Ajuste a interface de acordo com sua preferência.</p>
-        <div class="settings-panel">
-          <label class="setting-row" for="reduced-motion">
-            <span><strong>REDUZIR MOVIMENTO</strong><small>Desativa os efeitos de movimento do cenário.</small></span>
-            <input id="reduced-motion" type="checkbox">
-          </label>
-          <div class="setting-row">
-            <span><strong>TELA CHEIA</strong><small>Expande a interface para ocupar a tela.</small></span>
-            <button class="small-action" type="button" data-action="fullscreen">ATIVAR ↗</button>
+        <p class="screen-description">Ajuste a interface, o vídeo e o combate de acordo com sua preferência. Tudo fica salvo neste navegador.</p>
+        <div class="settings-groups">
+          <h3 class="settings-group-title">INTERFACE</h3>
+          <div class="settings-panel">
+            <label class="setting-row" for="reduced-motion">
+              <span><strong>REDUZIR MOVIMENTO</strong><small>Desativa os efeitos de movimento do cenário e dos menus.</small></span>
+              <input id="reduced-motion" type="checkbox" data-setting-toggle="reducedMotion">
+            </label>
+            <div class="setting-row">
+              <span><strong>TELA CHEIA</strong><small>Expande a interface para ocupar a tela.</small></span>
+              <button class="small-action" type="button" data-action="fullscreen">ATIVAR ↗</button>
+            </div>
+          </div>
+
+          <h3 class="settings-group-title">VÍDEO</h3>
+          <div class="settings-panel">
+            <div class="setting-row">
+              <span><strong>QUALIDADE GRÁFICA</strong><small>A baixa desliga luzes, sombras, holofotes, poeira e vinheta dos mapas. Use em computadores mais fracos.</small></span>
+              <span class="setting-choices">
+                <button class="small-action" type="button" data-setting-choice="quality" data-value="high">ALTA</button>
+                <button class="small-action" type="button" data-setting-choice="quality" data-value="low">BAIXA</button>
+              </span>
+            </div>
+            <label class="setting-row" for="setting-fps">
+              <span><strong>MOSTRAR FPS</strong><small>Exibe os quadros por segundo durante a partida.</small></span>
+              <input id="setting-fps" type="checkbox" data-setting-toggle="showFps">
+            </label>
+          </div>
+
+          <h3 class="settings-group-title">COMBATE E HUD</h3>
+          <div class="settings-panel">
+            <label class="setting-row" for="setting-damage">
+              <span><strong>NÚMEROS DE DANO</strong><small>Mostra o dano causado acima dos inimigos.</small></span>
+              <input id="setting-damage" type="checkbox" data-setting-toggle="damageNumbers">
+            </label>
+            <div class="setting-row">
+              <span><strong>VIDA DOS INIMIGOS</strong><small>Quando exibir a barra de vida sobre os inimigos.</small></span>
+              <span class="setting-choices">
+                <button class="small-action" type="button" data-setting-choice="enemyHealthBars" data-value="damaged">AO SOFRER DANO</button>
+                <button class="small-action" type="button" data-setting-choice="enemyHealthBars" data-value="always">SEMPRE</button>
+                <button class="small-action" type="button" data-setting-choice="enemyHealthBars" data-value="never">NUNCA</button>
+              </span>
+            </div>
+            <label class="setting-row" for="setting-arrow">
+              <span><strong>SETA DO ALIADO</strong><small>No co-op, indica a direção do aliado quando ele sai da tela.</small></span>
+              <input id="setting-arrow" type="checkbox" data-setting-toggle="allyArrow">
+            </label>
+            <label class="setting-row" for="setting-tags">
+              <span><strong>ETIQUETAS NO CO-OP</strong><small>Mostra "VOCÊ" e "ALIADO" acima dos operadores.</small></span>
+              <input id="setting-tags" type="checkbox" data-setting-toggle="nameTags">
+            </label>
+          </div>
+
+          <h3 class="settings-group-title">DADOS</h3>
+          <div class="settings-panel">
+            <div class="setting-row">
+              <span><strong>RESTAURAR PADRÕES</strong><small>Volta todas as configurações acima ao valor original.</small></span>
+              <button class="small-action" type="button" data-action="reset-settings">RESTAURAR</button>
+            </div>
+            <div class="setting-row">
+              <span><strong>APAGAR PROGRESSO</strong><small>Remove operadores desbloqueados, arsenal, índice de inimigos e a partida salva. Não pode ser desfeito.</small></span>
+              <button class="small-action setting-danger" type="button" data-action="wipe-progress">APAGAR PROGRESSO</button>
+            </div>
           </div>
         </div>
         <button class="back-button" type="button" data-screen="main-menu"><span aria-hidden="true">←</span> VOLTAR AO MENU</button>

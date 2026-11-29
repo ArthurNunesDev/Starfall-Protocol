@@ -1,3 +1,4 @@
+import { settings } from "./Settings.js";
 import { WORLD } from "./World.js";
 import { createMapStructures, renderMapStructures } from "./MapStructures.js";
 import { MAX_HEALTH } from "./Player.js";
@@ -87,6 +88,32 @@ export class Renderer {
     scenery?.renderVignette(ctx, this.#width, this.#height, camera, performance.now() / 1000);
     this.#renderHud({ elapsedTime, enemyCount, kills, wave, waveTimeRemaining, waveAnnouncementRemaining, player, experience, map, operatorId: player?.operatorId, weaponName: weapons?.weapon?.name, abilities: abilities?.hudState ?? null });
     if (squad) this.#renderSquadHud(player, allies, camera);
+    this.#renderFps();
+  }
+
+  // Contador de quadros por segundo (opcional nas configurações).
+  #fpsFrames = 0;
+  #fpsSince = 0;
+  #fpsValue = 0;
+  #renderFps() {
+    const now = performance.now();
+    if (!this.#fpsSince) this.#fpsSince = now;
+    this.#fpsFrames += 1;
+    if (now - this.#fpsSince >= 500) {
+      this.#fpsValue = Math.round((this.#fpsFrames * 1000) / (now - this.#fpsSince));
+      this.#fpsFrames = 0;
+      this.#fpsSince = now;
+    }
+    if (!settings.get("showFps")) return;
+    const ctx = this.#context;
+    ctx.save();
+    ctx.font = "700 12px Rajdhani, sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillStyle = "rgba(4, 13, 25, .72)";
+    ctx.fillRect(this.#width - 70, this.#height - 30, 56, 18);
+    ctx.fillStyle = this.#fpsValue >= 50 ? "#7df0b0" : this.#fpsValue >= 30 ? "#ffcf7a" : "#f16e79";
+    ctx.fillText(`${this.#fpsValue} FPS`, this.#width - 20, this.#height - 17);
+    ctx.restore();
   }
 
   // Mapas com cenário: estruturas, inimigos e operadores ordenados pela posição
@@ -137,6 +164,7 @@ export class Renderer {
   }
 
   #renderNameTag(ctx, player, label, color) {
+    if (!settings.get("nameTags")) return;
     ctx.save();
     ctx.font = "700 10px Rajdhani, sans-serif";
     ctx.textAlign = "center";
@@ -164,7 +192,7 @@ export class Renderer {
       ctx.fillRect(20, y + 6, 170, 5);
       ctx.fillStyle = ratio > 0.35 ? "#ffcf7a" : "#f16e79";
       ctx.fillRect(20, y + 6, 170 * ratio, 5);
-      if (ally.player.health > 0) this.#renderOffscreenArrow(ally.player, camera);
+      if (ally.player.health > 0 && settings.get("allyArrow")) this.#renderOffscreenArrow(ally.player, camera);
     });
     if (player.health <= 0) {
       ctx.textAlign = "center";

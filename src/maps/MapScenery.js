@@ -1,3 +1,5 @@
+import { settings } from "../core/Settings.js";
+
 const TILE = 64;
 const CHUNK = 512;
 const MAX_CHUNKS = 36;
@@ -71,8 +73,10 @@ export class MapScenery {
     }
     // Gera antecipadamente um bloco vizinho por quadro, antes de a câmera chegar.
     this.#prewarm(world, layout, left - 1, top - 1, right + 1, bottom + 1);
-    ctx.globalAlpha = this.#shadow.alpha;
-    for (const prop of this.visibleProps(world, camera, viewport)) this.#drawShadow(ctx, prop);
+    if (settings.get("quality") !== "low") {
+      ctx.globalAlpha = this.#shadow.alpha;
+      for (const prop of this.visibleProps(world, camera, viewport)) this.#drawShadow(ctx, prop);
+    }
     ctx.restore();
   }
 
@@ -101,6 +105,7 @@ export class MapScenery {
 
   // Luzes aditivas e holofotes: desenhados por cima de tudo, dentro do mundo.
   renderLights(ctx, world, camera, viewport, time) {
+    if (settings.get("quality") === "low") return;
     const layout = this.#layoutFor(world);
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
@@ -120,8 +125,9 @@ export class MapScenery {
   // Vinheta em espaço de tela: escurece as bordas e concentra o olhar no centro.
   // Mapas com "dust" ganham poeira flutuando devagar (baixa gravidade).
   renderVignette(ctx, width, height, camera = null, time = 0) {
+    if (settings.get("quality") === "low") return;
     ctx.save();
-    if (this.#dust && camera) {
+    if (this.#dust && camera && !settings.get("reducedMotion")) {
       for (let i = 0; i < 46; i += 1) {
         const seed = (i * 9301 + 49297) % 233280;
         const speed = 6 + (seed % 9);

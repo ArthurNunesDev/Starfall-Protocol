@@ -24,10 +24,6 @@ export class MainMenu {
     this.#renderCharacterSelection();
     this.#refreshArchives();
 
-    const motionToggle = document.querySelector("#reduced-motion");
-    motionToggle?.addEventListener("change", (event) => {
-      document.body.classList.toggle("reduce-motion", event.currentTarget.checked);
-    });
 
     const fullscreenButton = document.querySelector('[data-action="fullscreen"]');
     fullscreenButton?.addEventListener("click", () => this.#toggleFullscreen(fullscreenButton));
