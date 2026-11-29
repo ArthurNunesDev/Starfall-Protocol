@@ -164,6 +164,15 @@ export class Obstacles {
     }
   }
 
+  // Um operador consegue chegar a pé até este ponto? (evita inimigos presos
+  // em áreas fechadas). Antes do primeiro mapa de rotas, responde que sim.
+  reachable(x, y) {
+    if (!Number.isFinite(this.#flowTimer)) return true;
+    const c = Math.floor(x / NAV_CELL); const r = Math.floor(y / NAV_CELL);
+    if (c < 0 || r < 0 || c >= this.#cols || r >= this.#rows) return false;
+    return this.#distance[r * this.#cols + c] !== UNREACHABLE;
+  }
+
   // Direção de movimento para o inimigo: reta se o caminho está livre,
   // senão a célula vizinha mais próxima de um operador pelo mapa de rotas.
   steer(entity, target, radius) {

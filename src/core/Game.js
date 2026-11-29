@@ -430,7 +430,8 @@ export class Game {
       host: { pl: this.#player.netState, w: this.#weapons.netState, a: this.#abilities.netState, au: this.#augments.netState },
       guest: { pl: remote.player.netState, w: remote.weapons.netState, a: remote.abilities.netState, ep: remote.epoch, au: remote.augments.netState, of: remote.augments.offerWire },
       pz: this.#paused,
-      en: this.#enemies?.netState ?? null,
+      // Só os inimigos perto do convidado (ou do anfitrião, se o convidado caiu e está assistindo).
+      en: this.#enemies?.netStateFor(remote.player.health > 0 ? remote.player : this.#player) ?? null,
     });
   }
 

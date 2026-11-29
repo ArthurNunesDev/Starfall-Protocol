@@ -7,7 +7,7 @@ import { gameAudioState } from "./musicDirector.js";
 let previous = null;
 let lastFrame = 0;
 
-function snapshot({ player, enemies, weapons, allies = [], waveInfo, experience, kills }) {
+function snapshot({ player, enemies, weapons, allies = [], waveInfo, experience, kills, augments }) {
   const ally = allies[0] ?? null;
   return {
     operatorId: player?.operatorId,
@@ -23,6 +23,8 @@ function snapshot({ player, enemies, weapons, allies = [], waveInfo, experience,
     level: experience?.level ?? 0,
     wave: waveInfo?.wave ?? 0,
     phase: waveInfo?.phase ?? null,
+    hordes: waveInfo?.hordes ?? 0,
+    novas: augments?.novaCount ?? 0,
     boss: Boolean(waveInfo?.boss) || Boolean(enemies?.targets?.some?.((enemy) => enemy.type === "boss")),
   };
 }
@@ -55,6 +57,9 @@ export function observeGameFrame(frame) {
   else if (current.shield < before.shield - 0.01) sfx.play(current.shield <= 0.01 ? "shieldBreak" : "shieldHit");
   if (before.health <= 0 && current.health > 0) sfx.play("revive");
   if (before.allyHealth !== null && current.allyHealth !== null && before.allyHealth <= 0 && current.allyHealth > 0) sfx.play("revive", { volume: 0.7 });
+
+  if (current.hordes > before.hordes) sfx.play("horde");
+  if (current.novas > before.novas) sfx.play("supernova");
 
   if (current.phase !== before.phase || current.wave !== before.wave) {
     if (current.phase === "combat" && current.boss) sfx.play("bossAlarm");

@@ -54,6 +54,7 @@ jobs:
           test -f src/ui/abilityHud.js
           test -f src/ui/abilityIcons.js
           test -f src/core/xpGems.js
+          test -f src/core/enemyDrops.js
           test -f src/audio/AudioEngine.js
           test -f src/audio/MusicPlayer.js
           test -f src/audio/gameSounds.js

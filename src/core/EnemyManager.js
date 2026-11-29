@@ -1,10 +1,41 @@
 import { Enemy } from "./Enemy.js";
 import { drawXpGem } from "./xpGems.js";
+import { seedFrom } from "./fx.js";
+import { drawDropMarker, drawDropStreak, drawImpact, inView } from "./enemyDrops.js";
 import { WaveDirector, WAVE_PHASES, bossNumber, bossTitle, isBossWave, pickEnemyType, MAX_WAVES } from "./WaveDirector.js";
 
-const SPAWN_GRID_COLUMNS = 5;
-const SPAWN_GRID_ROWS = 4;
-const SPAWN_JITTER = 75;
+// Spawn pelo mapa inteiro: cada inimigo cai do céu num ponto sorteado.
+//   anel: logo fora da tela, em volta de um operador (cerca o esquadrão)
+//   perto: a uma distância segura, à vista (dá tempo de reagir ao aviso)
+//   mapa: qualquer lugar da arena (inimigos vindo de todos os lados)
+// Nada cai a menos de SAFE_RADIUS de um operador.
+const SPAWN_MODES = Object.freeze([
+  { mode: "ring", weight: 0.4, min: 620, max: 960 },
+  { mode: "near", weight: 0.25, min: 300, max: 560 },
+  { mode: "map", weight: 0.35 },
+]);
+const SAFE_RADIUS = 260;
+const EDGE = 60;
+const DROP_TIME = 0.95;
+const HORDE_DROP_TIME = 1.7;
+const HORDE_DISTANCE = [430, 820];
+const IMPACT_TIME = 0.42;
+const LANDING_STUN = 0.35;
+const HORDE_MARKER_TIME = 3.2;
+// Distância em que o caminho é recalculado a cada quadro (longe, a cada poucos quadros).
+const PATH_NEAR = 220;
+const PATH_MID = 600;
+// Inimigos não se empilham: empurrão suave entre vizinhos.
+const SEPARATION_CELL = 56;
+const SEPARATION_STRENGTH = 0.35;
+// No co-op, o convidado só recebe inimigos até esta distância dele.
+const NET_RADIUS = 1500;
+
+// Experiência para passar do nível atual: rápido no começo, mais longo depois.
+export function xpForLevel(level) {
+  const value = Math.max(1, Math.floor(level));
+  return 6 + value * 4 + Math.floor(value * value / 8);
+}
 
 // Experiência: cada inimigo solta bolinhas pequenas que o operador recolhe.
 // Perto do operador elas são puxadas (ímã); no intervalo entre waves, todas vêm sozinhas.
@@ -55,8 +86,15 @@ export class EnemyManager {
   #xpOrbs = [];
   #experience = 0;
   #level = 1;
-  #xpToNext = 10;
+  #xpToNext = xpForLevel(1);
   #obstacles = null;
+  // Inimigos caindo do céu (ainda não chegaram), impactos e hordas avisadas.
+  #drops = [];
+  #impacts = [];
+  #hordeMarkers = [];
+  #hordes = 0;
+  #nextDropId = 1;
+  #landedIds = new Set();
 
   constructor(assets, onEnemyDefeated = null, mapMultiplier = 1) {
     this.#assets = assets;
@@ -93,12 +131,16 @@ export class EnemyManager {
 
     const hostiles = this.#enemies.filter((enemy) => !enemy.dead && !enemy.removed && !enemy.isAlly);
     const actions = this.#director.update(deltaTime, {
-      alive: hostiles.filter((enemy) => enemy.type !== "boss").length,
+      alive: hostiles.filter((enemy) => enemy.type !== "boss").length + this.#drops.length,
       bossAlive: hostiles.some((enemy) => enemy.type === "boss"),
     });
     if (actions.waveStarted) this.#announcementTimer = 3;
     if (actions.spawnBoss) this.#spawnBoss(players, world);
-    for (let i = 0; i < actions.spawn; i += 1) this.#spawnAtMapPoint(players, world, pickEnemyType(this.wave));
+    // A leva de abertura cai aos poucos ao longo de ~1,5 s, não toda no mesmo quadro.
+    const spread = actions.spawn > 6 ? 1.5 : 0.35;
+    for (let i = 0; i < actions.spawn; i += 1) this.#queueDrop(players, world, pickEnemyType(this.wave), Math.random() * spread);
+    if (actions.horde > 0) this.#queueHorde(players, world, actions.horde);
+    this.#updateDrops(deltaTime);
 
     for (const enemy of this.#enemies) {
       if (enemy.isAlly && !enemy.dead) {
@@ -158,12 +200,19 @@ export class EnemyManager {
       const taunted = enemy.tauntTimer > 0 && enemy.tauntTarget;
       const target = taunted ? enemy.tauntTarget : nearestPlayer(enemy, players);
       if (this.#obstacles && !enemy.dead) {
-        enemy.lineOfSight = this.#obstacles.lineClear(enemy, target, 4);
-        enemy.pathDirection = taunted ? null : this.#obstacles.steer(enemy, target, enemy.radius);
+        // Com muitos inimigos, quem está longe recalcula a rota a cada poucos quadros.
+        enemy.pathTimer = (enemy.pathTimer ?? 0) - deltaTime;
+        if (enemy.pathTimer <= 0 || taunted) {
+          const distance = Math.hypot(target.x - enemy.x, target.y - enemy.y);
+          enemy.pathTimer = distance < PATH_NEAR ? 0 : distance < PATH_MID ? 0.08 : 0.2 + Math.random() * 0.1;
+          enemy.lineOfSight = this.#obstacles.lineClear(enemy, target, 4);
+          enemy.pathDirection = taunted ? null : this.#obstacles.steer(enemy, target, enemy.radius);
+        }
       }
       for (const event of enemy.update(target, deltaTime, world)) this.#handleEnemyEvent(event, players);
       if (this.#obstacles && !enemy.dead) this.#obstacles.resolveCircle(enemy, enemy.radius * 0.8);
     }
+    this.#separate(world);
 
     for (const enemy of this.#enemies) {
       // #reportDefeat marca o inimigo; marcar antes aqui impedia as bolinhas de XP de cair.
@@ -239,7 +288,7 @@ export class EnemyManager {
       while (this.#experience >= this.#xpToNext) {
         this.#experience -= this.#xpToNext;
         this.#level += 1;
-        this.#xpToNext = 10 + this.#level * 5;
+        this.#xpToNext = xpForLevel(this.#level);
         this.#pendingLevelUps += 1;
         this.#levelUpTimer = LEVEL_UP_BANNER;
       }
@@ -269,33 +318,138 @@ export class EnemyManager {
     boss.health = boss.maxHealth;
     boss.damage *= 1 + tier * BOSS_DAMAGE_STEP;
     boss.damageMultiplier *= 1 + tier * BOSS_DAMAGE_STEP;
+    this.#addImpact(boss.x, boss.y, true);
   }
 
-  #spawnAtMapPoint(players, world, type) {
-    const pointIndex = Math.floor(Math.random() * SPAWN_GRID_COLUMNS * SPAWN_GRID_ROWS);
-    const column = pointIndex % SPAWN_GRID_COLUMNS;
-    const row = Math.floor(pointIndex / SPAWN_GRID_COLUMNS);
-    const cellWidth = world.width / SPAWN_GRID_COLUMNS;
-    const cellHeight = world.height / SPAWN_GRID_ROWS;
-
-    const anchorX = cellWidth * (column + 0.5);
-    const anchorY = cellHeight * (row + 0.5);
-    let x = Math.max(
-      50,
-      Math.min(world.width - 50, anchorX + (Math.random() * 2 - 1) * SPAWN_JITTER),
-    );
-    let y = Math.max(
-      50,
-      Math.min(world.height - 50, anchorY + (Math.random() * 2 - 1) * SPAWN_JITTER),
-    );
-
-    // Evita que um ponto de spawn apareça praticamente sobre o operador.
-    if (distanceToNearest({ x, y }, players) < 180) {
-      x = world.width - x;
-      y = world.height - y;
+  // Ponto livre para um inimigo cair, longe o bastante dos operadores.
+  #findDropPoint(players, world, mode, min = 0, max = 0, anchor = null) {
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      let x; let y;
+      if (mode === "map") {
+        x = EDGE + Math.random() * (world.width - EDGE * 2);
+        y = EDGE + Math.random() * (world.height - EDGE * 2);
+      } else {
+        const origin = anchor ?? players[Math.floor(Math.random() * players.length)];
+        const angle = Math.random() * Math.PI * 2;
+        const distance = min + Math.random() * (max - min);
+        x = origin.x + Math.cos(angle) * distance;
+        y = origin.y + Math.sin(angle) * distance;
+        if (x < EDGE || y < EDGE || x > world.width - EDGE || y > world.height - EDGE) continue;
+      }
+      if (distanceToNearest({ x, y }, players) < SAFE_RADIUS) continue;
+      if (this.#obstacles && (this.#obstacles.pointBlocked(x, y) || !this.#obstacles.reachable(x, y))) continue;
+      return { x, y };
     }
+    // Sem ponto bom (mapa pequeno, operador num canto): qualquer lugar longe do esquadrão.
+    if (mode !== "map") return this.#findDropPoint(players, world, "map");
+    const far = [{ x: EDGE * 2, y: EDGE * 2 }, { x: world.width - EDGE * 2, y: EDGE * 2 }, { x: EDGE * 2, y: world.height - EDGE * 2 }, { x: world.width - EDGE * 2, y: world.height - EDGE * 2 }]
+      .sort((a, b) => distanceToNearest(b, players) - distanceToNearest(a, players))[0];
+    return { x: far.x + (Math.random() - 0.5) * 120, y: far.y + (Math.random() - 0.5) * 120 };
+  }
 
-    this.spawn(type, x, y);
+  #pickMode() {
+    let roll = Math.random();
+    for (const option of SPAWN_MODES) {
+      roll -= option.weight;
+      if (roll <= 0) return option;
+    }
+    return SPAWN_MODES[SPAWN_MODES.length - 1];
+  }
+
+  // Marca o ponto no chão; o inimigo só aparece quando a "estrela" cai.
+  #queueDrop(players, world, type, delay = 0) {
+    const option = this.#pickMode();
+    const point = this.#findDropPoint(players, world, option.mode, option.min, option.max);
+    this.#drops.push({ id: this.#nextDropId++, type, x: point.x, y: point.y, timer: DROP_TIME + delay, duration: DROP_TIME + delay, horde: false });
+  }
+
+  // Horda: um grupo grande cai junto, num círculo, com aviso maior.
+  #queueHorde(players, world, count) {
+    const anchor = players[Math.floor(Math.random() * players.length)];
+    const center = this.#findDropPoint(players, world, "ring", HORDE_DISTANCE[0], HORDE_DISTANCE[1], anchor);
+    const spread = 34 + Math.sqrt(count) * 16;
+    // Hordas são principalmente de Brutes, com alguns do tipo da wave.
+    for (let i = 0; i < count; i += 1) {
+      const angle = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+      const distance = spread * Math.sqrt(Math.random());
+      let x = Math.max(EDGE, Math.min(world.width - EDGE, center.x + Math.cos(angle) * distance));
+      let y = Math.max(EDGE, Math.min(world.height - EDGE, center.y + Math.sin(angle) * distance * 0.8));
+      if (this.#obstacles?.pointBlocked(x, y)) { x = center.x; y = center.y; }
+      const type = Math.random() < 0.7 ? "brute" : pickEnemyType(this.wave);
+      const duration = HORDE_DROP_TIME + Math.random() * 0.5;
+      this.#drops.push({ id: this.#nextDropId++, type, x, y, timer: duration, duration, horde: true });
+    }
+    this.#hordes += 1;
+    this.#hordeMarkers.push({ x: center.x, y: center.y, timer: HORDE_MARKER_TIME });
+  }
+
+  #updateDrops(deltaTime) {
+    for (const drop of this.#drops) {
+      drop.timer -= deltaTime;
+      if (drop.timer > 0) continue;
+      const enemy = this.spawn(drop.type, drop.x, drop.y);
+      enemy?.applyStun(LANDING_STUN);
+      this.#addImpact(drop.x, drop.y, drop.horde);
+    }
+    this.#drops = this.#drops.filter((drop) => drop.timer > 0);
+    this.#ageEffects(deltaTime);
+  }
+
+  #ageEffects(deltaTime) {
+    for (const impact of this.#impacts) impact.age += deltaTime;
+    this.#impacts = this.#impacts.filter((impact) => impact.age < impact.duration);
+    for (const marker of this.#hordeMarkers) marker.timer -= deltaTime;
+    this.#hordeMarkers = this.#hordeMarkers.filter((marker) => marker.timer > 0);
+  }
+
+  #addImpact(x, y, horde) {
+    this.#impacts.push({ x, y, horde, age: 0, duration: IMPACT_TIME, seed: seedFrom(x, y, this.#impacts.length) });
+    if (this.#impacts.length > 60) this.#impacts.shift();
+  }
+
+  // Empurra vizinhos que se sobrepõem (grade espacial; custo linear).
+  #separate(world) {
+    const list = this.#enemies.filter((enemy) => !enemy.dead && !enemy.removed && !enemy.exploding);
+    if (list.length < 2) return;
+    const grid = new Map();
+    list.forEach((enemy, index) => {
+      enemy.separationIndex = index;
+      const key = Math.floor(enemy.x / SEPARATION_CELL) * 4096 + Math.floor(enemy.y / SEPARATION_CELL);
+      const bucket = grid.get(key);
+      if (bucket) bucket.push(enemy); else grid.set(key, [enemy]);
+    });
+    for (const enemy of list) {
+      const column = Math.floor(enemy.x / SEPARATION_CELL);
+      const row = Math.floor(enemy.y / SEPARATION_CELL);
+      for (let dc = -1; dc <= 1; dc += 1) {
+        for (let dr = -1; dr <= 1; dr += 1) {
+          const bucket = grid.get((column + dc) * 4096 + row + dr);
+          if (!bucket) continue;
+          for (const other of bucket) {
+            if (other.separationIndex <= enemy.separationIndex) continue;
+            const dx = other.x - enemy.x; const dy = other.y - enemy.y;
+            const minimum = (enemy.radius + other.radius) * 0.72;
+            const distanceSquared = dx * dx + dy * dy;
+            if (distanceSquared >= minimum * minimum) continue;
+            const distance = Math.sqrt(distanceSquared) || 0.01;
+            const nx = distanceSquared > 0.0001 ? dx / distance : Math.cos(enemy.separationIndex);
+            const ny = distanceSquared > 0.0001 ? dy / distance : Math.sin(enemy.separationIndex);
+            const push = (minimum - distance) * SEPARATION_STRENGTH;
+            // O chefe quase não é empurrado; os pequenos abrem espaço para ele.
+            const massA = enemy.type === "boss" ? 8 : enemy.radius;
+            const massB = other.type === "boss" ? 8 : other.radius;
+            const shareA = enemy.type === "boss" ? 0.05 : massB / (massA + massB);
+            const shareB = other.type === "boss" ? 0.05 : massA / (massA + massB);
+            enemy.x -= nx * push * shareA; enemy.y -= ny * push * shareA;
+            other.x += nx * push * shareB; other.y += ny * push * shareB;
+          }
+        }
+      }
+    }
+    for (const enemy of list) {
+      enemy.x = Math.max(enemy.radius, Math.min(world.width - enemy.radius, enemy.x));
+      enemy.y = Math.max(enemy.radius, Math.min(world.height - enemy.radius, enemy.y));
+    }
   }
 
   #handleEnemyEvent(event, players) {
@@ -366,15 +520,30 @@ export class EnemyManager {
 
   // Para mapas com cenário: o Renderer desenha cada parte numa etapa diferente
   // (orbes no chão, inimigos ordenados com as estruturas, projéteis por cima).
+  // "view" (opcional) é a área visível: o que está fora dela não é desenhado.
   get renderables() { return this.#enemies.filter((enemy) => !enemy.removed); }
-
-  renderGroundLayer(ctx) {
-    for (const orb of this.#xpOrbs) this.#renderOrb(ctx, orb);
+  renderablesIn(view) {
+    const list = this.#enemies.filter((enemy) => !enemy.removed && inView(view, enemy.x, enemy.y, enemy.radius + 60));
+    Enemy.crowded = list.length > 24;
+    return list;
   }
 
-  renderAirLayer(ctx) {
+  renderGroundLayer(ctx, view = null) {
+    for (const orb of this.#xpOrbs) if (inView(view, orb.x, orb.y, 20)) this.#renderOrb(ctx, orb);
+    const time = performance.now() / 1000;
+    for (const drop of this.#drops) if (inView(view, drop.x, drop.y, 60)) drawDropMarker(ctx, drop, time);
+  }
+
+  renderAirLayer(ctx, view = null) {
     for (const projectile of this.#projectiles) this.#renderProjectile(ctx, projectile);
+    for (const impact of this.#impacts) if (inView(view, impact.x, impact.y, 80)) drawImpact(ctx, impact);
+    // O rastro vem de cima e da direita: folga maior para não sumir na borda.
+    for (const drop of this.#drops) if (inView(view, drop.x, drop.y - 150, 260)) drawDropStreak(ctx, drop);
   }
+
+  // Hordas avisadas há pouco (para o HUD apontar onde vão cair).
+  get hordeMarkers() { return this.#hordeMarkers; }
+  get pendingDrops() { return this.#drops.length; }
 
   // Cristal de experiência (ver xpGems.js).
   #renderOrb(ctx, orb) {
@@ -392,25 +561,24 @@ export class EnemyManager {
     ctx.restore();
   }
 
-  render(ctx) {
-    for (const orb of this.#xpOrbs) this.#renderOrb(ctx, orb);
-    for (const projectile of this.#projectiles) {
-      ctx.save();
-      ctx.shadowColor = "#ff7c82";
-      ctx.shadowBlur = 14;
-      ctx.fillStyle = "#ff9a84";
-      ctx.beginPath();
-      ctx.arc(projectile.x, projectile.y, projectile.radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-    for (const enemy of this.#enemies) enemy.render(ctx);
+  render(ctx, view = null) {
+    this.renderGroundLayer(ctx, view);
+    for (const enemy of this.renderablesIn(view)) enemy.render(ctx);
+    this.renderAirLayer(ctx, view);
   }
 
   // Estado enviado do anfitrião para o convidado a cada snapshot.
-  get netState() {
+  get netState() { return this.netStateFor(null); }
+
+  // "viewer": operador do convidado. Inimigos muito longe dele ficam de fora
+  // (com o mapa cheio, isso deixa o snapshot bem menor); o chefe vai sempre.
+  netStateFor(viewer) {
+    const near = (x, y) => !viewer || Math.hypot(x - viewer.x, y - viewer.y) <= NET_RADIUS;
     return {
-      e: this.#enemies.filter((enemy) => !enemy.removed).map((enemy) => enemy.netState),
+      e: this.#enemies.filter((enemy) => !enemy.removed && (enemy.type === "boss" || near(enemy.x, enemy.y))).map((enemy) => enemy.netState),
+      d: this.#drops.filter((drop) => near(drop.x, drop.y)).map((drop) => [drop.id, Math.round(drop.x), Math.round(drop.y), Math.round(drop.timer * 100) / 100, Math.round(drop.duration * 100) / 100, drop.horde ? 1 : 0]),
+      hm: this.#hordeMarkers.map((marker) => [Math.round(marker.x), Math.round(marker.y), Math.round(marker.timer * 10) / 10]),
+      hz: this.#hordes,
       p: this.#projectiles.map((projectile) => [
         Math.round(projectile.x), Math.round(projectile.y), Math.round(projectile.vx), Math.round(projectile.vy), projectile.radius,
       ]),
@@ -450,6 +618,23 @@ export class EnemyManager {
       x: Number(x) || 0, y: Number(y) || 0, value: Number(value) || 1, pulled: pulled === 1, phase: previousOrbs[index]?.phase ?? 0, collected: false,
       trailX: previousOrbs[index]?.trailX, trailY: previousOrbs[index]?.trailY,
     }));
+    // Quedas: o convidado anima o aviso e cria o impacto quando o tempo acaba.
+    if (Array.isArray(state.d)) {
+      // Quedas que sumiram da lista já caíram no anfitrião: mostra o impacto aqui também.
+      const incoming = new Set(state.d.map((data) => data?.[0]));
+      for (const drop of this.#drops) {
+        if (incoming.has(drop.id) || this.#landedIds.has(drop.id)) continue;
+        this.#addImpact(drop.x, drop.y, drop.horde);
+        this.#landedIds.add(drop.id);
+      }
+      this.#drops = state.d.filter((data) => Array.isArray(data) && !this.#landedIds.has(data[0])).map(([id, x, y, timer, duration, horde]) => ({
+        id, x: Number(x) || 0, y: Number(y) || 0, timer: Math.max(0, Number(timer) || 0), duration: Math.max(0.1, Number(duration) || DROP_TIME), horde: horde === 1,
+      }));
+    }
+    if (Array.isArray(state.hm)) {
+      this.#hordeMarkers = state.hm.map(([x, y, timer]) => ({ x: Number(x) || 0, y: Number(y) || 0, timer: Math.max(0, Number(timer) || 0) }));
+    }
+    if (Number.isFinite(state.hz)) this.#hordes = state.hz;
     this.#kills = Number(state.k) || 0;
     this.#elapsed = Math.max(0, Number(state.el) || 0);
     this.#announcementTimer = Math.max(0, Number(state.an) || 0);
@@ -479,6 +664,15 @@ export class EnemyManager {
       projectile.y += projectile.vy * deltaTime;
     }
     for (const orb of this.#xpOrbs) orb.phase += deltaTime * 3;
+    for (const drop of this.#drops) {
+      drop.timer -= deltaTime;
+      if (drop.timer > 0) continue;
+      this.#addImpact(drop.x, drop.y, drop.horde);
+      this.#landedIds.add(drop.id);
+    }
+    this.#drops = this.#drops.filter((drop) => drop.timer > 0);
+    if (this.#landedIds.size > 400) this.#landedIds = new Set([...this.#landedIds].slice(-200));
+    this.#ageEffects(deltaTime);
     this.#elapsed += deltaTime;
     this.#announcementTimer = Math.max(0, this.#announcementTimer - deltaTime);
     this.#levelUpTimer = Math.max(0, this.#levelUpTimer - deltaTime);
@@ -496,7 +690,7 @@ export class EnemyManager {
       wave: this.#director.wave,
       phase: this.#director.phase,
       timeLeft: this.#director.timeLeft,
-      remaining: this.#director.remaining(this.#enemies.filter((enemy) => !enemy.dead && !enemy.removed && !enemy.isAlly && enemy.type !== "boss").length),
+      remaining: this.#director.remaining(this.#enemies.filter((enemy) => !enemy.dead && !enemy.removed && !enemy.isAlly && enemy.type !== "boss").length + this.#drops.length),
       quota: this.#director.plan.quota,
     };
     const boss = this.#enemies.find((enemy) => enemy.type === "boss" && !enemy.dead && !enemy.removed);
@@ -506,6 +700,8 @@ export class EnemyManager {
       bossTitle: bossTitle(base.wave),
       boss: boss ? { health: boss.health, maxHealth: boss.maxHealth, phaseTwo: boss.phaseTwo } : null,
       maxWaves: MAX_WAVES,
+      hordes: this.#hordes,
+      hordeMarkers: this.#hordeMarkers,
     };
   }
 
@@ -526,7 +722,7 @@ export class EnemyManager {
     while (this.#experience >= this.#xpToNext) {
       this.#experience -= this.#xpToNext;
       this.#level += 1;
-      this.#xpToNext = 10 + this.#level * 5;
+      this.#xpToNext = xpForLevel(this.#level);
     }
     return true;
   }

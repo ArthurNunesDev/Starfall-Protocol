@@ -41,6 +41,8 @@ function round(value, decimals = 1) {
 export class Enemy {
   // Total de acertos em inimigos (som de impacto).
   static hitCount = 0;
+  // Muitos inimigos na tela: as barras de vida ficam sem o texto "vida / máx." (menos poluição).
+  static crowded = false;
   #damageModifiers = new Map();
   #netTarget = null;
   constructor(type, x, y, assets, wave = 1, bossMultiplier = 1) {
@@ -102,7 +104,7 @@ export class Enemy {
       | (this.exploding ? 8 : 0) | (this.animator.finished ? 16 : 0) | (this.lastCrit ? 32 : 0)
       | (this.burnTimer > 0 ? (this.burnKind === "shock" ? 256 : 64) : 0) | (this.chillTimer > 0 ? 128 : 0);
     return [
-      this.netId, NET_TYPES.indexOf(this.type), round(this.x), round(this.y),
+      this.netId, NET_TYPES.indexOf(this.type), Math.round(this.x), Math.round(this.y),
       round(this.health), round(this.maxHealth), NET_ANIMATIONS.indexOf(this.animator.name),
       this.animator.frame, NET_DIRECTIONS.indexOf(this.animator.direction), flags,
       this.lastDamage, round(this.damageTextTimer, 2),
@@ -195,11 +197,16 @@ export class Enemy {
         this.takeDamage(amount, { owner: this.burnOwner });
       }
     }
-    for (const [source, modifier] of this.#damageModifiers) {
-      modifier.remaining -= deltaTime;
-      if (modifier.remaining <= 0) this.#damageModifiers.delete(source);
-    }
-    this.damageTakenMultiplier = Math.max(1, ...[...this.#damageModifiers.values()].map((modifier) => modifier.multiplier));
+    // Sem modificadores ativos (o caso comum) não aloca nada: com 150 inimigos isso pesa.
+    if (this.#damageModifiers.size) {
+      let multiplier = 1;
+      for (const [source, modifier] of this.#damageModifiers) {
+        modifier.remaining -= deltaTime;
+        if (modifier.remaining <= 0) this.#damageModifiers.delete(source);
+        else multiplier = Math.max(multiplier, modifier.multiplier);
+      }
+      this.damageTakenMultiplier = multiplier;
+    } else this.damageTakenMultiplier = 1;
     this.rangedDisabledTimer = Math.max(0, this.rangedDisabledTimer - deltaTime);
     if (this.tauntTimer <= 0) this.tauntTarget = null;
     this.damageTextTimer = Math.max(0, this.damageTextTimer - deltaTime);
@@ -409,11 +416,13 @@ export class Enemy {
       ctx.strokeStyle = "rgba(235, 245, 255, 0.55)";
       ctx.lineWidth = 0.7;
       ctx.strokeRect(this.x - width / 2, barY, width, 5);
-      ctx.font = this.type === "boss" ? "700 11px Rajdhani, sans-serif" : "600 9px Rajdhani, sans-serif";
-      ctx.fillStyle = "#f3f7ff";
-      ctx.shadowColor = "#050b16";
-      ctx.shadowBlur = 4;
-      ctx.fillText(`${Math.ceil(this.health)} / ${this.maxHealth}`, this.x, barY - 3);
+      if (this.type === "boss" || !Enemy.crowded) {
+        ctx.font = this.type === "boss" ? "700 11px Rajdhani, sans-serif" : "600 9px Rajdhani, sans-serif";
+        ctx.fillStyle = "#f3f7ff";
+        ctx.shadowColor = "#050b16";
+        ctx.shadowBlur = 4;
+        ctx.fillText(`${Math.ceil(this.health)} / ${Math.ceil(this.maxHealth)}`, this.x, barY - 3);
+      }
     }
     if (showDamage) {
       // Crítico: número maior, laranja e com exclamação.
@@ -422,7 +431,7 @@ export class Enemy {
       ctx.shadowColor = this.lastCrit ? "#ff4d3d" : "#ff9b55";
       ctx.shadowBlur = 8;
       ctx.globalAlpha = Math.min(1, this.damageTextTimer / 0.2);
-      ctx.fillText(`-${this.lastDamage}${this.lastCrit ? "!" : ""}`, this.x, barY - (showBar ? 19 : 4) - this.damageTextOffset);
+      ctx.fillText(`-${this.lastDamage}${this.lastCrit ? "!" : ""}`, this.x, barY - (showBar && (this.type === "boss" || !Enemy.crowded) ? 19 : 4) - this.damageTextOffset);
     }
     ctx.restore();
   }

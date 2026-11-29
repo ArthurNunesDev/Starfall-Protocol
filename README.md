@@ -198,8 +198,8 @@ Os controles apertam "teclas virtuais" na mesma entrada do teclado, então funci
 
 A cada nível a partida pausa e aparecem **3 cartas de aprimoramento** para escolher (clique, toque ou teclas **1**, **2** e **3**). A ideia vem dos aumentos do modo Arena e de jogos de sobrevivência por ondas (`src/core/Augments.js`, `src/ui/AugmentPicker.js`).
 
-- **Raridades:** Prata, Ouro, Prismático e a carta especial de **Evolução da Arma**. Quanto maior o nível, maior a chance de cartas raras; a cada 5 níveis uma carta é sempre Prismática.
-- **Rerrolar:** troca as 3 cartas (tecla **R**). Começa com 2 rerrolagens; cada chefe derrotado e o Trevo Quântico dão mais (até 5).
+- **Raridades:** Prata, Ouro, Prismático, **Estelar** (a mais forte, com céu estrelado na carta) e a carta especial de **Evolução da Arma**. Quanto maior o nível, maior a chance de cartas raras; a cada 5 níveis uma carta é sempre Prismática e a cada 10, Estelar. Se a raridade sorteada já acabou, a carta desce para a próxima (Estelar → Prismático → Ouro → Prata).
+- **Rerrolar:** troca as 3 cartas (tecla **R**). Começa com 3 rerrolagens; cada chefe derrotado e o Trevo Quântico dão mais (até 5).
 - **Acúmulo:** a maioria pode ser escolhida mais de uma vez; a carta mostra o nível que vai ganhar e o total somado.
 - **Sinergias:** cada carta pertence a um ou mais elementos. Juntar cartas diferentes do mesmo elemento ativa bônus extras, mostrados na própria carta ("FOGO 2/2 — ativa…") e na faixa de sinergias:
 
@@ -219,10 +219,27 @@ A cada nível a partida pausa e aparecem **3 cartas de aprimoramento** para esco
 | Raridade | Aprimoramentos |
 | --- | --- |
 | Prata | Calibre Pesado, Gatilho Sensível, Botas Propulsoras, Placas Reforçadas, Ímã de Dados, Resfriador Criogênico, Mira Telemétrica, Nanorreparo, Análise de Campo, Amplificador, Olho de Águia, Adrenalina, Coletor Vital, Trevo Quântico, Treinador de Campo*, Ímã Total* |
-| Ouro | Ponto Fraco, Sifão Vital, **Vampirismo** (roubo de vida), Disparo Eco, Blindagem Titânica, Executor, Caçador de Gigantes, Combustão, Bobina de Tesla, Gerador de Escudo, Munição Perfurante, Munição Incendiária, Munição Criogênica, Arco Condutor, Carapaça de Espinhos, Tempestade Elétrica*, Chão em Chamas*, Eco Crítico*, Carapaça Reativa* e os pets Drone Sentinela, Faro, Drone Médico, Espírito Gélido e Enxame de Nanobots |
-| Prismático | Anjo da Guarda, Lâminas Orbitais, Sobrecarga Infinita, Fúria Berserker, Núcleo Colossal, Chuva de Meteoros, **Pacto de Sangue** (roubo de vida + escudo), Nevasca, Alfa da Matilha*, Lâminas Sanguinárias*, Chuva Torrencial* e os pets Dragãozinho de Plasma e Golias |
+| Ouro | Ponto Fraco, Sifão Vital, **Vampirismo** (roubo de vida), Disparo Eco, Blindagem Titânica, Executor, Caçador de Gigantes, Combustão, Bobina de Tesla, Gerador de Escudo, Munição Perfurante, Munição Incendiária, Munição Criogênica, Arco Condutor, Carapaça de Espinhos, **Disparo Múltiplo**, **Campo Radiante**, **Frenesi**, Tempestade Elétrica*, Chão em Chamas*, Eco Crítico*, Carapaça Reativa* e os pets Drone Sentinela, Faro, Drone Médico, Espírito Gélido e Enxame de Nanobots |
+| Prismático | Anjo da Guarda, Lâminas Orbitais, Sobrecarga Infinita, Fúria Berserker, Núcleo Colossal, Chuva de Meteoros, **Pacto de Sangue** (roubo de vida + escudo), Nevasca, **Supernova**, **Chuva Estelar**, **Singularidade**, **Coração Estelar**, Alfa da Matilha*, Lâminas Sanguinárias*, Chuva Torrencial* e os pets Dragãozinho de Plasma e Golias |
+| Estelar | **Arsenal Estelar**, **Avatar Imortal**, **Cataclismo**, **Eclipse** |
 
 \* combo (exige outra carta).
+
+Aprimoramentos feitos para enfrentar as hordas:
+
+| Aprimoramento | Raridade | Efeito |
+| --- | --- | --- |
+| Disparo Múltiplo | Ouro | A arma também dispara em +1 inimigo próximo (75% do dano); até 2 níveis |
+| Campo Radiante | Ouro | Aura que queima quem encosta: 3 de dano por segundo por nível num raio de 110 |
+| Frenesi | Ouro | Cada abate dá +5% de cadência por 4 s, acumulando até +50% (dobra no nível 2) |
+| Supernova | Prismático | A cada 25 abates, explosão enorme ao redor (raio 260) que fere e empurra |
+| Chuva Estelar | Prismático | A cada 4 s, 5 estrelas caem sobre inimigos perto de você |
+| Singularidade | Prismático | A cada 9 s, um buraco negro abre no maior grupo próximo: puxa, fere e implode |
+| Coração Estelar | Prismático | +6 de vida máxima e vida cheia no começo de cada wave |
+| Arsenal Estelar | Estelar | +50% de dano, +40% de cadência e +1 alvo por disparo |
+| Avatar Imortal | Estelar | +10 de vida máxima, −25% de dano recebido e regenera 1 de vida a cada 2 s |
+| Cataclismo | Estelar | A cada 10 s, 14 meteoros caem sobre os inimigos em toda a tela |
+| Eclipse | Estelar | Habilidades recarregam 60% mais rápido e causam +60% de dano |
 
 ### Pets
 
@@ -338,12 +355,15 @@ Os sprites são desenhados por código na **forja de sprites** (`tools/sprite-fo
 - **Crawler:** movimentação rápida e ataques corpo a corpo em intervalos menores.
 - **Spitter:** mantém distância do operador e dispara projéteis direcionais.
 - **Bloater:** aproximação seguida de explosão em área.
-- **Waves (`src/core/WaveDirector.js`):** 100 waves com anúncio (3 s), combate e intervalo (6 s). Cada wave tem uma quantidade definida de inimigos (6 na primeira, crescendo a cada wave) que chegam aos poucos, com limite de inimigos vivos ao mesmo tempo. A wave termina quando todos são derrotados; se passar de 75 s, ela avança sozinha para a partida nunca travar.
+- **Waves (`src/core/WaveDirector.js`):** 100 waves com anúncio (3 s), combate e intervalo (6 s). A quantidade de inimigos cresce de forma **exponencial**: 26 na primeira wave e +12% a cada wave (≈ 56 na 6ª, 112 na 12ª, até 420), e o limite de vivos ao mesmo tempo sobe junto (24 → 150). Um terço da wave cai logo no começo (leva de abertura); o resto chega em grupos cada vez maiores. A wave termina quando todos são derrotados; se passar de 75 s, ela avança sozinha e quem sobrou continua na arena (a pressão acumula).
+- **Hordas:** a partir da wave 2 (fora das waves de chefe), a cada ~17 s (até 8 s nas waves altas) uma horda de 7 a 30 inimigos, quase todos Brutes, cai junta num ponto a 430–820 de um operador. O aviso no chão é âmbar e maior, toca um alarme, aparece "HORDA CAINDO" no topo e setas na borda da tela apontam para ela.
 - **Desbloqueio de mobs:** Brute desde a wave 1; Spitter entra na 4; Crawler na 16; Bloater na 26, cada um com chance crescente de aparecer.
 - **Chefes:** a cada 5 waves aparece um chefe (Colosso I, II, III…), no canto mais distante do esquadrão. A wave só termina quando ele cai, e cada chefe tem 55% mais vida e 15% mais dano que o anterior. Uma barra de vida aparece no alto da tela.
 - **HUD de wave:** painel fixo no alto, ao centro, com o número da wave, quantos inimigos faltam (ou "derrote o chefe") e a contagem do intervalo.
 - **Experiência:** inimigos derrotados soltam bolinhas pequenas de XP (mais bolinhas nos inimigos fortes, 16 no chefe). Perto do operador elas são puxadas como um ímã; no intervalo entre waves, todas vêm sozinhas. Cada nível vale uma escolha de aprimoramento (veja abaixo).
-- **Pontos de spawn:** 20 regiões distribuídas em uma grade por toda a arena de 2800 × 2000. Cada inimigo escolhe uma região e recebe uma pequena variação de posição, espalhando os grupos pelo mapa.
+- **Spawn pelo mapa inteiro (`src/core/enemyDrops.js`):** cada inimigo cai do céu como uma estrela, num ponto sorteado entre três tipos: em volta do esquadrão, logo fora da tela (40%); à vista, a 300–560 de distância (25%); ou em qualquer lugar da arena (35%). Nada cai a menos de 260 de um operador, dentro de estruturas ou em áreas fechadas. Antes da queda aparece uma marca vermelha no chão (~1 s), depois o rastro da estrela e o impacto; o inimigo chega atordoado por 0,35 s.
+- **Multidões:** inimigos vizinhos se afastam um pouco (grade espacial, custo linear), então hordas ficam espalhadas em vez de empilhadas. Inimigos longe recalculam a rota a cada poucos quadros, só o que está na tela é desenhado e, no co-op, o convidado só recebe os inimigos a até 1500 dele. Com mais de 24 inimigos na tela, as barras de vida escondem o texto "vida / máx.".
+- **Experiência por nível:** 10, 14, 19, 24, 29… (6 + 4 × nível + nível² ⁄ 8): os primeiros níveis vêm rápido para encarar as levas maiores.
 - O operador possui 100 pontos de integridade, janela curta de invulnerabilidade após receber dano, HUD de vida/tempo/ameaças/eliminação e tela de derrota com reinício.
 - O Fuzil de Pulso começa com 1 de dano por disparo, cadência de 1,5 segundo e alcance de aquisição de 300 unidades. O cursor prioriza o inimigo apontado quando ele está dentro do alcance; caso contrário, o disparo automático seleciona o inimigo mais próximo ao alcance. Eliminações são registradas no perfil e liberam o Arsenal.
 - Os atlases JSON controlam os eventos de impacto das animações; as spritesheets são carregadas e validadas antes da partida.

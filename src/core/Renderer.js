@@ -62,7 +62,7 @@ export class Renderer {
   render({ world, map, player, enemies, weapons, abilities, camera, experience = null, elapsedTime = 0, enemyCount = 0, kills = 0, wave = 1, waveInfo = null, waveAnnouncementRemaining = 0, allies = [], squad = false, augments = null }) {
     this.#lastCamera = camera;
     // Sons da partida (anfitrião e convidado desenham pelo mesmo caminho).
-    observeGameFrame({ map, player, enemies, weapons, allies, waveInfo, experience, kills });
+    observeGameFrame({ map, player, enemies, weapons, allies, waveInfo, experience, kills, augments });
     const ctx = this.#context;
     ctx.setTransform(this.#pixelRatio, 0, 0, this.#pixelRatio, 0, 0);
     ctx.clearRect(0, 0, this.#width, this.#height);
@@ -72,13 +72,15 @@ export class Renderer {
     const candidate = getScenery(map?.id);
     const scenery = candidate?.ready ? candidate : null;
     const viewport = { width: this.#width, height: this.#height };
+    // Área visível do mundo: inimigos, cristais e avisos fora dela não são desenhados.
+    const view = { x0: camera.x, y0: camera.y, x1: camera.x + this.#width, y1: camera.y + this.#height };
     ctx.save();
     // Pixel art exige deslocamento inteiro para não "tremer"; os outros mapas ficam como estavam.
     ctx.translate(scenery ? -Math.round(camera.x) : -camera.x, scenery ? -Math.round(camera.y) : -camera.y);
-    if (scenery) this.#renderSceneryWorld(ctx, { world, camera, viewport, scenery, player, enemies, weapons, abilities, allies, squad, augments });
+    if (scenery) this.#renderSceneryWorld(ctx, { world, camera, viewport, view, scenery, player, enemies, weapons, abilities, allies, squad, augments });
     else {
       this.#renderWorld(world, camera, map);
-      enemies?.render(ctx);
+      enemies?.render(ctx, view);
       for (const ally of allies) {
         ally.abilities?.render(ctx, ally.player);
         ally.weapons?.render(ctx);
@@ -133,12 +135,12 @@ export class Renderer {
 
   // Mapas com cenário: estruturas, inimigos e operadores ordenados pela posição
   // no chão, para que quem está atrás de uma estrutura alta fique escondido por ela.
-  #renderSceneryWorld(ctx, { world, camera, viewport, scenery, player, enemies, weapons, abilities, allies, squad, augments }) {
+  #renderSceneryWorld(ctx, { world, camera, viewport, view, scenery, player, enemies, weapons, abilities, allies, squad, augments }) {
     scenery.renderGround(ctx, world, camera, viewport);
-    enemies?.renderGroundLayer(ctx);
+    enemies?.renderGroundLayer(ctx, view);
     const props = scenery.visibleProps(world, camera, viewport);
     const drawables = props.map((prop) => ({ y: prop.y, draw: () => scenery.drawProp(ctx, prop) }));
-    for (const enemy of enemies?.renderables ?? []) drawables.push({ y: enemy.y + enemy.radius * 0.6, draw: () => enemy.render(ctx) });
+    for (const enemy of enemies?.renderablesIn(view) ?? []) drawables.push({ y: enemy.y + enemy.radius * 0.6, draw: () => enemy.render(ctx) });
     for (const ally of allies) {
       if (ally.player.health <= 0) continue;
       drawables.push({ y: ally.player.y + 14, draw: () => {
@@ -177,7 +179,7 @@ export class Renderer {
     weapons?.render(ctx);
     for (const ally of allies) ally.augments?.render(ctx, ally.player);
     augments?.render(ctx, player);
-    enemies?.renderAirLayer(ctx);
+    enemies?.renderAirLayer(ctx, view);
   }
 
   #renderNameTag(ctx, player, label, color) {
@@ -228,7 +230,7 @@ export class Renderer {
   }
 
   // Indica a direção do aliado quando ele está fora da área visível.
-  #renderOffscreenArrow(target, camera) {
+  #renderOffscreenArrow(target, camera, color = "#ffcf7a") {
     const ctx = this.#context;
     const screenX = target.x - camera.x;
     const screenY = target.y - camera.y;
@@ -246,8 +248,8 @@ export class Renderer {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(angle);
-    ctx.fillStyle = "#ffcf7a";
-    ctx.shadowColor = "#ffcf7a";
+    ctx.fillStyle = color;
+    ctx.shadowColor = color;
     ctx.shadowBlur = 12;
     ctx.beginPath();
     ctx.moveTo(12, 0);
@@ -315,6 +317,7 @@ export class Renderer {
     ctx.shadowBlur = 0;
     this.#renderWavePanel(info);
     if (info.boss) this.#renderBossBar(info);
+    if (info.phase === "combat" && info.hordeMarkers?.length) this.#renderHordeAlert(info);
     if (waveAnnouncementRemaining > 0) this.#renderWaveAnnouncement(info, waveAnnouncementRemaining);
     this.#renderAbilityHud(abilities, operatorId, player, weaponName);
     ctx.restore();
@@ -550,6 +553,25 @@ export class Renderer {
       ctx.fillText(`AVANÇA SOZINHA EM ${Math.ceil(info.timeLeft)}s`, this.#width / 2, y + height + 11);
     }
     ctx.restore();
+  }
+
+  // Horda a caminho: aviso piscando abaixo do painel e setas na borda da tela
+  // apontando para onde ela vai cair (quando está fora da visão).
+  #renderHordeAlert(info) {
+    const ctx = this.#context;
+    const camera = this.#lastCamera;
+    const blink = Math.floor(performance.now() / 180) % 2 === 0;
+    const y = (touchHud.active ? 44 : 10) + 44 + (info.timeLeft < 15 ? 30 : 18);
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.font = "700 12px Rajdhani, sans-serif";
+    ctx.shadowColor = "rgba(3, 8, 16, .95)";
+    ctx.shadowBlur = 5;
+    ctx.fillStyle = blink ? "#ffb040" : "#ffe0a8";
+    ctx.fillText("▼ HORDA CAINDO ▼", this.#width / 2, y);
+    ctx.restore();
+    if (!camera) return;
+    for (const marker of info.hordeMarkers) this.#renderOffscreenArrow(marker, camera, "#ffb040");
   }
 
   #renderBossBar(info) {

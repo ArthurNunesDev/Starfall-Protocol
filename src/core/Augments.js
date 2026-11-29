@@ -5,7 +5,8 @@ import { Pet, PET_KINDS, renderPetEffect } from "./Pets.js";
 
 // Aprimoramentos: a cada nível o operador escolhe 1 entre 3 cartas.
 // Inspirado nos aumentos do modo Arena e em jogos de sobrevivência por ondas:
-//   • raridades Prata, Ouro e Prismático, mais a Evolução da Arma (até 10 níveis);
+//   • raridades Prata, Ouro, Prismático e Estelar (a mais forte, rara), mais a
+//     Evolução da Arma (até 10 níveis);
 //   • sinergias: cartas do mesmo elemento (Fogo, Gelo, Elétrico…) ativam bônus
 //     extras quando você junta 2, 3 ou 4 delas;
 //   • combos: cartas que só aparecem quando você já tem outra (Tesla → Tempestade);
@@ -15,6 +16,7 @@ export const RARITIES = Object.freeze({
   silver: { label: "PRATA", rgb: "201,211,222" },
   gold: { label: "OURO", rgb: "242,194,90" },
   prismatic: { label: "PRISMÁTICO", rgb: "205,160,255" },
+  stellar: { label: "ESTELAR", rgb: "255,228,150" },
   evolution: { label: "EVOLUÇÃO DA ARMA", rgb: "105,229,245" },
 });
 
@@ -58,6 +60,7 @@ const BASE_STATS = Object.freeze({
   fireDamage: 1, fireRadius: 1, burnBoost: 1, chillBonus: 0, chilledVulnerability: 0,
   elecTargets: 0, elecDamage: 1, elecStun: 0, moveFireRate: 0,
   petPower: 1, petRate: 1, petBonusRank: 0,
+  multishot: 0, aura: 0, frenzy: 0, supernova: 0, starfall: 0, singularity: 0, waveHeal: false, cataclysm: 0,
 });
 
 const dec = (value) => value.toFixed(2).replace(/0$/, "").replace(".", ",");
@@ -160,6 +163,12 @@ export const AUGMENTS = Object.freeze([
     text: "Deixa lentos os inimigos perto de você e atira estilhaços de gelo.", total: (r) => `Espírito nível ${r}`, stats: () => {} },
   { id: "pet-enxame", name: "Enxame de Nanobots", rarity: "gold", tag: "PET", traits: ["matilha"], icon: "swarm", max: 3, pet: "swarm",
     text: "Uma nuvem de nanorrobôs gruda no inimigo mais próximo e o desmonta.", total: (r) => `Enxame nível ${r}`, stats: () => {} },
+  { id: "multitiro", name: "Disparo Múltiplo", rarity: "gold", tag: "ARMA", traits: ["agilidade"], icon: "multishot", max: 2,
+    text: "A arma também dispara em +1 inimigo próximo, com 75% do dano.", total: (r) => `+${r} alvo${r > 1 ? "s" : ""} por disparo`, stats: (s, r) => { s.multishot += r; } },
+  { id: "aura", name: "Campo Radiante", rarity: "gold", tag: "ÁREA", traits: ["fogo"], icon: "aura", max: 3,
+    text: "Uma aura de calor queima os inimigos colados em você: 3 de dano por segundo num raio de 110.", total: (r) => `${3 * r} de dano por segundo`, stats: (s, r) => { s.aura += r; } },
+  { id: "frenesi", name: "Frenesi", rarity: "gold", tag: "ARMA", traits: ["agilidade"], icon: "frenzy", max: 2,
+    text: "Cada abate dá +5% de cadência por 4 s, acumulando até +50%.", total: (r) => `Até +${50 * r}% de cadência`, stats: (s, r) => { s.frenzy += r; } },
 
   // ---------- Prismático ----------
   { id: "anjo", name: "Anjo da Guarda", rarity: "prismatic", tag: "DEFESA", traits: ["bastiao"], icon: "angel", max: 1,
@@ -195,6 +204,27 @@ export const AUGMENTS = Object.freeze([
     requires: (l) => l.rank("meteoro") > 0, requiresText: "Chuva de Meteoros",
     text: "Caem 3 meteoros de uma vez, e o chão queima onde eles caem.", total: () => "3 meteoros", stats: (s) => { s.meteorCount = 3; s.meteorFire = true; s.groundFire = Math.max(s.groundFire, 2); } },
 
+  { id: "supernova", name: "Supernova", rarity: "prismatic", tag: "ÁREA", traits: ["fogo"], icon: "supernova", max: 1,
+    text: "A cada 25 abates, uma supernova explode ao seu redor: muito dano num raio de 260 e empurra todo mundo.", total: () => "Supernova a cada 25 abates", stats: (s) => { s.supernova = 25; } },
+  { id: "chuvaestelar", name: "Chuva Estelar", rarity: "prismatic", tag: "ÁREA", traits: [], icon: "starfall", max: 1,
+    text: "A cada 4 s caem 5 estrelas sobre inimigos perto de você, cada uma causando dano em área.", total: () => "5 estrelas a cada 4 s", stats: (s) => { s.starfall = 5; } },
+  { id: "singularidade", name: "Singularidade", rarity: "prismatic", tag: "ÁREA", traits: ["eletrico"], icon: "singularity", max: 1,
+    text: "A cada 9 s um buraco negro abre no maior grupo de inimigos por perto: puxa todos por 2,5 s, fere e implode.", total: () => "Buraco negro a cada 9 s", stats: (s) => { s.singularity = 1; } },
+  { id: "coracao", name: "Coração Estelar", rarity: "prismatic", tag: "DEFESA", traits: ["bastiao"], icon: "core", max: 1,
+    text: "+6 de vida máxima e, no começo de cada wave, recupera toda a vida.", total: () => "Vida cheia a cada wave", stats: (s) => { s.maxHealth += 6; s.waveHeal = true; },
+    onPick: (player) => player.heal(player.maxHealth) },
+
+  // ---------- Estelar (a raridade mais forte; rara, garantida a cada 10 níveis) ----------
+  { id: "arsenal", name: "Arsenal Estelar", rarity: "stellar", tag: "ARMA", traits: ["precisao"], icon: "arsenal", max: 1,
+    text: "+50% de dano e +40% de cadência da arma, e ela dispara em +1 inimigo extra.", total: () => "Arma estelar", stats: (s) => { s.weaponDamage += 0.5; s.fireRate += 0.4; s.multishot += 1; } },
+  { id: "avatar", name: "Avatar Imortal", rarity: "stellar", tag: "DEFESA", traits: ["bastiao", "sangue"], icon: "avatar", max: 1,
+    text: "+10 de vida máxima, recebe 25% menos dano e regenera 1 de vida a cada 2 s.", total: () => "Quase imortal", stats: (s) => { s.maxHealth += 10; s.armor += 0.25; s.regen += 0.5; },
+    onPick: (player) => player.heal(10) },
+  { id: "cataclismo", name: "Cataclismo", rarity: "stellar", tag: "ÁREA", traits: ["fogo"], icon: "cataclysm", max: 1,
+    text: "A cada 10 s, 14 meteoros caem sobre os inimigos em toda a tela.", total: () => "14 meteoros a cada 10 s", stats: (s) => { s.cataclysm = 14; } },
+  { id: "eclipse", name: "Eclipse", rarity: "stellar", tag: "HABILIDADE", traits: ["eletrico"], icon: "eclipse", max: 1,
+    text: "Habilidades recarregam 60% mais rápido e causam +60% de dano (pets e aprimoramentos também).", total: () => "Poder do eclipse", stats: (s) => { s.cooldownRate += 0.6; s.abilityDamage += 0.6; } },
+
   // ---------- Evolução da arma (o texto muda conforme o operador) ----------
   { id: "evolucao", name: "Evolução da Arma", rarity: "evolution", tag: "ARMA", traits: [], icon: "upgrade", max: MAX_WEAPON_LEVEL,
     text: "", total: (r) => `Arma nível ${r}`, stats: (s, r) => { s.weaponLevel = r; } },
@@ -204,18 +234,32 @@ const PET_AUGMENTS = Object.freeze(AUGMENTS.filter(isPet).map((augment) => augme
 const BY_ID = new Map(AUGMENTS.map((augment) => [augment.id, augment]));
 export function findAugment(id) { return BY_ID.get(id) ?? null; }
 
-const START_REROLLS = 2;
+const START_REROLLS = 3;
 const MAX_REROLLS = 5;
 const ORBIT_RADIUS = 76;
 const ORBIT_SPEED = 3.2;
 const HEAL_PER_SECOND_CAP = 1.5;
 
+const RARITY_ORDER = Object.freeze(["stellar", "prismatic", "gold", "silver"]);
+const MULTISHOT_DAMAGE = 0.75;
+const AURA_RADIUS = 110;
+const SUPERNOVA_RADIUS = 260;
+const STARFALL_INTERVAL = 4;
+const SINGULARITY_INTERVAL = 9;
+const SINGULARITY_TIME = 2.5;
+const SINGULARITY_RADIUS = 190;
+const CATACLYSM_INTERVAL = 10;
+const MAX_EFFECTS = 64;
+
+// Com a dificuldade maior, as raridades altas aparecem um pouco mais.
 function rollRarity(level, random, luck) {
-  const prismatic = Math.min(0.2, 0.02 + level * 0.006 + luck * 0.5);
-  const gold = Math.min(0.5, 0.22 + level * 0.012 + luck);
+  const stellar = Math.min(0.06, Math.max(0, (level - 6) * 0.003) + luck * 0.2);
+  const prismatic = Math.min(0.24, 0.03 + level * 0.007 + luck * 0.5);
+  const gold = Math.min(0.52, 0.25 + level * 0.012 + luck);
   const roll = random();
-  if (roll < prismatic) return "prismatic";
-  if (roll < prismatic + gold) return "gold";
+  if (roll < stellar) return "stellar";
+  if (roll < stellar + prismatic) return "prismatic";
+  if (roll < stellar + prismatic + gold) return "gold";
   return "silver";
 }
 
@@ -244,6 +288,16 @@ export class AugmentLoadout {
   #healBudget = HEAL_PER_SECOND_CAP;
   #meteors = [];
   #fires = [];
+  #wells = [];
+  #frenzy = 0;
+  #frenzyTimer = 0;
+  #novaKills = 0;
+  #starfallTimer = 2;
+  #singularityTimer = 5;
+  #cataclysmTimer = 4;
+  #auraTick = 0;
+  // Quantas supernovas/cataclismos já explodiram (o som lê este contador).
+  novaCount = 0;
   #lastWave = 0;
   #enemyManager = null;
   #player = null;
@@ -336,8 +390,15 @@ export class AugmentLoadout {
     const regular = source.filter((augment) => augment.id !== "evolucao");
     const chosen = [];
     for (let slot = 0; slot < 3; slot += 1) {
-      const rarity = slot === 0 && level % 5 === 0 ? "prismatic" : rollRarity(level, random, luck);
-      let pool = regular.filter((augment) => augment.rarity === rarity && !chosen.includes(augment));
+      // A cada 10 níveis uma carta é Estelar; a cada 5, Prismática.
+      const guaranteed = slot === 0 ? (level % 10 === 0 ? "stellar" : level % 5 === 0 ? "prismatic" : null) : null;
+      const rarity = guaranteed ?? rollRarity(level, random, luck);
+      let pool = [];
+      // Sem cartas da raridade sorteada: desce para a próxima (Estelar → Prismático → …).
+      for (const candidate of RARITY_ORDER.slice(RARITY_ORDER.indexOf(rarity))) {
+        pool = regular.filter((augment) => augment.rarity === candidate && !chosen.includes(augment));
+        if (pool.length) break;
+      }
       // Combos recém-liberados têm prioridade para aparecer.
       const combos = pool.filter((augment) => augment.combo);
       if (combos.length && random() < 0.5) pool = combos;
@@ -444,7 +505,9 @@ export class AugmentLoadout {
     return {
       ...base,
       damage: (base.damage ?? 1) * stats.weaponDamage * berserk * stats.allDamage,
-      fireRate: (base.fireRate ?? 1) * stats.fireRate * rush * moving,
+      fireRate: (base.fireRate ?? 1) * stats.fireRate * rush * moving * (1 + this.#frenzy),
+      multishot: stats.multishot,
+      multishotDamage: MULTISHOT_DAMAGE,
       range: stats.range,
       critChance: stats.crit,
       critMultiplier: stats.critMultiplier,
@@ -556,6 +619,9 @@ export class AugmentLoadout {
     this.#healBudget = Math.min(HEAL_PER_SECOND_CAP, this.#healBudget + HEAL_PER_SECOND_CAP * deltaTime);
     this.#shockwaveCooldown = Math.max(0, this.#shockwaveCooldown - deltaTime);
     this.#adrenalineTimer = Math.max(0, this.#adrenalineTimer - deltaTime);
+    // Frenesi: o bônus fica 4 s depois do último abate e então vai sumindo.
+    this.#frenzyTimer = Math.max(0, this.#frenzyTimer - deltaTime);
+    if (this.#frenzyTimer <= 0) this.#frenzy = Math.max(0, this.#frenzy - deltaTime * 0.25);
     if (!player || !enemyManager) return;
     const stats = this.stats;
     const wave = enemyManager.wave ?? 1;
@@ -564,14 +630,19 @@ export class AugmentLoadout {
     const obstacles = enemyManager.obstacles ?? null;
     const visible = (from, enemy, range) => Math.hypot(enemy.x - from.x, enemy.y - from.y) <= range && (!obstacles || obstacles.lineClear(from, enemy, 2));
     this.#updateFires(deltaTime, targets, scale);
+    this.#updateMeteors(deltaTime, targets);
+    this.#updateWells(deltaTime, targets, scale);
     this.#updatePets(deltaTime, player, targets, visible, wave);
     if (player.health <= 0) return;
 
     if (stats.regen > 0) this.#heal(stats.regen * deltaTime);
     if (wave !== this.#lastWave) {
       if (this.#lastWave !== 0 && stats.waveShield > 0) player.addShield(stats.waveShield);
+      // Coração Estelar: vida cheia no começo de cada wave.
+      if (this.#lastWave !== 0 && stats.waveHeal) this.#heal(player.maxHealth);
       this.#lastWave = wave;
     }
+    this.#updateStellar(deltaTime, player, targets, scale, enemyManager);
 
     if (stats.magnetPulse > 0) {
       this.#magnetTimer -= deltaTime;
@@ -628,18 +699,11 @@ export class AugmentLoadout {
           this.#meteorTimer = 6;
           const radius = 95 * stats.fireRadius;
           candidates.forEach((target, index) => {
-            this.#meteors.push({ x: target.x, y: target.y, timer: 0.65 + index * 0.18, damage: 22 * scale, radius });
+            this.#meteors.push({ x: target.x, y: target.y, timer: 0.65 + index * 0.18, damage: 22 * scale, radius, fire: stats.meteorFire });
             this.#effect("meteor", target.x, target.y, 0, 0, radius, 1.15 + index * 0.18, "205,160,255");
           });
         } else this.#meteorTimer = 0.5;
       }
-      for (const meteor of this.#meteors) {
-        meteor.timer -= deltaTime;
-        if (meteor.timer > 0) continue;
-        for (const enemy of targets) if (Math.hypot(enemy.x - meteor.x, enemy.y - meteor.y) <= meteor.radius + enemy.radius) this.#hurt(enemy, meteor.damage, true);
-        if (stats.meteorFire) this.#addFire(meteor.x, meteor.y, meteor.radius * 0.8, 2.5);
-      }
-      this.#meteors = this.#meteors.filter((meteor) => meteor.timer > 0);
     }
 
     if (stats.orbitals > 0) {
@@ -658,6 +722,118 @@ export class AugmentLoadout {
         }
       }
     }
+  }
+
+  // Meteoros e estrelas: o dano chega quando o rastro toca o chão.
+  #updateMeteors(deltaTime, targets) {
+    if (!this.#meteors.length) return;
+    for (const meteor of this.#meteors) {
+      meteor.timer -= deltaTime;
+      if (meteor.timer > 0) continue;
+      for (const enemy of targets) if (Math.hypot(enemy.x - meteor.x, enemy.y - meteor.y) <= meteor.radius + enemy.radius) this.#hurt(enemy, meteor.damage, meteor.burn !== false);
+      if (meteor.fire) this.#addFire(meteor.x, meteor.y, meteor.radius * 0.8, 2.5);
+    }
+    this.#meteors = this.#meteors.filter((meteor) => meteor.timer > 0);
+  }
+
+  // Aprimoramentos de área novos: aura, chuva estelar, singularidade e cataclismo.
+  #updateStellar(deltaTime, player, targets, scale, enemyManager) {
+    const stats = this.stats;
+    if (stats.aura > 0) {
+      this.#auraTick -= deltaTime;
+      if (this.#auraTick <= 0) {
+        this.#auraTick = 0.5;
+        const radius = AURA_RADIUS * stats.fireRadius;
+        for (const enemy of targets) {
+          if (Math.hypot(enemy.x - player.x, enemy.y - player.y) <= radius + enemy.radius) this.#hurt(enemy, 1.5 * stats.aura * scale, true);
+        }
+      }
+    }
+    if (stats.starfall > 0) {
+      this.#starfallTimer -= deltaTime;
+      if (this.#starfallTimer <= 0) {
+        const near = targets.filter((enemy) => Math.hypot(enemy.x - player.x, enemy.y - player.y) <= 520);
+        if (near.length) {
+          this.#starfallTimer = STARFALL_INTERVAL;
+          for (let i = 0; i < stats.starfall; i += 1) {
+            const target = near[Math.floor(Math.random() * near.length)];
+            const x = target.x + (Math.random() - 0.5) * 30; const y = target.y + (Math.random() - 0.5) * 30;
+            this.#meteors.push({ x, y, timer: 0.55 + i * 0.12, damage: 12 * scale, radius: 70, burn: false });
+            this.#effect("meteor", x, y, 0, 0, 70, 1.05 + i * 0.12, "255,214,120");
+          }
+        } else this.#starfallTimer = 0.5;
+      }
+    }
+    if (stats.singularity > 0) {
+      this.#singularityTimer -= deltaTime;
+      if (this.#singularityTimer <= 0) {
+        const center = this.#densestGroup(player, targets);
+        if (center) {
+          this.#singularityTimer = SINGULARITY_INTERVAL;
+          this.#wells.push({ x: center.x, y: center.y, timer: SINGULARITY_TIME, tick: 0, damage: 3 * scale });
+          this.#effect("singularity", center.x, center.y, 0, 0, SINGULARITY_RADIUS, SINGULARITY_TIME + 0.35, "170,110,255");
+        } else this.#singularityTimer = 1;
+      }
+    }
+    if (stats.cataclysm > 0) {
+      this.#cataclysmTimer -= deltaTime;
+      if (this.#cataclysmTimer <= 0) {
+        const near = targets.filter((enemy) => Math.hypot(enemy.x - player.x, enemy.y - player.y) <= 720);
+        if (near.length) {
+          this.#cataclysmTimer = CATACLYSM_INTERVAL;
+          this.novaCount += 1;
+          const shuffled = near.sort(() => Math.random() - 0.5);
+          const radius = 90 * stats.fireRadius;
+          for (let i = 0; i < stats.cataclysm; i += 1) {
+            const target = shuffled[i % shuffled.length];
+            const spread = i < shuffled.length ? 10 : 90;
+            const x = target.x + (Math.random() - 0.5) * spread; const y = target.y + (Math.random() - 0.5) * spread;
+            this.#meteors.push({ x, y, timer: 0.6 + i * 0.07, damage: 30 * scale, radius });
+            this.#effect("meteor", x, y, 0, 0, radius, 1.1 + i * 0.07, "255,120,80");
+          }
+        } else this.#cataclysmTimer = 1;
+      }
+    }
+    void enemyManager;
+  }
+
+  // Ponto com mais inimigos por perto (para a singularidade).
+  #densestGroup(player, targets) {
+    const near = targets.filter((enemy) => Math.hypot(enemy.x - player.x, enemy.y - player.y) <= 480);
+    if (near.length < 3) return near[0] ?? null;
+    const sample = near.length > 40 ? near.sort(() => Math.random() - 0.5).slice(0, 40) : near;
+    let best = null; let bestCount = 0;
+    for (const candidate of sample) {
+      let count = 0;
+      for (const other of near) if (Math.hypot(other.x - candidate.x, other.y - candidate.y) <= 140) count += 1;
+      if (count > bestCount) { bestCount = count; best = candidate; }
+    }
+    return best ? { x: best.x, y: best.y } : null;
+  }
+
+  // Buraco negro: puxa, fere a cada 0,5 s e implode no fim.
+  #updateWells(deltaTime, targets, scale) {
+    if (!this.#wells.length) return;
+    for (const well of this.#wells) {
+      well.timer -= deltaTime;
+      well.tick -= deltaTime;
+      const hurt = well.tick <= 0;
+      if (hurt) well.tick = 0.5;
+      for (const enemy of targets) {
+        const dx = well.x - enemy.x; const dy = well.y - enemy.y; const d = Math.hypot(dx, dy);
+        if (d > SINGULARITY_RADIUS + enemy.radius) continue;
+        if (d > 8) {
+          const pull = (enemy.type === "boss" ? 30 : 170) * (1 - (d / (SINGULARITY_RADIUS + enemy.radius)) * 0.5) * deltaTime;
+          enemy.x += (dx / d) * Math.min(pull, d - 6); enemy.y += (dy / d) * Math.min(pull, d - 6);
+        }
+        if (hurt) this.#hurt(enemy, well.damage);
+      }
+      if (well.timer <= 0) {
+        for (const enemy of targets) if (Math.hypot(enemy.x - well.x, enemy.y - well.y) <= 120 + enemy.radius) this.#hurt(enemy, 10 * scale);
+        this.#effect("boom", well.x, well.y, 0, 0, 120, 0.45, "170,110,255");
+      }
+    }
+    this.#wells = this.#wells.filter((well) => well.timer > 0);
   }
 
   #zap(enemy, damage, fromX, fromY, hit) {
@@ -723,6 +899,28 @@ export class AugmentLoadout {
     this.#enemyManager = enemyManager;
     if (stats.killHeal > 0 && player?.health > 0) this.#heal(stats.killHeal);
     if (stats.adrenaline > 0) this.#adrenalineTimer = 2 + (stats.adrenaline - 1);
+    if (stats.frenzy > 0) {
+      this.#frenzy = Math.min(0.5 * stats.frenzy, this.#frenzy + 0.05 * stats.frenzy);
+      this.#frenzyTimer = 4;
+    }
+    // Supernova: a cada 25 abates, explosão enorme ao redor do operador.
+    if (stats.supernova > 0 && player?.health > 0 && enemyManager) {
+      this.#novaKills += 1;
+      if (this.#novaKills >= stats.supernova) {
+        this.#novaKills = 0;
+        this.novaCount += 1;
+        const wave = enemyManager.wave ?? 1;
+        const radius = SUPERNOVA_RADIUS * stats.fireRadius;
+        const damage = 25 * (1 + 0.1 * (wave - 1)) * stats.abilityDamage;
+        for (const other of enemyManager.targets ?? []) {
+          const dx = other.x - player.x; const dy = other.y - player.y; const d = Math.hypot(dx, dy);
+          if (d > radius + other.radius) continue;
+          this.#hurt(other, damage, true);
+          if (d > 0 && other.type !== "boss") { const push = 90 * (1 - d / (radius + other.radius)); other.x += (dx / d) * push; other.y += (dy / d) * push; }
+        }
+        this.#effect("nova", player.x, player.y, 0, 0, radius, 0.7, "255,190,90");
+      }
+    }
     if (stats.explosion > 0 && enemyManager) {
       const radius = (70 + 15 * stats.explosion) * stats.fireRadius;
       const wave = enemyManager.wave ?? 1;
@@ -747,7 +945,7 @@ export class AugmentLoadout {
 
   #effect(kind, x, y, x2, y2, radius, duration, rgb = "255,255,255") {
     this.effects.push({ kind, x, y, x2, y2, radius, age: 0, duration, rgb, seed: seedFrom(x, y, this.effects.length, performance.now() % 997) });
-    if (this.effects.length > 40) this.effects.shift();
+    if (this.effects.length > MAX_EFFECTS) this.effects.shift();
   }
 
   #age(deltaTime) {
@@ -797,6 +995,25 @@ export class AugmentLoadout {
         }
       });
     }
+    // Campo Radiante: anel de calor pulsando em volta do operador.
+    if (stats.aura > 0 && player.health > 0) {
+      const radius = AURA_RADIUS * stats.fireRadius;
+      const pulse = 0.5 + 0.5 * Math.sin(time * 5);
+      additive(ctx, () => {
+        glow(ctx, player.x, player.y, radius, "255,120,50", 0.1 + 0.04 * stats.aura + 0.05 * pulse);
+        ctx.setLineDash([10, 8]);
+        ctx.lineDashOffset = -time * 30;
+        ctx.strokeStyle = rgba("255,160,80", 0.35 + 0.15 * pulse);
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(player.x, player.y + 4, radius, radius * 0.62, 0, 0, TAU); ctx.stroke();
+        ctx.setLineDash([]);
+        for (let i = 0; i < 3 + stats.aura * 2; i += 1) {
+          const angle = time * 0.8 + (i / (3 + stats.aura * 2)) * TAU;
+          const rise = (time * 0.9 + i * 0.37) % 1;
+          glow(ctx, player.x + Math.cos(angle) * radius * 0.85, player.y + Math.sin(angle) * radius * 0.53 - rise * 16, 6, "255,190,110", 0.6 * (1 - rise));
+        }
+      });
+    }
     for (const pet of this.pets) pet.render(ctx, time);
     for (const effect of this.effects) {
       const t = Math.min(1, effect.age / effect.duration);
@@ -841,6 +1058,39 @@ export class AugmentLoadout {
             sparks(ctx, effect.x, effect.y, effect.seed, 16, p, effect.radius * 1.2, "236,224,255", 2.5);
           });
         }
+      } else if (effect.kind === "nova") {
+        // Supernova: clarão branco, anel grosso dourado e faíscas por toda a área.
+        additive(ctx, () => {
+          glow(ctx, effect.x, effect.y, effect.radius * (0.35 + 0.75 * easeOut(t)), "255,245,220", 0.85 * (1 - t));
+          ring(ctx, effect.x, effect.y, effect.radius * easeOut(t), 8, effect.rgb, 1 - t);
+          ring(ctx, effect.x, effect.y, effect.radius * 0.6 * easeOut(Math.min(1, t * 1.4)), 4, "255,240,200", 0.8 * (1 - t));
+          sparks(ctx, effect.x, effect.y, effect.seed, 26, t, effect.radius, "255,220,150", 3);
+        });
+      } else if (effect.kind === "singularity") {
+        // Buraco negro: núcleo escuro, anéis caindo para dentro e um disco girando.
+        const life = effect.duration;
+        const grow = Math.min(1, effect.age / 0.25);
+        const fade = Math.min(1, (life - effect.age) / 0.35);
+        const core = 18 + 10 * grow;
+        ctx.fillStyle = `rgba(8, 2, 20, ${0.85 * fade})`;
+        ctx.beginPath(); ctx.arc(effect.x, effect.y, core, 0, TAU); ctx.fill();
+        additive(ctx, () => {
+          glow(ctx, effect.x, effect.y, effect.radius * 0.9 * grow, effect.rgb, 0.22 * fade);
+          for (let i = 0; i < 3; i += 1) {
+            const phase = (time * 1.4 + i / 3) % 1;
+            ring(ctx, effect.x, effect.y, core + (effect.radius - core) * (1 - phase), 2, effect.rgb, 0.55 * phase * fade);
+          }
+          ctx.save();
+          ctx.translate(effect.x, effect.y);
+          ctx.rotate(time * 2.6);
+          ctx.strokeStyle = rgba("220,190,255", 0.75 * fade);
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.ellipse(0, 0, core * 1.9, core * 0.7, 0, 0, TAU); ctx.stroke();
+          ctx.restore();
+        });
+        ctx.strokeStyle = rgba("255,255,255", 0.6 * fade);
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(effect.x, effect.y, core, 0, TAU); ctx.stroke();
       } else if (effect.kind === "slash") {
         additive(ctx, () => glow(ctx, effect.x, effect.y, effect.radius * (1 + t), effect.rgb, 0.7 * (1 - t)));
       } else if (effect.kind !== "flames") {
@@ -858,6 +1108,7 @@ export class AugmentLoadout {
       a: Math.round(this.#orbitAngle * 100) / 100,
       e: this.effects.map((effect) => [effect.kind, Math.round(effect.x), Math.round(effect.y), Math.round(effect.x2 * 100) / 100, Math.round(effect.y2 * 100) / 100, Math.round(effect.radius), Math.round(effect.age * 100) / 100, effect.duration, effect.seed, effect.rgb]),
       pt: this.pets.map((pet) => pet.netState),
+      nv: this.novaCount,
     };
   }
 
@@ -868,6 +1119,7 @@ export class AugmentLoadout {
       this.#invalidate();
     }
     if (Number.isFinite(state.a)) this.#orbitAngle = state.a;
+    if (Number.isFinite(state.nv)) this.novaCount = state.nv;
     if (Array.isArray(state.e)) {
       this.effects = state.e.map(([kind, x, y, x2, y2, radius, age, duration, seed, rgb]) => ({
         kind: typeof kind === "string" ? kind : "boom", x, y, x2, y2, radius, age: Number(age) || 0, duration: Number(duration) || 0.3, seed, rgb: typeof rgb === "string" ? rgb : "255,255,255",

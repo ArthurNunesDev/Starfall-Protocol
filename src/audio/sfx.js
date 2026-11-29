@@ -100,12 +100,25 @@ const RECIPES = {
   waveStart: (v) => { tone("pulse25", 392, 0.12, 0.07 * v); tone("pulse25", 523, 0.22, 0.07 * v, { delay: 0.13, vibrato: 12 }); },
   waveClear: (v) => arpeggio("pulse25", [523, 659, 784, 1047], 0.07, 0.07 * v, { vibrato: 10 }),
   bossAlarm: (v) => { for (let i = 0; i < 4; i += 1) tone("pulse50", i % 2 ? 622 : 880, 0.16, 0.07 * v, { delay: i * 0.18 }); },
+  // Horda caindo: assobio descendo (as estrelas) e duas batidas graves.
+  horde: (v) => {
+    tone("pulse25", 1760, 0.5, 0.05 * v, { endFreq: 330, vibrato: 18 });
+    tone("noise", 1800, 0.55, 0.04 * v, { endFreq: 300, filter: "bandpass", filterFrequency: 1400 });
+    tone("pulse50", 110, 0.14, 0.09 * v, { endFreq: 70, delay: 0.5 });
+    tone("pulse50", 110, 0.14, 0.09 * v, { endFreq: 70, delay: 0.68 });
+  },
+  // Poder estelar (aprimoramentos Estelares e Supernova): acorde brilhante.
+  supernova: (v) => {
+    tone("noise", 300, 0.6, 0.1 * v, { endFreq: 60, filter: "lowpass", filterFrequency: 1800, decay: 0.3, sustain: 0.4, release: 0.3 });
+    tone("sine", 180, 0.5, 0.12 * v, { endFreq: 45 });
+    arpeggio("pulse25", [784, 988, 1175, 1568], 0.05, 0.05 * v, { vibrato: 14 });
+  },
 };
 
 const MIN_GAP = {
   hover: 0.04, tick: 0.05, hit: 0.035, kill: 0.045, xp: 0.03, shieldHit: 0.06, hurt: 0.1,
   "shot-operator-01": 0.045, "shot-operator-02": 0.06, "shot-operator-03": 0.06, "shot-operator-04": 0.05,
-  ready: 0.08, deny: 0.08,
+  ready: 0.08, deny: 0.08, horde: 0.8, supernova: 0.3,
 };
 
 class SoundEffects {

@@ -118,8 +118,28 @@ export class WeaponSystem {
     if (weapon.mode === "cone") this.#fireCone(player, visible, weapon, angle, enemyManager, mods);
     else if (weapon.mode === "chain") this.#fireChain(player, target, visible, targets, weapon, enemyManager, obstacles, mods);
     else this.#fireProjectiles(player, weapon, mods, angle, target);
+    this.#fireExtraTargets(player, target, visible, targets, weapon, enemyManager, obstacles, mods);
     this.#registerUnlock(base);
     this.#updateProjectiles(targets, deltaTime, obstacles, enemyManager);
+  }
+
+  // Disparo Múltiplo / Arsenal Estelar: o mesmo disparo sai também nos
+  // inimigos mais próximos depois do alvo principal, com parte do dano.
+  #fireExtraTargets(player, target, visible, targets, weapon, enemyManager, obstacles, mods) {
+    const extra = Math.floor(mods.multishot ?? 0);
+    if (extra <= 0) return;
+    const others = visible
+      .filter((enemy) => enemy !== target && Math.hypot(enemy.x - player.x, enemy.y - player.y) <= weapon.targetRange)
+      .sort((a, b) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y))
+      .slice(0, extra);
+    if (!others.length) return;
+    const extraMods = { ...mods, damage: (mods.damage ?? 1) * (mods.multishotDamage ?? 0.75), extraShot: true };
+    for (const other of others) {
+      const angle = Math.atan2(other.y - player.y, other.x - player.x);
+      if (weapon.mode === "cone") this.#fireCone(player, visible, weapon, angle, enemyManager, extraMods);
+      else if (weapon.mode === "chain") this.#fireChain(player, other, [other], targets, weapon, enemyManager, obstacles, extraMods);
+      else this.#fireProjectiles(player, weapon, extraMods, angle, other);
+    }
   }
 
   // Inimigo mais alinhado com a mira (dentro do cone), preferindo o que está
@@ -204,7 +224,7 @@ export class WeaponSystem {
       if (d > 0) { enemy.x += dx / d * push; enemy.y += dy / d * push; }
     }
     // Martelo Tectônico: onda ao redor com metade do dano.
-    if (evolution.nova > 0) {
+    if (evolution.nova > 0 && !modifiers.extraShot) {
       this.#effects.push({ type: "nova", x: player.x, y: player.y, age: 0, duration: 0.35, tier: evolution.tier, range: weapon.targetRange });
       for (const enemy of targets) {
         if (hitSet.has(enemy)) continue;
