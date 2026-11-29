@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Forja de sprites · Starfall Protocol</title>
+  <style>
+    body { margin: 0; padding: 24px; background: #071321; color: #c6d7e3; font: 14px system-ui, sans-serif; }
+    h1 { margin: 0 0 6px; font-size: 20px; letter-spacing: .08em; }
+    p { margin: 0 0 16px; color: #8fa6b8; }
+    button { margin-right: 8px; padding: 8px 14px; border: 1px solid #3bb6d6; background: #0f3a4a; color: #c9fbff; cursor: pointer; }
+    .grid { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 20px; }
+    figure { margin: 0; padding: 8px; border: 1px solid #1c2a38; background: #0b1724; }
+    figcaption { margin-top: 6px; font-size: 11px; color: #8fa6b8; }
+    canvas { image-rendering: pixelated; display: block; }
+  </style>
+</head>
+<body>
+  <h1>FORJA DE SPRITES — SETOR DE CONTENÇÃO</h1>
+  <p>Os sprites são desenhados por código em <code>containment.js</code>. Baixe o atlas e salve em <code>assets/sprites/maps/containment/</code>.</p>
+  <button id="download-png">Baixar atlas.png</button>
+  <button id="download-json">Baixar atlas.json</button>
+  <div class="grid" id="preview"></div>
+  <script type="module">
+    import { packAtlas } from "./pixel.js";
+    import { buildContainmentSprites } from "./containment.js";
+
+    const sprites = buildContainmentSprites();
+    const { canvas, frames } = packAtlas(sprites);
+    const json = JSON.stringify({ image: "atlas.png", scale: 2, frames }, null, 2);
+    const png = canvas.toDataURL("image/png");
+    window.forge = { png, json, count: sprites.length };
+
+    const download = (name, href) => Object.assign(document.createElement("a"), { download: name, href }).click();
+    document.querySelector("#download-png").onclick = () => download("atlas.png", png);
+    document.querySelector("#download-json").onclick = () => download("atlas.json", URL.createObjectURL(new Blob([json], { type: "application/json" })));
+
+    const preview = document.querySelector("#preview");
+    for (const sprite of sprites) {
+      const source = sprite.pixels.toCanvas();
+      const zoom = sprite.pixels.w > 80 ? 3 : 4;
+      const view = document.createElement("canvas");
+      view.width = source.width * zoom;
+      view.height = source.height * zoom;
+      const ctx = view.getContext("2d");
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(source, 0, 0, view.width, view.height);
+      const figure = document.createElement("figure");
+      const caption = document.createElement("figcaption");
+      caption.textContent = `${sprite.name} · ${sprite.pixels.w}×${sprite.pixels.h}`;
+      figure.append(view, caption);
+      preview.append(figure);
+    }
+  </script>
+</body>
+</html>
