@@ -60,9 +60,12 @@ Acesse `http://localhost:8000`.
 │   │   ├── Renderer.js
 │   │   └── World.js
 │   ├── maps/
+│   │   ├── MapScenery.js
 │   │   ├── obstacles.js
-│   │   └── containment/
-│   │       ├── ContainmentScenery.js
+│   │   ├── scenery.js
+│   │   ├── containment/
+│   │   │   └── layout.js
+│   │   └── lunar/
 │   │       └── layout.js
 │   ├── net/
 │   │   ├── GuestGame.js
@@ -146,7 +149,7 @@ Se o servidor de salas estiver fora do ar, a tela abre a **conexão sem servidor
 
 ### Setor de Contenção
 
-Primeiro mapa com cenário completo em pixel art própria, no lugar das formas geométricas. Os outros cinco mapas ainda usam o desenho original.
+Primeiro mapa com cenário completo em pixel art própria, no lugar das formas geométricas. Floresta Bioluminescente, Forja Magmática, Laboratório Criogênico e Cemitério Orbital ainda usam o desenho original.
 
 - **Planta:** avenidas em cruz com faixa central, praça com heliponto no centro (área livre onde os operadores começam), passarela de grade e faixa de perigo no perímetro, e passarelas de serviço ligando cada complexo às avenidas.
 - **Zonas:** Laboratórios (NO), Hangar e garagem (NE), Comando (SO) e Quarentena cercada (SE). Nos mapas maiores aparecem postos avançados: posto de controle, depósito, posto de comunicação, cela de contenção e pátio de veículos.
@@ -154,7 +157,20 @@ Primeiro mapa com cenário completo em pixel art própria, no lugar das formas g
 - **Determinístico:** a planta é gerada a partir do tamanho do mapa, então anfitrião e convidado veem o mesmo cenário.
 - **Colisão e cobertura:** prédios, veículos, cercas e objetos são sólidos. Operadores e inimigos deslizam ao longo das paredes. Os inimigos contornam as estruturas seguindo um mapa de rotas (busca em largura numa grade de 32 unidades, recalculada 4 vezes por segundo a partir dos operadores). As estruturas bloqueiam a linha de visão: armas só miram em quem está à vista, projéteis dos dois lados param nas paredes, e Spitters e o chefe se aproximam em vez de atacar através de prédios. As habilidades continuam atravessando estruturas.
 
-Os sprites são desenhados por código na **forja de sprites** (`tools/sprite-forge/`), também em JavaScript puro. Abra `tools/sprite-forge/index.html` pelo servidor local para ver todos os sprites e baixar o atlas, que fica em `assets/sprites/maps/containment/`.
+### Ermos Lunares
+
+Posto de mineração e pesquisa na superfície da Lua, com terreno orgânico em vez de grade.
+
+- **Terreno:** regolito com mares de basalto escuro e planaltos claros gerados por ruído, transições pontilhadas pixel a pixel e uma serra rochosa irregular no perímetro.
+- **Locais:** plataforma de pouso no centro (área de nascimento livre) com o módulo lunar ao lado; colônia de cúpulas geodésicas ligadas por túnel (NO); mineração com torre de perfuração, esteira, minério brilhante e caminhão (NE); fazenda solar com antena parabólica (SO); e uma nave destroçada sobre uma cratera de impacto (SE). Trilhas curvas de regolito compactado, com marcas de rover, ligam a plataforma a cada local.
+- **Ambiente:** sol baixo com sombras mais longas e duras, crateras com sombra em crescente, cristais de minério pulsando, faróis âmbar, faíscas nos destroços e poeira flutuando em baixa gravidade.
+- **Colisão:** rochas, prédios, veículos e destroços são sólidos; as crateras são atravessáveis.
+
+### Profundidade
+
+Nos mapas com cenário próprio, estruturas, inimigos e operadores são desenhados na ordem da posição no chão: quem está atrás de uma torre ou prédio fica escondido por ele, e o operador encoberto aparece como silhueta translúcida.
+
+Os sprites são desenhados por código na **forja de sprites** (`tools/sprite-forge/`), também em JavaScript puro, com um arquivo por mapa (`containment.js`, `lunar.js`). Abra `tools/sprite-forge/index.html?map=lunar` (ou `?map=containment`) pelo servidor local para ver os sprites e baixar o atlas, que fica em `assets/sprites/maps/<mapa>/`.
 
 ## Status
 

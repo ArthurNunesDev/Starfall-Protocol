@@ -59,7 +59,11 @@ jobs:
           test -f src/maps/obstacles.js
           test -f src/core/Obstacles.js
           test -f src/core/fx.js
-          test -f src/maps/containment/ContainmentScenery.js
+          test -f src/maps/MapScenery.js
+          test -f src/maps/scenery.js
+          test -f src/maps/lunar/layout.js
+          test -f assets/sprites/maps/lunar/atlas.png
+          test -f assets/sprites/maps/lunar/atlas.json
           test -f assets/sprites/maps/containment/atlas.png
           test -f assets/sprites/maps/containment/atlas.json
 
