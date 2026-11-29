@@ -63,6 +63,9 @@ export class Enemy {
     this.isAlly = false;
     this.allyTimer = 0;
     this.netId = nextNetId++;
+    // Definidos pelo EnemyManager quando o mapa tem obstáculos.
+    this.pathDirection = null;
+    this.lineOfSight = true;
   }
 
   // [id, tipo, x, y, vida, vidaMáx, animação, quadro, direção, flags, último dano, tempo do texto]
@@ -200,9 +203,11 @@ export class Enemy {
       return events.map((name) => ({ name, enemy: this, targetX: target.x, targetY: target.y }));
     }
 
-    if (this.type === "boss") this.#updateBoss(distance, nx, ny, deltaTime, world);
-    else if (this.type === "spitter") this.#updateSpitter(distance, nx, ny, deltaTime, world);
-    else this.#updateChaser(distance, nx, ny, deltaTime, world);
+    // Direção de aproximação: reta até o alvo ou a rota que contorna estruturas.
+    const approach = this.pathDirection ?? [nx, ny];
+    if (this.type === "boss") this.#updateBoss(distance, nx, ny, deltaTime, world, approach);
+    else if (this.type === "spitter") this.#updateSpitter(distance, nx, ny, deltaTime, world, approach);
+    else this.#updateChaser(distance, nx, ny, deltaTime, world, approach);
 
     return this.animator.update(deltaTime)
       .map((name) => ({ name, enemy: this, targetX: target.x, targetY: target.y }));
@@ -214,8 +219,13 @@ export class Enemy {
     this.animator.play("run");
   }
 
-  #updateChaser(distance, nx, ny, deltaTime, world) {
-    if (distance <= this.range) {
+  #approach([ax, ay], deltaTime, world, speed = this.speed) {
+    if (this.pathDirection) this.animator.direction = directionToTarget(ax, ay);
+    this.#move(ax, ay, deltaTime, world, speed);
+  }
+
+  #updateChaser(distance, nx, ny, deltaTime, world, approach) {
+    if (distance <= this.range && this.lineOfSight) {
       if (this.attackTimer <= 0) {
         this.attackTimer = this.cooldown;
         this.animator.play("melee", true);
@@ -225,15 +235,16 @@ export class Enemy {
       }
       return;
     }
-    this.#move(nx, ny, deltaTime, world);
+    this.#approach(approach, deltaTime, world);
   }
 
-  #updateSpitter(distance, nx, ny, deltaTime, world) {
+  #updateSpitter(distance, nx, ny, deltaTime, world, approach) {
     if (this.rangedDisabledTimer > 0) { this.#move(-nx, -ny, deltaTime, world, this.speed * 1.15);
-    } else if (distance < 220) {
+    } else if (distance < 220 && this.lineOfSight) {
       this.#move(-nx, -ny, deltaTime, world, this.speed * 1.15);
-    } else if (distance > 370) {
-      this.#move(nx, ny, deltaTime, world);
+    } else if (distance > 370 || !this.lineOfSight) {
+      // Sem visão do alvo (atrás de um prédio), contorna em vez de cuspir na parede.
+      this.#approach(approach, deltaTime, world);
     } else if (this.attackTimer <= 0) {
       this.attackTimer = this.cooldown;
       this.animator.play("spit", true);
@@ -243,13 +254,13 @@ export class Enemy {
     }
   }
 
-  #updateBoss(distance, nx, ny, deltaTime, world) {
-    if (distance > 390) {
-      this.#move(nx, ny, deltaTime, world);
+  #updateBoss(distance, nx, ny, deltaTime, world, approach) {
+    if (distance > 390 || (!this.lineOfSight && distance > 125)) {
+      this.#approach(approach, deltaTime, world);
       return;
     }
     if (this.attackTimer > 0) {
-      if (distance > 170) this.#move(nx, ny, deltaTime, world, this.speed * 0.55);
+      if (distance > 170) this.#approach(approach, deltaTime, world, this.speed * 0.55);
       else this.animator.play("idle");
       return;
     }

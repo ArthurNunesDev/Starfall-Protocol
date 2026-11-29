@@ -44,6 +44,7 @@ export class EnemyManager {
   #level = 1;
   #xpToNext = 10;
   #lastBossWave = 0;
+  #obstacles = null;
 
   constructor(assets, onEnemyDefeated = null, mapMultiplier = 1) {
     this.#assets = assets;
@@ -51,9 +52,14 @@ export class EnemyManager {
     this.#mapMultiplier = Number.isFinite(mapMultiplier) ? Math.max(1, mapMultiplier) : 1;
   }
 
+  // Estruturas sólidas do mapa (ou null): rotas, linha de visão e colisão.
+  setObstacles(obstacles) { this.#obstacles = obstacles ?? null; }
+  get obstacles() { return this.#obstacles; }
+
   spawn(type, x, y) {
     if (!this.#assets?.[type]) return null;
     const enemy = new Enemy(type, x, y, this.#assets, this.#wave, this.#mapMultiplier);
+    this.#obstacles?.resolveCircle(enemy, enemy.radius);
     this.#enemies.push(enemy);
     return enemy;
   }
@@ -69,6 +75,7 @@ export class EnemyManager {
     const players = (Array.isArray(playerOrPlayers) ? playerOrPlayers : [playerOrPlayers])
       .filter((candidate) => candidate && candidate.health > 0);
     if (players.length === 0) return;
+    this.#obstacles?.updateFlow(players, deltaTime);
     this.#elapsed = Math.max(0, elapsedTime);
     const previousWave = this.#wave;
     this.#wave = Math.min(MAX_WAVES, Math.floor(this.#elapsed / WAVE_DURATION) + 1);
@@ -124,6 +131,7 @@ export class EnemyManager {
           if (d > enemy.range) {
             enemy.x = Math.max(enemy.radius, Math.min(world.width - enemy.radius, enemy.x + dx / d * enemy.speed * deltaTime));
             enemy.y = Math.max(enemy.radius, Math.min(world.height - enemy.radius, enemy.y + dy / d * enemy.speed * deltaTime));
+            this.#obstacles?.resolveCircle(enemy, enemy.radius * 0.8);
           }
           else {
             const alive = !target.dead; target.takeDamage(enemy.damage * deltaTime);
@@ -147,8 +155,14 @@ export class EnemyManager {
           }
         }
       }
-      const target = enemy.tauntTimer > 0 && enemy.tauntTarget ? enemy.tauntTarget : nearestPlayer(enemy, players);
+      const taunted = enemy.tauntTimer > 0 && enemy.tauntTarget;
+      const target = taunted ? enemy.tauntTarget : nearestPlayer(enemy, players);
+      if (this.#obstacles && !enemy.dead) {
+        enemy.lineOfSight = this.#obstacles.lineClear(enemy, target, 4);
+        enemy.pathDirection = taunted ? null : this.#obstacles.steer(enemy, target, enemy.radius);
+      }
       for (const event of enemy.update(target, deltaTime, world)) this.#handleEnemyEvent(event, players);
+      if (this.#obstacles && !enemy.dead) this.#obstacles.resolveCircle(enemy, enemy.radius * 0.8);
     }
 
     for (const enemy of this.#enemies) {
@@ -167,6 +181,10 @@ export class EnemyManager {
       }
       return false;
     });
+  }
+
+  #inSight(from, to) {
+    return !this.#obstacles || this.#obstacles.lineClear(from, to, 0);
   }
 
   #reportDefeat(enemy) {
@@ -256,7 +274,7 @@ export class EnemyManager {
     if (name === "hit_start") {
       for (const player of players) {
         const distance = Math.hypot(player.x - enemy.x, player.y - enemy.y);
-        if (distance <= enemy.range + player.radius) player.takeDamage(enemy.damage);
+        if (distance <= enemy.range + player.radius && this.#inSight(enemy, player)) player.takeDamage(enemy.damage);
       }
     } else if (name === "spit" || name === "volley") {
       const count = name === "volley" ? 3 : 1;
@@ -277,7 +295,7 @@ export class EnemyManager {
     } else if (name === "blast") {
       for (const player of players) {
         const distance = Math.hypot(player.x - enemy.x, player.y - enemy.y);
-        if (distance <= 145 + player.radius) player.takeDamage(enemy.damage);
+        if (distance <= 145 + player.radius && this.#inSight(enemy, player)) player.takeDamage(enemy.damage);
       }
     }
   }
@@ -288,6 +306,8 @@ export class EnemyManager {
       projectile.y += projectile.vy * deltaTime;
       projectile.life -= deltaTime;
       if (projectile.life <= 0) continue;
+      // Estruturas servem de cobertura: o projétil para na parede.
+      if (this.#obstacles?.pointBlocked(projectile.x, projectile.y)) { projectile.life = 0; continue; }
       const blocked = projectile.sourceType === "spitter" && worldEffects.some((wall) => {
         const dx = projectile.x - wall.x; const dy = projectile.y - wall.y;
         const localX = dx * Math.cos(wall.angle) + dy * Math.sin(wall.angle);
