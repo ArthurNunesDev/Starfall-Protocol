@@ -55,6 +55,10 @@ jobs:
           test -f src/net/wire.js
           test -f src/net/RoomSignal.js
           test -f src/net/signalCodec.js
+          test -f src/maps/containment/layout.js
+          test -f src/maps/containment/ContainmentScenery.js
+          test -f assets/sprites/maps/containment/atlas.png
+          test -f assets/sprites/maps/containment/atlas.json
 
       - name: Validar sintaxe dos módulos JavaScript
         run: |

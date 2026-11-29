@@ -58,6 +58,10 @@ Acesse `http://localhost:8000`.
 │   │   ├── PlayerProfile.js
 │   │   ├── Renderer.js
 │   │   └── World.js
+│   ├── maps/
+│   │   └── containment/
+│   │       ├── ContainmentScenery.js
+│   │       └── layout.js
 │   ├── net/
 │   │   ├── GuestGame.js
 │   │   ├── MultiplayerController.js
@@ -120,6 +124,7 @@ Se o servidor de salas estiver fora do ar, a tela abre a **conexão sem servidor
 
 **Regras do co-op:**
 
+- Todos os operadores ficam liberados no multijogador. A escolha não altera o perfil, e partidas online não registram progresso, então os desbloqueios do modo solo só acontecem jogando solo.
 - Os inimigos perseguem o operador mais próximo. A experiência e as eliminações são do esquadrão.
 - Quem é abatido acompanha o aliado e volta ao lado dele no início da wave seguinte.
 - A partida termina quando os dois operadores caem; qualquer um pode recomeçar sem recarregar a página.
@@ -134,6 +139,19 @@ Se o servidor de salas estiver fora do ar, a tela abre a **conexão sem servidor
 - O convidado envia suas teclas, a mira e a própria posição num canal confiável. Ele prevê o próprio movimento para o controle responder na hora; quando uma habilidade move o operador no anfitrião (teleporte, investida), um contador de "época" faz o convidado adotar a posição do anfitrião.
 - Para atravessar redes diferentes é usado um servidor STUN público. Em redes muito restritivas (algumas redes corporativas ou móveis) a conexão direta pode falhar, porque não há servidor de retransmissão (TURN).
 - A simulação para quando a aba do anfitrião fica em segundo plano, porque o navegador pausa o `requestAnimationFrame`.
+
+## Mapas
+
+### Setor de Contenção
+
+Primeiro mapa com cenário completo em pixel art própria, no lugar das formas geométricas. Os outros cinco mapas ainda usam o desenho original.
+
+- **Planta:** avenidas em cruz com faixa central, praça com heliponto no centro (área livre onde os operadores começam), passarela de grade e faixa de perigo no perímetro, e passarelas de serviço ligando cada complexo às avenidas.
+- **Zonas:** Laboratórios (NO), Hangar e garagem (NE), Comando (SO) e Quarentena cercada (SE). Nos mapas maiores aparecem postos avançados: posto de controle, depósito, posto de comunicação, cela de contenção e pátio de veículos.
+- **Ambiente:** sombras projetadas, refletores com falhas, sirenes piscando, cápsulas que pulsam, holofotes varrendo o pátio a partir das torres, vinheta nas bordas e manchas, rachaduras e marcas de pneu no piso.
+- **Determinístico:** a planta é gerada a partir do tamanho do mapa, então anfitrião e convidado veem o mesmo cenário.
+
+Os sprites são desenhados por código na **forja de sprites** (`tools/sprite-forge/`), também em JavaScript puro. Abra `tools/sprite-forge/index.html` pelo servidor local para ver todos os sprites e baixar o atlas, que fica em `assets/sprites/maps/containment/`.
 
 ## Status
 
