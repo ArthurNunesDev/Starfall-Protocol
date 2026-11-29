@@ -77,6 +77,7 @@ Acesse `http://localhost:8000`.
 │   │   └── wire.js
 │   └── ui/
 │       ├── abilityHud.js
+│       ├── abilityIcons.js
 │       ├── MainMenu.js
 │       ├── MenuBackdrop.js
 │       ├── PixelLogo.js
@@ -161,7 +162,7 @@ Se o servidor de salas estiver fora do ar, a tela abre a **conexão sem servidor
 - **Animação:** os passos acompanham a velocidade real, há poeira nos pés ao correr e o golpe recebido dá um clarão branco curto.
 - **Câmera:** adianta-se um pouco na direção do movimento e treme de leve ao levar dano e ao soltar a ultimate (desligado com "reduzir movimento").
 - **Habilidades:** apertar a tecla até 0,35 s antes do fim da recarga guarda o comando, e a habilidade sai sozinha quando fica pronta. Os especialistas começam a partida com as habilidades prontas, como o Operador 01.
-- **HUD de habilidades:** um bloco por tecla com ícone do tipo (mobilidade, ofensiva, defensiva, controle e ultimate), varredura da recarga com os segundos, cargas, barra do efeito em andamento, brilho quando fica pronta, clarão ao usar e tremor vermelho quando a tecla é apertada sem a habilidade disponível. Ao lado ficam arma, vida (com marcas por ponto) e escudo. No celular, os botões de toque ganham a mesma varredura de recarga.
+- **HUD de habilidades:** um bloco por tecla com o ícone próprio da habilidade (20 ícones em pixel art, um para cada habilidade de cada operador, na cor do tipo: mobilidade, ofensiva, defensiva, controle e ultimate), varredura da recarga com os segundos, cargas, barra do efeito em andamento, brilho quando fica pronta, clarão ao usar e tremor vermelho quando a tecla é apertada sem a habilidade disponível. Ao lado ficam arma, vida (com marcas por ponto) e escudo. No celular, os botões de toque mostram os mesmos ícones e a mesma varredura de recarga.
 - **Desempenho:** a cor de cada operador é aplicada uma vez numa cópia da folha de sprites, em vez de um filtro a cada quadro (que derrubava o jogo para ~10 FPS com Vanguarda, Espectro e Arquiteto em máquinas sem aceleração).
 
 ## Celular e tablet

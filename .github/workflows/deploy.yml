@@ -52,6 +52,7 @@ jobs:
           test -f styles/flow.css
           test -f src/ui/stickyActions.js
           test -f src/ui/abilityHud.js
+          test -f src/ui/abilityIcons.js
           test -f styles/multiplayer.css
           test -f src/net/PeerLink.js
           test -f src/net/GuestGame.js

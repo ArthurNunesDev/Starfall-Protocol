@@ -160,6 +160,14 @@ export class TouchControls {
       if (!this.#buttons.has(button)) this.#buttons.set(button, { label: null, status: null, ready: null });
       const last = this.#buttons.get(button);
       if (last.label !== label) button.querySelector(".touch-ability__label").textContent = last.label = label;
+      // Ícone próprio da habilidade no lugar da letra da tecla (que não existe no toque).
+      const icon = slot?.icon ?? "";
+      if (last.icon !== icon) {
+        last.icon = icon;
+        button.classList.toggle("has-icon", Boolean(icon));
+        if (icon) button.style.setProperty("--icon", `url("${icon}")`);
+        else button.style.removeProperty("--icon");
+      }
       if (last.status !== status) button.querySelector(".touch-ability__status").textContent = last.status = status;
       const ready = slot ? slot.ready !== false : true;
       if (last.ready !== ready) {

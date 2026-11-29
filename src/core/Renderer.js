@@ -1,5 +1,5 @@
 import { touchHud } from "../ui/touchHud.js";
-import { AbilityHud, normalizeSlots, slotStatus } from "../ui/abilityHud.js";
+import { AbilityHud, abilityIconUrl, normalizeSlots, slotStatus } from "../ui/abilityHud.js";
 import { AUGMENT_ICONS } from "./augmentIcons.js";
 import { RARITIES } from "./Augments.js";
 import { settings } from "./Settings.js";
@@ -520,6 +520,7 @@ export class Renderer {
         key: slot.key, label: slot.label.toLocaleUpperCase("pt-BR"), ready: slot.ready, status: slotStatus(slot),
         // Fração da recarga que falta (0 a 1) para a varredura dos botões de toque.
         cooldown: slot.cooldown > 0 && slot.maxCooldown > 0 ? Math.min(1, slot.cooldown / slot.maxCooldown) : 0,
+        icon: abilityIconUrl(slot),
       }));
       return;
     }

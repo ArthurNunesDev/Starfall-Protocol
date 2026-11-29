@@ -4,6 +4,7 @@
 // Ao lado, vida, escudo e a arma. Também normaliza o estado dos dois sistemas
 // de habilidade (Operador 01 e especialistas) para um formato único.
 import { OPERATORS } from "../data/operators.js";
+import { ABILITY_ICONS } from "./abilityIcons.js";
 
 const TAU = Math.PI * 2;
 const COLORS = Object.freeze({
@@ -44,6 +45,13 @@ function categoriesFor(operatorId) {
 // Converte o hudState de qualquer sistema de habilidade em uma lista de blocos.
 export function normalizeSlots(state, operatorId = state?.operatorId ?? "operator-01") {
   if (!state) return [];
+  const slots = normalizeState(state, operatorId);
+  const icons = ABILITY_ICONS[operatorId] ?? {};
+  for (const slot of slots) { slot.operatorId = operatorId; slot.icon = icons[slot.key] ?? null; }
+  return slots;
+}
+
+function normalizeState(state, operatorId) {
   const categories = categoriesFor(operatorId);
   if (Array.isArray(state.slots)) {
     return state.slots.map((slot) => ({
@@ -135,14 +143,51 @@ function pixelBorder(ctx, x, y, w, h, color, thickness = 2) {
   ctx.fillRect(x + w - thickness, y + h - thickness, thickness, thickness);
 }
 
-function drawIcon(ctx, category, cx, cy, pixel, color) {
-  const grid = ICONS[category] ?? ICONS.ofensiva;
+function hexToRgb(hex) {
+  const value = parseInt(hex.slice(1), 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+
+// Três tons a partir da cor do tipo: principal, brilho e sombra.
+function iconTones(color, ready) {
+  if (!ready) return { "#": "#56647e", o: "#7d8aa3", x: "#323c52" };
+  const [r, g, b] = hexToRgb(color);
+  const light = `rgb(${Math.round(r + (255 - r) * 0.6)}, ${Math.round(g + (255 - g) * 0.6)}, ${Math.round(b + (255 - b) * 0.6)})`;
+  const dark = `rgb(${Math.round(r * 0.5)}, ${Math.round(g * 0.5)}, ${Math.round(b * 0.5)})`;
+  return { "#": color, o: light, x: dark };
+}
+
+// Desenha o ícone próprio da habilidade (12 × 12) ou, sem ele, o do tipo (9 × 9).
+function drawIcon(ctx, grid, cx, cy, pixel, tones) {
   const size = grid.length * pixel;
   const ox = Math.round(cx - size / 2); const oy = Math.round(cy - size / 2);
-  ctx.fillStyle = color;
   grid.forEach((row, gy) => {
-    for (let gx = 0; gx < row.length; gx += 1) if (row[gx] === "#") ctx.fillRect(ox + gx * pixel, oy + gy * pixel, pixel, pixel);
+    for (let gx = 0; gx < row.length; gx += 1) {
+      const tone = tones[row[gx]];
+      if (!tone) continue;
+      ctx.fillStyle = tone;
+      ctx.fillRect(ox + gx * pixel, oy + gy * pixel, pixel, pixel);
+    }
   });
+}
+
+function iconGrid(slot) {
+  return slot.icon ?? ICONS[slot.category] ?? ICONS.ofensiva;
+}
+
+// Ícone em imagem (data URL) para os botões de toque; gerado uma vez por habilidade.
+const iconUrls = new Map();
+export function abilityIconUrl(slot) {
+  if (typeof document === "undefined") return "";
+  const key = `${slot.operatorId}:${slot.key}`;
+  if (iconUrls.has(key)) return iconUrls.get(key);
+  const grid = iconGrid(slot);
+  const canvas = document.createElement("canvas");
+  canvas.width = grid.length * 2; canvas.height = grid.length * 2;
+  drawIcon(canvas.getContext("2d"), grid, canvas.width / 2, canvas.height / 2, 2, iconTones(COLORS[slot.category] ?? COLORS.ofensiva, true));
+  const url = canvas.toDataURL();
+  iconUrls.set(key, url);
+  return url;
 }
 
 function formatSeconds(value) {
@@ -276,8 +321,9 @@ export class AbilityHud {
       ctx.fillStyle = glow; ctx.fillRect(x, y, size, size);
     }
     // Ícone
-    const pixel = size >= 58 ? 4 : size >= 48 ? 3 : 3;
-    drawIcon(ctx, slot.category, 0, slot.charges !== null ? -3 : 0, pixel, ready ? color : "#56647e");
+    const grid = iconGrid(slot);
+    const pixel = grid.length >= 12 ? (size >= 58 ? 4 : 3) : (size >= 58 ? 4 : 3);
+    drawIcon(ctx, grid, 0, slot.charges !== null ? -3 : 0, pixel, iconTones(color, ready));
 
     // Recarga: escuro varrendo no sentido horário + segundos no centro.
     if (coolingFraction > 0) {
