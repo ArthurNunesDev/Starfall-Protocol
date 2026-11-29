@@ -4,6 +4,7 @@ import { StartupScreen } from "./ui/StartupScreen.js";
 import { MainMenu } from "./ui/MainMenu.js";
 import { MenuBackdrop } from "./ui/MenuBackdrop.js";
 import { mountPixelLogo } from "./ui/PixelLogo.js";
+import { watchStickyBars } from "./ui/stickyActions.js";
 import { PlayerProfile } from "./core/PlayerProfile.js";
 import { GuestGame } from "./net/GuestGame.js";
 import { MultiplayerController } from "./net/MultiplayerController.js";
@@ -26,6 +27,7 @@ new MainMenu(screenManager, game, playerProfile, multiplayer);
 new MenuBackdrop(document.querySelector("#menu-backdrop"), document.querySelector("[data-backdrop-caption]"));
 mountPixelLogo(document.querySelector("#startup-title"), { maxWidth: 640 });
 mountPixelLogo(document.querySelector("#main-title"), { maxWidth: 560 });
+watchStickyBars();
 
 const startupScreen = new StartupScreen(screenManager);
 await Promise.all([game.loadAssets(), guestGame.loadAssets()]);

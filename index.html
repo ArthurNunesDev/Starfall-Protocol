@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="./styles/touch.css">
   <link rel="stylesheet" href="./styles/augments.css">
   <link rel="stylesheet" href="./styles/home.css">
+  <link rel="stylesheet" href="./styles/flow.css">
 </head>
 <body>
   <main class="app-shell" id="app">
@@ -104,104 +105,121 @@
       </div>
     </section>
 
-    <section class="screen sub-screen character-select-screen" id="character-select-screen" aria-labelledby="character-select-title" hidden>
-      <div class="panel-content character-panel">
-        <p class="eyebrow">CENTRAL DE OPERAÇÕES // SELEÇÃO</p>
-        <h2 class="screen-title" id="character-select-title">ESCOLHA SEU OPERADOR</h2>
-        <p class="screen-description">Selecione um operador disponível para iniciar a missão. Novos operadores serão liberados conforme seu progresso.</p>
-        <div class="character-selection">
-          <button class="character-card is-selected" type="button" data-character-id="operator-01" aria-pressed="true">
-            <span class="character-card__status">DESBLOQUEADO</span>
-            <span class="character-card__sprite" aria-hidden="true"></span>
-            <strong>OPERADOR</strong>
-            <small>CLASSE ASSALTO</small>
-            <span class="character-card__selection">SELECIONADO</span>
+    <section class="screen sub-screen flow-screen character-select-screen" id="character-select-screen" aria-labelledby="character-select-title" hidden>
+      <div class="flow">
+        <header class="flow__header">
+          <ol class="flow-steps" aria-label="Etapas da missão">
+            <li class="is-current" aria-current="step">Operador</li>
+            <li>Missão</li>
+          </ol>
+          <h2 class="flow__title" id="character-select-title">Escolha seu operador</h2>
+        </header>
+        <div class="operator-picker">
+          <div class="operator-roster" role="group" aria-label="Operadores">
+          <button class="roster-item character-card is-selected" type="button" data-character-id="operator-01" data-class-label="Assalto" aria-pressed="true">
+            <span class="roster-item__cursor" aria-hidden="true"></span>
+            <span class="roster-item__sprite op-sprite op-sprite--bust op-sprite--operator-01" aria-hidden="true"></span>
+            <span class="roster-item__text"><strong>Operador 01</strong><small class="character-card__selection">Assalto</small></span>
           </button>
-          <button class="character-card character-card--locked" type="button" data-character-id="operator-02" data-unlock-label="DERROTE UM SPITTER" aria-pressed="false" disabled>
-            <span class="character-card__status">ACESSO RESTRITO</span><span class="character-card__sprite character-card__sprite--vanguard" aria-hidden="true"></span>
-            <strong>02 VANGUARDA</strong><small>TANQUE / CONTROLE DE ZONA</small><span class="character-card__selection">DERROTE UM SPITTER</span>
+          <button class="roster-item character-card character-card--locked" type="button" data-character-id="operator-02" data-class-label="Tanque e controle de zona" data-unlock-label="Derrote um Spitter para liberar" aria-pressed="false" disabled>
+            <span class="roster-item__cursor" aria-hidden="true"></span>
+            <span class="roster-item__sprite op-sprite op-sprite--bust op-sprite--operator-02" aria-hidden="true"></span>
+            <span class="roster-item__text"><strong>Vanguarda</strong><small class="character-card__selection">Derrote um Spitter para liberar</small></span>
           </button>
-          <button class="character-card character-card--locked" type="button" data-character-id="operator-03" data-unlock-label="DERROTE UM CRAWLER" aria-pressed="false" disabled>
-            <span class="character-card__status">ACESSO RESTRITO</span><span class="character-card__sprite character-card__sprite--spectre" aria-hidden="true"></span>
-            <strong>03 ESPECTRO</strong><small>ATIRADOR / POSICIONAMENTO</small><span class="character-card__selection">DERROTE UM CRAWLER</span>
+          <button class="roster-item character-card character-card--locked" type="button" data-character-id="operator-03" data-class-label="Atirador e posicionamento" data-unlock-label="Derrote um Crawler para liberar" aria-pressed="false" disabled>
+            <span class="roster-item__cursor" aria-hidden="true"></span>
+            <span class="roster-item__sprite op-sprite op-sprite--bust op-sprite--operator-03" aria-hidden="true"></span>
+            <span class="roster-item__text"><strong>Espectro</strong><small class="character-card__selection">Derrote um Crawler para liberar</small></span>
           </button>
-          <button class="character-card character-card--locked" type="button" data-character-id="operator-04" data-unlock-label="DERROTE UM BLOATER" aria-pressed="false" disabled>
-            <span class="character-card__status">ACESSO RESTRITO</span><span class="character-card__sprite character-card__sprite--architect" aria-hidden="true"></span>
-            <strong>04 ARQUITETO</strong><small>ENGENHEIRO / CONSTRUÇÕES</small><span class="character-card__selection">DERROTE UM BLOATER</span>
+          <button class="roster-item character-card character-card--locked" type="button" data-character-id="operator-04" data-class-label="Engenheiro e construções" data-unlock-label="Derrote um Bloater para liberar" aria-pressed="false" disabled>
+            <span class="roster-item__cursor" aria-hidden="true"></span>
+            <span class="roster-item__sprite op-sprite op-sprite--bust op-sprite--operator-04" aria-hidden="true"></span>
+            <span class="roster-item__text"><strong>Arquiteto</strong><small class="character-card__selection">Derrote um Bloater para liberar</small></span>
           </button>
+          </div>
+          <div id="operator-sheet" class="operator-sheet-host" aria-live="polite"></div>
         </div>
-        <div id="operator-sheet" class="operator-sheet-host" aria-live="polite"></div>
-        <div class="character-actions">
-          <button class="menu-button menu-button--primary character-start-button" type="button" data-action="start-selected-game">
-            <span>INICIAR COM OPERADOR SELECIONADO</span><span class="menu-button__arrow" aria-hidden="true">↗</span>
-          </button>
-          <button class="back-button" type="button" data-screen="main-menu"><span aria-hidden="true">←</span> VOLTAR AO MENU</button>
-        </div>
+        <footer class="flow__actions">
+          <button class="flow-back" type="button" data-screen="main-menu"><span aria-hidden="true">←</span> Voltar ao menu</button>
+          <button class="flow-cta character-start-button" type="button" data-action="start-selected-game">Escolher missão</button>
+        </footer>
       </div>
     </section>
 
-    <section class="screen sub-screen map-select-screen" id="map-select-screen" aria-labelledby="map-select-title" hidden>
-      <div class="panel-content map-panel">
-        <p class="eyebrow">CENTRAL DE OPERAÇÕES // DESTINO</p>
-        <h2 class="screen-title" id="map-select-title">ESCOLHA O MAPA</h2>
-        <p class="screen-description">Selecione uma zona de operação ou deixe o sistema escolher aleatoriamente.</p>
-        <div class="map-selection">
-          <button class="map-card is-selected" type="button" data-map-id="containment" aria-pressed="true"><span class="map-card__visual map-card__visual--station"></span><strong>SETOR DE CONTENÇÃO</strong><small>Instalação orbital abandonada</small></button>
-          <button class="map-card" type="button" data-map-id="lunar-wastes" aria-pressed="false"><span class="map-card__visual map-card__visual--lunar"></span><strong>ERMOS LUNARES</strong><small>Crateras e destroços sob céu morto</small></button>
-          <button class="map-card" type="button" data-map-id="bioforest" aria-pressed="false"><span class="map-card__visual map-card__visual--forest"></span><strong>FLORESTA BIOLUMINESCENTE</strong><small>Vegetação alienígena de luz viva</small></button>
-          <button class="map-card" type="button" data-map-id="magma-forge" aria-pressed="false"><span class="map-card__visual map-card__visual--magma"></span><strong>FORJA MAGMÁTICA</strong><small>Complexo industrial sobre rios de magma</small></button>
-          <button class="map-card" type="button" data-map-id="cryo-lab" aria-pressed="false"><span class="map-card__visual map-card__visual--cryo"></span><strong>LABORATÓRIO CRIOGÊNICO</strong><small>Setor congelado tomado pelo gelo</small></button>
-          <button class="map-card" type="button" data-map-id="orbital-graveyard" aria-pressed="false"><span class="map-card__visual map-card__visual--wreck"></span><strong>CEMITÉRIO ORBITAL</strong><small>Naves destruídas e campos de sucata</small></button>
+    <section class="screen sub-screen flow-screen map-select-screen" id="map-select-screen" aria-labelledby="map-select-title" hidden>
+      <div class="flow">
+        <header class="flow__header">
+          <ol class="flow-steps" aria-label="Etapas da missão">
+            <li><button type="button" data-screen="character-select-screen">Operador</button></li>
+            <li class="is-current" aria-current="step">Missão</li>
+          </ol>
+          <h2 class="flow__title" id="map-select-title">Escolha a missão</h2>
+        </header>
+        <div class="flow-section">
+          <div class="flow-section__head">
+            <h3 class="flow-section__title">Mapa</h3>
+            <button class="flow-link" type="button" data-action="choose-random-map">Sortear um mapa</button>
+          </div>
+          <div class="map-selection" role="group" aria-label="Mapas">
+          <button class="map-card is-selected" type="button" data-map-id="containment" aria-pressed="true"><span class="map-card__visual map-card__visual--station" aria-hidden="true"></span><span class="map-card__text"><strong>Setor de Contenção</strong><small>Instalação orbital abandonada</small></span></button>
+          <button class="map-card" type="button" data-map-id="lunar-wastes" aria-pressed="false"><span class="map-card__visual map-card__visual--lunar" aria-hidden="true"></span><span class="map-card__text"><strong>Ermos Lunares</strong><small>Crateras e destroços sob céu morto</small></span></button>
+          <button class="map-card" type="button" data-map-id="bioforest" aria-pressed="false"><span class="map-card__visual map-card__visual--forest" aria-hidden="true"></span><span class="map-card__text"><strong>Floresta Bioluminescente</strong><small>Vegetação alienígena de luz viva</small></span></button>
+          <button class="map-card" type="button" data-map-id="magma-forge" aria-pressed="false"><span class="map-card__visual map-card__visual--magma" aria-hidden="true"></span><span class="map-card__text"><strong>Forja Magmática</strong><small>Complexo industrial sobre rios de magma</small></span></button>
+          <button class="map-card" type="button" data-map-id="cryo-lab" aria-pressed="false"><span class="map-card__visual map-card__visual--cryo" aria-hidden="true"></span><span class="map-card__text"><strong>Laboratório Criogênico</strong><small>Setor congelado tomado pelo gelo</small></span></button>
+          <button class="map-card" type="button" data-map-id="orbital-graveyard" aria-pressed="false"><span class="map-card__visual map-card__visual--wreck" aria-hidden="true"></span><span class="map-card__text"><strong>Cemitério Orbital</strong><small>Naves destruídas e campos de sucata</small></span></button>
+          </div>
         </div>
-        <div class="map-actions">
-          <button class="menu-button menu-button--primary" type="button" data-action="choose-random-map"><span>MAPA ALEATÓRIO</span><span class="menu-button__arrow" aria-hidden="true">⤨</span></button>
-          <button class="menu-button" type="button" data-action="continue-map-selection"><span>CONTINUAR COM MAPA SELECIONADO</span><span class="menu-button__arrow" aria-hidden="true">↗</span></button>
-          <button class="back-button" type="button" data-screen="character-select-screen"><span aria-hidden="true">←</span> VOLTAR AO OPERADOR</button>
+        <div class="flow-section">
+          <div class="flow-section__head">
+            <h3 class="flow-section__title">Tamanho da arena</h3>
+            <p class="flow-section__note">Arenas maiores dão mais experiência, mas os chefes ficam mais resistentes e causam mais dano.</p>
+          </div>
+          <div class="map-size-selection" role="group" aria-label="Tamanho da arena">
+          <button class="map-size-card" type="button" data-map-size-id="small" aria-pressed="false"><strong>Pequeno</strong><span class="map-size-card__dimensions">2200 × 1600</span><span class="map-size-card__multiplier">Experiência e chefes 1×</span></button>
+          <button class="map-size-card is-selected" type="button" data-map-size-id="medium" aria-pressed="true"><strong>Médio</strong><span class="map-size-card__dimensions">2800 × 2000</span><span class="map-size-card__multiplier">Experiência e chefes 1,25×</span></button>
+          <button class="map-size-card" type="button" data-map-size-id="large" aria-pressed="false"><strong>Grande</strong><span class="map-size-card__dimensions">3600 × 2600</span><span class="map-size-card__multiplier">Experiência e chefes 1,5×</span></button>
+          <button class="map-size-card" type="button" data-map-size-id="huge" aria-pressed="false"><strong>Enorme</strong><span class="map-size-card__dimensions">4400 × 3200</span><span class="map-size-card__multiplier">Experiência e chefes 2×</span></button>
+          </div>
         </div>
+        <footer class="flow__actions">
+          <button class="flow-back" type="button" data-screen="character-select-screen"><span aria-hidden="true">←</span> Voltar ao operador</button>
+          <p class="flow__summary" id="selected-map-summary" aria-live="polite">Setor de Contenção, arena média</p>
+          <button class="flow-cta" type="button" data-action="launch-selected-game">Iniciar missão</button>
+        </footer>
       </div>
     </section>
 
-    <section class="screen sub-screen map-size-screen" id="map-size-screen" aria-labelledby="map-size-title" hidden>
-      <div class="panel-content map-size-panel">
-        <p class="eyebrow">CENTRAL DE OPERAÇÕES // ESCALA DA ARENA</p>
-        <h2 class="screen-title" id="map-size-title">DEFINA O TAMANHO DO MAPA</h2>
-        <p class="screen-description">Arenas maiores concedem mais XP, mas os chefes também ficam mais resistentes e causam mais dano.</p>
-        <p class="selected-map-summary" id="selected-map-summary">MAPA SELECIONADO: SETOR DE CONTENÇÃO</p>
-        <div class="map-size-selection">
-          <button class="map-size-card" type="button" data-map-size-id="small" aria-pressed="false"><strong>PEQUENO</strong><span class="map-size-card__multiplier">1×</span><small>XP · Vida dos chefes · Dano dos chefes</small><span class="map-size-card__dimensions">2200 × 1600</span></button>
-          <button class="map-size-card is-selected" type="button" data-map-size-id="medium" aria-pressed="true"><strong>MÉDIO</strong><span class="map-size-card__multiplier">1,25×</span><small>XP · Vida dos chefes · Dano dos chefes</small><span class="map-size-card__dimensions">2800 × 2000</span></button>
-          <button class="map-size-card" type="button" data-map-size-id="large" aria-pressed="false"><strong>GRANDE</strong><span class="map-size-card__multiplier">1,5×</span><small>XP · Vida dos chefes · Dano dos chefes</small><span class="map-size-card__dimensions">3600 × 2600</span></button>
-          <button class="map-size-card" type="button" data-map-size-id="huge" aria-pressed="false"><strong>ENORME</strong><span class="map-size-card__multiplier">2×</span><small>XP · Vida dos chefes · Dano dos chefes</small><span class="map-size-card__dimensions">4400 × 3200</span></button>
-        </div>
-        <div class="map-actions">
-          <button class="menu-button menu-button--primary" type="button" data-action="launch-selected-game"><span>INICIAR MISSÃO</span><span class="menu-button__arrow" aria-hidden="true">↗</span></button>
-          <button class="back-button" type="button" data-screen="map-select-screen"><span aria-hidden="true">←</span> VOLTAR AOS MAPAS</button>
-        </div>
-      </div>
-    </section>
-
-    <section class="screen sub-screen multiplayer-screen" id="multiplayer-screen" aria-labelledby="multiplayer-title" hidden>
-      <div class="panel-content multiplayer-panel">
-        <p class="eyebrow">CONEXÃO DIRETA // SEM SERVIDOR</p>
-        <h2 class="screen-title" id="multiplayer-title">MULTIJOGADOR ONLINE</h2>
-        <p class="screen-description">Dois operadores, cada um no seu computador. Um jogador cria a sala e passa o código de cinco letras; o outro digita o código e a missão está pronta.</p>
+    <section class="screen sub-screen flow-screen multiplayer-screen" id="multiplayer-screen" aria-labelledby="multiplayer-title" hidden>
+      <div class="flow">
+        <header class="flow__header">
+          <h2 class="flow__title" id="multiplayer-title">Jogar online</h2>
+          <p class="flow__lead">Cooperativo para dois jogadores, cada um no seu aparelho. Um cria a sala e passa o código; o outro digita o código e entra.</p>
+        </header>
 
         <div class="multiplayer-step" data-mp-step="choose">
-          <div class="multiplayer-roles">
-            <button class="menu-button menu-button--primary" type="button" data-mp-action="host"><span class="menu-button__index">A</span><span>CRIAR SALA</span><span class="menu-button__arrow" aria-hidden="true">＋</span></button>
-            <button class="menu-button" type="button" data-mp-action="join"><span class="menu-button__index">B</span><span>ENTRAR EM UMA SALA</span><span class="menu-button__arrow" aria-hidden="true">→</span></button>
+          <div class="mp-choices">
+            <button class="mp-choice" type="button" data-mp-action="host">
+              <span class="mp-choice__icon mp-choice__icon--host" aria-hidden="true"></span>
+              <strong>Criar sala</strong>
+              <small>Você recebe um código de cinco letras para passar ao aliado e escolhe o mapa da missão.</small>
+            </button>
+            <button class="mp-choice" type="button" data-mp-action="join">
+              <span class="mp-choice__icon mp-choice__icon--join" aria-hidden="true"></span>
+              <strong>Entrar em uma sala</strong>
+              <small>Digite o código que o anfitrião passou. A conexão acontece sozinha.</small>
+            </button>
           </div>
         </div>
 
         <div class="multiplayer-step" data-mp-step="host" hidden>
-          <div class="multiplayer-room">
-            <span class="multiplayer-room__label">CÓDIGO DA SALA</span>
-            <strong class="multiplayer-room__code" id="mp-room-code" aria-live="polite">·····</strong>
-            <div class="multiplayer-room__actions">
-              <button class="small-action" type="button" data-mp-action="copy-room-link">COPIAR LINK DA SALA</button>
-              <button class="small-action" type="button" data-mp-action="share-room" data-mp-share hidden>COMPARTILHAR</button>
+          <div class="mp-room-card">
+            <h3 class="flow-section__title">Código da sala</h3>
+            <strong class="mp-code" id="mp-room-code" aria-live="polite">·····</strong>
+            <p class="mp-room-card__hint">Passe o código ou o link ao aliado. Quando ele entrar, os dois vão juntos para a sala.</p>
+            <div class="mp-room-card__actions">
+              <button class="flow-cta flow-cta--ghost" type="button" data-mp-action="copy-room-link">Copiar link da sala</button>
+              <button class="flow-cta flow-cta--ghost" type="button" data-mp-action="share-room" data-mp-share hidden>Compartilhar</button>
             </div>
-            <p class="multiplayer-room__hint">Passe o código ou o link ao aliado. A conexão acontece sozinha quando ele entrar.</p>
           </div>
           <details class="multiplayer-manual" id="mp-host-manual">
             <summary>Conectar sem o servidor de salas</summary>
@@ -210,39 +228,42 @@
                 <span>Envie este convite (ou o link dele) ao aliado.</span>
                 <textarea id="mp-invite" rows="2" readonly placeholder="Gerando convite…"></textarea>
                 <div class="multiplayer-inline-actions">
-                  <button class="small-action" type="button" data-mp-action="copy-invite">COPIAR CONVITE</button>
-                  <button class="small-action" type="button" data-mp-action="copy-invite-link">COPIAR LINK DO CONVITE</button>
+                  <button class="mp-small" type="button" data-mp-action="copy-invite">Copiar convite</button>
+                  <button class="mp-small" type="button" data-mp-action="copy-invite-link">Copiar link do convite</button>
                 </div>
               </li>
               <li>
                 <span>Cole aqui a resposta dele. A conexão começa ao colar.</span>
                 <textarea id="mp-answer-input" rows="2" placeholder="SFP2.…"></textarea>
-                <button class="small-action" type="button" data-mp-action="connect">CONECTAR</button>
+                <button class="mp-small" type="button" data-mp-action="connect">Conectar</button>
               </li>
             </ol>
           </details>
         </div>
 
         <div class="multiplayer-step" data-mp-step="join" hidden>
-          <label class="multiplayer-room-input">
-            <span>CÓDIGO DA SALA</span>
-            <input id="mp-room-input" type="text" inputmode="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="K7Q2X">
-          </label>
-          <button class="small-action" type="button" data-mp-action="join-room">ENTRAR NA SALA</button>
+          <div class="mp-room-card">
+            <label class="mp-code-field" for="mp-room-input"><span class="flow-section__title">Código da sala</span></label>
+            <input class="mp-code-input" id="mp-room-input" type="text" inputmode="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="K7Q2X" aria-describedby="mp-room-input-hint">
+            <p class="mp-room-card__hint" id="mp-room-input-hint">Cinco letras ou números. A busca começa assim que o código estiver completo.</p>
+            <div class="mp-room-card__actions">
+              <button class="flow-cta" type="button" data-mp-action="join-room">Entrar na sala</button>
+            </div>
+          </div>
           <details class="multiplayer-manual" id="mp-guest-manual">
             <summary>Recebeu um convite longo (SFP2…)?</summary>
             <ol class="multiplayer-steps">
               <li>
                 <span>Cole o convite. A resposta é gerada ao colar.</span>
                 <textarea id="mp-invite-input" rows="2" placeholder="SFP2.…"></textarea>
-                <button class="small-action" type="button" data-mp-action="answer">GERAR RESPOSTA</button>
+                <button class="mp-small" type="button" data-mp-action="answer">Gerar resposta</button>
               </li>
               <li>
                 <span>Envie esta resposta de volta ao anfitrião.</span>
                 <textarea id="mp-answer" rows="2" readonly placeholder="A resposta aparece aqui."></textarea>
                 <div class="multiplayer-inline-actions">
-                  <button class="small-action" type="button" data-mp-action="copy-answer">COPIAR RESPOSTA</button>
-                  <button class="small-action" type="button" data-mp-action="share-answer" data-mp-share hidden>COMPARTILHAR</button>
+                  <button class="mp-small" type="button" data-mp-action="copy-answer">Copiar resposta</button>
+                  <button class="mp-small" type="button" data-mp-action="share-answer" data-mp-share hidden>Compartilhar</button>
                 </div>
               </li>
             </ol>
@@ -250,31 +271,48 @@
         </div>
 
         <div class="multiplayer-step mp-room" data-mp-step="ready" hidden>
-          <div class="mp-slots">
+          <div class="mp-slots" aria-label="Esquadrão">
             <div class="mp-slot" data-mp-slot="host">
-              <span class="mp-slot__sprite character-card__sprite" aria-hidden="true"></span>
-              <div><small>ANFITRIÃO</small><strong data-mp-slot-name>ESCOLHENDO…</strong><span class="mp-slot__class" data-mp-slot-class></span></div>
+              <span class="mp-slot__sprite op-sprite op-sprite--bust" aria-hidden="true"></span>
+              <div><small>Anfitrião</small><strong data-mp-slot-name>Escolhendo…</strong><span class="mp-slot__class" data-mp-slot-class></span></div>
             </div>
-            <span class="mp-slots__link" aria-hidden="true">⇄</span>
+            <span class="mp-slots__link" aria-hidden="true"></span>
             <div class="mp-slot" data-mp-slot="guest">
-              <span class="mp-slot__sprite character-card__sprite" aria-hidden="true"></span>
-              <div><small>CONVIDADO</small><strong data-mp-slot-name>ESCOLHENDO…</strong><span class="mp-slot__class" data-mp-slot-class></span></div>
+              <span class="mp-slot__sprite op-sprite op-sprite--bust" aria-hidden="true"></span>
+              <div><small>Convidado</small><strong data-mp-slot-name>Escolhendo…</strong><span class="mp-slot__class" data-mp-slot-class></span></div>
             </div>
           </div>
 
-          <h3 class="mp-section-title">ESCOLHA SEU PERSONAGEM</h3>
-          <div class="mp-roster" id="mp-roster"></div>
+          <div class="flow-section">
+            <div class="flow-section__head">
+              <h3 class="flow-section__title">Escolha seu operador</h3>
+              <p class="flow-section__note">No online todos ficam liberados, e os dois podem usar o mesmo.</p>
+            </div>
+            <div class="mp-roster" id="mp-roster"></div>
+          </div>
 
-          <h3 class="mp-section-title">ZONA DE OPERAÇÃO <small data-mp-guest-only>DEFINIDA PELO ANFITRIÃO</small></h3>
-          <div class="mp-maps" id="mp-maps"></div>
-          <div class="mp-sizes" id="mp-sizes"></div>
+          <div class="flow-section">
+            <div class="flow-section__head">
+              <h3 class="flow-section__title">Mapa</h3>
+              <p class="flow-section__note" data-mp-guest-only>O anfitrião escolhe o mapa e o tamanho da arena.</p>
+            </div>
+            <div class="mp-maps map-selection" id="mp-maps"></div>
+          </div>
 
-          <button class="menu-button menu-button--primary multiplayer-launch" type="button" data-mp-action="launch" data-mp-host-only disabled><span class="menu-button__index">GO</span><span>INICIAR MISSÃO</span><span class="menu-button__arrow" aria-hidden="true">↗</span></button>
-          <p class="multiplayer-waiting" id="mp-waiting"></p>
+          <div class="flow-section">
+            <div class="flow-section__head"><h3 class="flow-section__title">Tamanho da arena</h3></div>
+            <div class="mp-sizes map-size-selection" id="mp-sizes"></div>
+          </div>
         </div>
 
-        <p class="multiplayer-status" id="mp-status" role="status" aria-live="polite"></p>
-        <button class="back-button" type="button" data-mp-action="leave"><span aria-hidden="true">←</span> VOLTAR AO MENU</button>
+        <footer class="flow__actions mp-actions">
+          <button class="flow-back" type="button" data-mp-action="leave"><span aria-hidden="true">←</span> Voltar ao menu</button>
+          <div class="mp-actions__text">
+            <p class="multiplayer-waiting" id="mp-waiting"></p>
+            <p class="multiplayer-status" id="mp-status" role="status" aria-live="polite"></p>
+          </div>
+          <button class="flow-cta multiplayer-launch" type="button" data-mp-action="launch" data-mp-host-only disabled>Iniciar missão</button>
+        </footer>
       </div>
     </section>
 

@@ -79,17 +79,15 @@ export class MainMenu {
       return;
     }
 
+    // Sorteia um mapa diferente do atual e só marca a escolha; o jogador ainda
+    // confere o tamanho da arena antes de iniciar.
     if (actionButton?.dataset.action === "choose-random-map") {
-      this.#selectedMapId = MAPS[Math.floor(Math.random() * MAPS.length)].id;
+      const others = MAPS.filter((map) => map.id !== this.#selectedMapId);
+      this.#selectedMapId = others[Math.floor(Math.random() * others.length)].id;
       this.#renderMapSelection();
-      this.#renderMapSizeSelection();
-      this.#screenManager.show("map-size-screen");
-      return;
-    }
-
-    if (actionButton?.dataset.action === "continue-map-selection") {
-      this.#renderMapSizeSelection();
-      this.#screenManager.show("map-size-screen");
+      const card = document.querySelector(`[data-map-id="${this.#selectedMapId}"]`);
+      card?.classList.remove("is-drawn"); void card?.offsetWidth; card?.classList.add("is-drawn");
+      card?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
       return;
     }
 
@@ -127,7 +125,6 @@ export class MainMenu {
       if (screenButton.dataset.screen === "main-menu") this.#refreshArchives();
       if (screenButton.dataset.screen === "character-select-screen") this.#renderCharacterSelection();
       if (screenButton.dataset.screen === "map-select-screen") this.#renderMapSelection();
-      if (screenButton.dataset.screen === "map-size-screen") this.#renderMapSizeSelection();
       this.#screenManager.show(screenButton.dataset.screen);
       return;
     }
@@ -197,7 +194,8 @@ export class MainMenu {
       const status = button.querySelector(".character-card__status");
       const selection = button.querySelector(".character-card__selection");
       if (status) status.textContent = isUnlocked ? "DESBLOQUEADO" : "ACESSO RESTRITO";
-      if (selection) selection.textContent = isSelected ? "SELECIONADO" : isUnlocked ? "SELECIONAR" : button.dataset.unlockLabel ?? "ACESSO RESTRITO";
+      // Liberado mostra a classe; bloqueado mostra como liberar.
+      if (selection) selection.textContent = isUnlocked ? button.dataset.classLabel ?? "" : button.dataset.unlockLabel ?? "Bloqueado";
     }
     if (startButton) startButton.disabled = !profile.unlockedCharacters.includes(profile.selectedCharacter);
     const selectedOperator = OPERATORS.find((operator) => operator.id === profile.selectedCharacter);
@@ -205,19 +203,22 @@ export class MainMenu {
     else this.#operatorSheet?.clear();
   }
 
+  // Mapa e tamanho ficam na mesma tela ("Escolha a missão").
   #renderMapSelection() {
-    for (const button of document.querySelectorAll("[data-map-id]")) {
+    for (const button of document.querySelectorAll("#map-select-screen [data-map-id]")) {
       const selected = button.dataset.mapId === this.#selectedMapId;
       button.classList.toggle("is-selected", selected);
       button.setAttribute("aria-pressed", String(selected));
     }
+    this.#renderMapSizeSelection();
   }
 
   #renderMapSizeSelection() {
     const selectedMap = MAPS.find((map) => map.id === this.#selectedMapId);
     const summary = document.querySelector("#selected-map-summary");
-    if (summary && selectedMap) summary.textContent = "MAPA SELECIONADO: " + selectedMap.name.toLocaleUpperCase("pt-BR");
-    for (const button of document.querySelectorAll("[data-map-size-id]")) {
+    const arena = { small: "pequena", medium: "média", large: "grande", huge: "enorme" }[this.#selectedMapSizeId] ?? "média";
+    if (summary && selectedMap) summary.textContent = `${selectedMap.name}, arena ${arena}`;
+    for (const button of document.querySelectorAll("#map-select-screen [data-map-size-id]")) {
       const selected = button.dataset.mapSizeId === this.#selectedMapSizeId;
       button.classList.toggle("is-selected", selected);
       button.setAttribute("aria-pressed", String(selected));

@@ -89,10 +89,11 @@ function renderOperator(operator) {
   const header = createElement("header", "operator-sheet__header");
   const portrait = createElement("span", "operator-sheet__portrait");
   portrait.setAttribute("aria-hidden", "true");
+  portrait.append(createElement("span", `op-sprite op-sprite--bust op-sprite--${operator.id}`));
   const identity = createElement("div", "operator-sheet__identity");
   identity.append(
     createElement("h2", "operator-sheet__name", operator.name),
-    createElement("p", "operator-sheet__class", `CLASSE // ${operator.className}`),
+    createElement("p", "operator-sheet__class", operator.className),
     createElement("p", "operator-sheet__summary", operator.summary),
   );
   header.append(portrait, identity);
@@ -124,34 +125,52 @@ function renderOperator(operator) {
   return article;
 }
 
+// Vitrine do operador na seleção: sprite grande animado sobre uma plataforma,
+// identidade, atributos, arma e o mapa de teclas das habilidades.
 function renderPreview(operator) {
-  const preview = createElement("section", `operator-sheet-preview operator-sheet-preview--${operator.id}`);
+  const preview = createElement("section", `operator-showcase operator-showcase--${operator.id}`);
   preview.setAttribute("aria-label", `Resumo de ${operator.name}`);
 
-  const portrait = createElement("span", "operator-sheet-preview__portrait");
-  portrait.setAttribute("aria-hidden", "true");
+  const stage = createElement("div", "operator-showcase__stage");
+  stage.setAttribute("aria-hidden", "true");
+  stage.append(createElement("span", `operator-showcase__sprite op-sprite op-sprite--${operator.id} op-sprite--idle`));
 
-  const identity = createElement("div", "operator-sheet-preview__identity");
-  identity.append(
-    createElement("strong", "operator-sheet-preview__name", operator.name),
-    createElement("span", "operator-sheet-preview__class", `CLASSE // ${operator.className}`),
-    createElement("p", "operator-sheet-preview__summary", operator.summary),
+  const info = createElement("div", "operator-showcase__info");
+  info.append(
+    createElement("h3", "operator-showcase__name", operator.name),
+    createElement("p", "operator-showcase__class", operator.className),
+    createElement("p", "operator-showcase__summary", operator.summary),
   );
 
-  const quickStats = createElement("div", "operator-sheet-preview__stats");
-  for (const item of operator.previewStats) {
-    const stat = createElement("div", "operator-sheet-preview__stat");
-    stat.append(
-      createElement("span", "", item.label),
-      createElement("strong", "", item.value),
-    );
-    quickStats.append(stat);
+  const stats = createElement("dl", "operator-showcase__stats");
+  for (const item of operator.previewStats.filter((entry) => entry.label !== "Arma")) {
+    const stat = createElement("div", "operator-showcase__stat");
+    stat.append(createElement("dt", "", item.label), createElement("dd", "", item.value));
+    stats.append(stat);
   }
 
-  const button = createElement("button", "operator-sheet-preview__button", "VER MAIS");
+  const weapon = createElement("div", "operator-showcase__weapon");
+  weapon.append(
+    createElement("h4", "operator-showcase__label", "Arma"),
+    createElement("strong", "", operator.weapon.name),
+    createElement("p", "", operator.weapon.description),
+  );
+
+  const keys = createElement("div", "operator-showcase__abilities");
+  keys.append(createElement("h4", "operator-showcase__label", "Habilidades"));
+  const list = createElement("ul", "operator-showcase__keys");
+  for (const ability of [...operator.abilities, operator.ultimate]) {
+    const item = createElement("li", ability === operator.ultimate ? "is-ultimate" : "");
+    item.append(createElement("kbd", "", ability.key), createElement("span", "", ability.name));
+    list.append(item);
+  }
+  keys.append(list);
+
+  const button = createElement("button", "operator-sheet-preview__button operator-showcase__more", "Ver ficha completa");
   button.type = "button";
   button.setAttribute("aria-haspopup", "dialog");
-  preview.append(portrait, identity, quickStats, button);
+  info.append(stats, weapon, keys, button);
+  preview.append(stage, info);
   return { preview, button };
 }
 
@@ -159,8 +178,8 @@ function buildDialog(operator) {
   const dialog = createElement("dialog", "operator-sheet-dialog");
   dialog.setAttribute("aria-label", `Ficha completa de ${operator.name}`);
   const dialogHeader = createElement("header", "operator-sheet-dialog__header");
-  const title = createElement("span", "operator-sheet-dialog__eyebrow", "ARQUIVO DE OPERADOR // FICHA TÉCNICA");
-  const closeButton = createElement("button", "operator-sheet-dialog__close", "FECHAR");
+  const title = createElement("span", "operator-sheet-dialog__eyebrow", "Ficha completa");
+  const closeButton = createElement("button", "operator-sheet-dialog__close", "Fechar");
   closeButton.type = "button";
   closeButton.setAttribute("aria-label", "Fechar ficha do operador");
   closeButton.addEventListener("click", () => dialog.close());

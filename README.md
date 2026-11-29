@@ -79,9 +79,11 @@ Acesse `http://localhost:8000`.
 │       ├── MainMenu.js
 │       ├── MenuBackdrop.js
 │       ├── PixelLogo.js
+│       ├── stickyActions.js
 │       ├── ScreenManager.js
 │       └── StartupScreen.js
 └── styles/
+    ├── flow.css
     ├── home.css
     ├── main.css
     ├── menu.css
@@ -111,8 +113,9 @@ Acesse `http://localhost:8000`.
 ## Fluxo atual
 
 - **Tela inicial:** logotipo em pixel art desenhado por código e, ao fundo, um dos mapas do jogo em "modo demonstração": a câmera passeia pelo cenário enquanto meteoros caem e explodem no chão. O mapa muda a cada visita ao menu, o fundo para durante a partida e fica parado com "reduzir movimento".
-- **Jogar:** abre a seleção de operadores antes da partida.
+- **Jogar:** duas etapas. Em "Escolha seu operador", a lista fica à esquerda (bloqueados aparecem como silhueta, com o que fazer para liberar) e a vitrine à direita mostra o operador animado, atributos, arma e teclas das habilidades, com a ficha completa a um clique. Em "Escolha a missão", mapa e tamanho da arena ficam na mesma tela, com opção de sortear o mapa. A barra com "Iniciar missão" gruda no rodapé em telas pequenas.
 - **Como jogar:** objetivo, controles, experiência, chefes, pontuação e fim de jogo.
+- **Jogar online:** criar ou entrar em sala; o código aparece em blocos grandes, fáceis de ditar. No lobby, as vagas do esquadrão mostram quem escolheu o quê ("Você" e "Aliado") e o mapa usa os mesmos cartões do modo solo.
 - **Personagens:** o operador inicial começa desbloqueado; a seleção é salva no perfil. O operador usa spritesheet pixel art com animações direcionais de idle e corrida; os quadros de combate, dano e morte ficam disponíveis para as próximas etapas.
 - **Arsenal:** fica bloqueado até que uma arma seja registrada como desbloqueada.
 - **Índice de inimigos:** fica bloqueado até que o jogador derrote e registre seu primeiro inimigo. Itens bloqueados mostram no menu o que fazer para liberá-los.

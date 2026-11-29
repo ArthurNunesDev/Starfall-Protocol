@@ -71,6 +71,7 @@ export class MultiplayerController {
       description: this.#elements.deathDescription?.textContent ?? "",
     };
     this.#buildRoom();
+    this.#renderRoomCode("·····");
     document.addEventListener("click", this.#handleClick);
     // Colar um código já dispara a próxima etapa, sem precisar clicar.
     this.#elements.answerInput?.addEventListener("input", () => this.#autoRun(this.#elements.answerInput, () => this.#connectToGuest()));
@@ -195,7 +196,7 @@ export class MultiplayerController {
     this.#showStep("host");
     const code = createRoomCode();
     this.#roomCode = code;
-    if (this.#elements.roomCode) this.#elements.roomCode.textContent = code;
+    this.#renderRoomCode(code);
     this.#setStatus("Preparando a sala…");
     const invite = await link.createInvite();
     if (this.#link !== link) return;
@@ -478,7 +479,7 @@ export class MultiplayerController {
         if (field) field.value = "";
       }
     }
-    if (this.#elements.roomCode) this.#elements.roomCode.textContent = "·····";
+    this.#renderRoomCode("·····");
     for (const manual of [this.#elements.hostManual, this.#elements.guestManual]) if (manual) manual.open = false;
     if (!keepStatus) this.#setStatus("");
     this.#applyRoleLayout();
@@ -503,19 +504,18 @@ export class MultiplayerController {
     if (roster) {
       roster.replaceChildren(...MULTIPLAYER_ROSTER.map((entry) => {
         const card = document.createElement("article");
-        card.className = "mp-card" + (entry.exclusive ? " mp-card--exclusive" : "");
+        card.className = `mp-card mp-card--${entry.id}` + (entry.exclusive ? " mp-card--exclusive" : "");
         card.dataset.mpCard = entry.id;
         card.innerHTML = `
-          <span class="mp-card__tag">${entry.exclusive ? "EXCLUSIVO ONLINE" : "OPERADOR"}</span>
-          <span class="mp-card__badges"><i class="mp-badge mp-badge--you">VOCÊ</i><i class="mp-badge mp-badge--ally">ALIADO</i></span>
-          <span class="character-card__sprite ${entry.sprite ? `character-card__sprite--${entry.sprite}` : ""}" aria-hidden="true"></span>
+          <span class="mp-card__badges"><i class="mp-badge mp-badge--you">Você</i><i class="mp-badge mp-badge--ally">Aliado</i></span>
+          <span class="mp-card__stage" aria-hidden="true"><span class="mp-card__sprite op-sprite op-sprite--${entry.id}"></span></span>
           <strong></strong><small></small>
           <span class="mp-card__actions">
-            <button class="small-action mp-card__pick" type="button" data-mp-pick="${entry.id}">SELECIONAR</button>
-            <button class="small-action" type="button" data-mp-sheet="${entry.id}">VER FICHA</button>
+            <button class="mp-small mp-card__pick" type="button" data-mp-pick="${entry.id}">Escolher</button>
+            <button class="flow-link" type="button" data-mp-sheet="${entry.id}">Ver ficha</button>
           </span>`;
-        card.querySelector("strong").textContent = entry.operator.name.toLocaleUpperCase("pt-BR");
-        card.querySelector("small").textContent = entry.operator.className.toLocaleUpperCase("pt-BR");
+        card.querySelector("strong").textContent = entry.operator.name;
+        card.querySelector("small").textContent = entry.exclusive ? "Exclusivo do online" : entry.operator.className;
         return card;
       }));
     }
@@ -524,10 +524,11 @@ export class MultiplayerController {
       maps.replaceChildren(...MAPS.map((map) => {
         const button = document.createElement("button");
         button.type = "button";
-        button.className = "mp-map";
+        button.className = "map-card mp-map";
         button.dataset.mpMap = map.id;
-        button.innerHTML = `<span class="map-card__visual map-card__visual--${visual[map.theme] ?? "station"}"></span><strong></strong>`;
-        button.querySelector("strong").textContent = map.name.toLocaleUpperCase("pt-BR");
+        button.innerHTML = `<span class="map-card__visual map-card__visual--${visual[map.theme] ?? "station"}" aria-hidden="true"></span><span class="map-card__text"><strong></strong><small></small></span>`;
+        button.querySelector("strong").textContent = map.name;
+        button.querySelector("small").textContent = map.subtitle;
         return button;
       }));
     }
@@ -535,14 +536,28 @@ export class MultiplayerController {
       sizes.replaceChildren(...MAP_SIZES.map((size) => {
         const button = document.createElement("button");
         button.type = "button";
-        button.className = "mp-size";
+        button.className = "map-size-card mp-size";
         button.dataset.mpSize = size.id;
-        button.innerHTML = "<strong></strong><small></small>";
-        button.querySelector("strong").textContent = size.name.toLocaleUpperCase("pt-BR");
-        button.querySelector("small").textContent = `${size.width} × ${size.height} · ${String(size.multiplier).replace(".", ",")}×`;
+        button.innerHTML = '<strong></strong><span class="map-size-card__dimensions"></span><span class="map-size-card__multiplier"></span>';
+        button.querySelector("strong").textContent = size.name;
+        button.querySelector(".map-size-card__dimensions").textContent = `${size.width} × ${size.height}`;
+        button.querySelector(".map-size-card__multiplier").textContent = `Experiência e chefes ${String(size.multiplier).replace(".", ",")}×`;
         return button;
       }));
     }
+  }
+
+  // Mostra o código da sala letra por letra (cada uma num "bloco").
+  #renderRoomCode(code) {
+    const target = this.#elements.roomCode;
+    if (!target) return;
+    target.setAttribute("aria-label", code && !code.includes("·") ? `Código da sala: ${code.split("").join(" ")}` : "Gerando código");
+    target.replaceChildren(...[...(code || "·····")].map((char) => {
+      const tile = document.createElement("span");
+      tile.className = "mp-code__char";
+      tile.textContent = char;
+      return tile;
+    }));
   }
 
   #pick(id) {
@@ -571,9 +586,10 @@ export class MultiplayerController {
       if (!slot) continue;
       const entry = findRosterEntry(pick);
       const sprite = slot.querySelector(".mp-slot__sprite");
-      sprite.className = "mp-slot__sprite character-card__sprite" + (entry?.sprite ? ` character-card__sprite--${entry.sprite}` : "");
+      sprite.className = "mp-slot__sprite op-sprite op-sprite--bust" + (entry ? ` op-sprite--${entry.id}` : "");
       sprite.classList.toggle("is-empty", !entry);
-      slot.querySelector("[data-mp-slot-name]").textContent = entry ? entry.operator.name.toLocaleUpperCase("pt-BR") : "ESCOLHENDO…";
+      slot.className = "mp-slot" + (entry ? ` mp-slot--${entry.id}` : "");
+      slot.querySelector("[data-mp-slot-name]").textContent = entry ? entry.operator.name : "Escolhendo…";
       slot.querySelector("[data-mp-slot-class]").textContent = entry ? entry.operator.className : "";
       slot.classList.toggle("is-you", (slotName === "host") === (this.#role !== "guest"));
     }
@@ -582,7 +598,7 @@ export class MultiplayerController {
       card.classList.toggle("is-mine", id === this.#myPick);
       card.classList.toggle("is-ally", id === this.#allyPick);
       const button = card.querySelector("[data-mp-pick]");
-      if (button) button.textContent = id === this.#myPick ? "SELECIONADO" : "SELECIONAR";
+      if (button) button.textContent = id === this.#myPick ? "Escolhido" : "Escolher";
     }
     const isHost = this.#role !== "guest";
     for (const button of document.querySelectorAll("[data-mp-map]")) {

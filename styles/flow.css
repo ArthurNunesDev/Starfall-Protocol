@@ -1,0 +1,258 @@
+/* Telas de preparação (operador e missão) e componentes reaproveitados pelo
+   multijogador. Mesma linguagem da tela inicial: texto direto, cursor de brasa
+   para o que está escolhido, faixa em degraus na cor da nebulosa e bordas em
+   "pixel" (sombras deslocadas que deixam os cantos vazados). */
+
+/* A página rola no corpo; "clip" corta sobras sem virar área de rolagem, o que
+   permite a barra de ações grudar no rodapé da janela. */
+.app-shell { overflow: clip; }
+
+/* ---------- Sprite de operador (folha 896 × 512, células de 64 px) ---------- */
+.op-sprite {
+  --s: 1;
+  display: block; width: calc(64px * var(--s)); height: calc(64px * var(--s)); flex: none;
+  background: url("../assets/sprites/soldier.webp") no-repeat;
+  background-size: calc(896px * var(--s)) calc(512px * var(--s));
+  background-position: 0 calc(-256px * var(--s));
+  image-rendering: pixelated;
+}
+.op-sprite--idle { animation: op-idle .84s steps(6) infinite; }
+/* Recorte em "busto": o boneco ocupa só o centro da célula, então a lista mostra
+   a célula em dobro e corta as bordas vazias. */
+.op-sprite--bust { --s: 1.5; width: 64px; height: 64px; background-position: -16px -396px; }
+@keyframes op-idle { from { background-position-x: 0; } to { background-position-x: calc(-384px * var(--s)); } }
+/* Até as folhas próprias chegarem, cada operador é uma variação de cor. */
+.op-sprite--operator-02 { filter: sepia(.7) saturate(1.8) hue-rotate(350deg); }
+.op-sprite--operator-03 { filter: hue-rotate(55deg) saturate(1.3); }
+.op-sprite--operator-04 { filter: hue-rotate(125deg) saturate(1.4); }
+[class*="--operator-01"] { --op-color: #69e5f5; }
+[class*="--operator-02"] { --op-color: #ffb14d; }
+[class*="--operator-03"] { --op-color: #a58bff; }
+[class*="--operator-04"] { --op-color: #65ead8; }
+
+/* Seta de brasa (3 × 5 pixels), a mesma do menu principal. */
+.pixel-cursor, .roster-item__cursor, .map-card__text strong::before, .map-size-card strong::before {
+  --c1: var(--ember); --c2: var(--ember-deep);
+}
+.roster-item__cursor { position: relative; width: 9px; height: 15px; opacity: 0; }
+.roster-item__cursor::before, .map-card__text strong::before, .map-size-card strong::before {
+  position: absolute; top: 0; left: 0; width: 3px; height: 3px; content: ""; background: var(--c2);
+  box-shadow: 0 3px var(--c1), 3px 3px var(--c1), 0 6px var(--c1), 3px 6px #ffd9a0, 6px 6px #fff4dc, 0 9px var(--c1), 3px 9px var(--c1), 0 12px var(--c2);
+}
+
+/* ---------- Estrutura das telas ---------- */
+.screen.flow-screen { display: block; min-height: 0; overflow: visible; padding: clamp(22px, 4.5vh, 44px) clamp(20px, 5vw, 72px) 0; }
+.flow { width: min(100%, 1180px); margin: 0 auto; animation: home-arrive .45s ease both; }
+.flow__header { margin-bottom: clamp(18px, 3.5vh, 30px); }
+.flow-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; margin: 0 0 10px; padding: 0; list-style: none; color: var(--ink-muted); font-size: .95rem; font-weight: 600; }
+.flow-steps li { display: inline-flex; align-items: center; }
+.flow-steps li + li::before { width: 6px; height: 6px; margin: 0 14px; content: ""; border-top: 2px solid #4d5a76; border-right: 2px solid #4d5a76; transform: rotate(45deg); }
+.flow-steps .is-current { color: var(--starlight); }
+.flow-steps .is-current::after { width: 6px; height: 6px; margin-left: 8px; content: ""; background: var(--ember); box-shadow: 0 0 8px rgba(255, 177, 92, .6); }
+.flow-steps button { padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: rgba(127, 143, 171, .4); text-underline-offset: 4px; }
+.flow-steps button:hover { color: var(--starlight); }
+.flow__title { margin: 0; color: var(--starlight); font-family: "Barlow Condensed", "Rajdhani", sans-serif; font-size: clamp(2.2rem, 4.2vw, 3.3rem); font-weight: 700; line-height: 1.05; letter-spacing: .005em; }
+.flow__lead { max-width: 60ch; margin: 10px 0 0; color: var(--ink-soft); font-size: 1.05rem; line-height: 1.5; }
+
+.flow-section + .flow-section { margin-top: clamp(20px, 3.5vh, 30px); }
+.flow-section__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; margin-bottom: 12px; }
+.flow-section__title { margin: 0; color: var(--starlight); font-family: "Barlow Condensed", "Rajdhani", sans-serif; font-size: 1.45rem; font-weight: 600; line-height: 1.2; }
+.flow-section__note { margin: 0; color: var(--ink-muted); font-size: .95rem; }
+.flow-link {
+  padding: 2px 0; border: 0; background: none; color: var(--color-cyan-bright); font: 600 .98rem "Rajdhani", sans-serif; cursor: pointer;
+  text-decoration: underline; text-decoration-color: rgba(164, 245, 255, .35); text-underline-offset: 4px;
+}
+.flow-link:hover { color: #fff; text-decoration-color: currentColor; }
+
+/* Barra de ações: gruda no rodapé da janela quando a tela é mais alta que ela. */
+.flow__actions {
+  position: sticky; z-index: 3; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px;
+  margin-top: clamp(20px, 3.5vh, 30px); padding: 16px 0 clamp(16px, 3vh, 28px);
+  border-top: 1px solid rgba(232, 247, 255, .08);
+}
+/* Só ganha fundo quando está grudada sobre o conteúdo (ver stickyActions.js). */
+.flow__actions.is-stuck { background: linear-gradient(180deg, rgba(7, 10, 24, .7), rgba(7, 10, 24, .96) 40%); }
+.flow__summary { flex: 1; margin: 0; color: var(--ink-soft); font-size: 1rem; font-weight: 500; text-align: right; }
+.flow-back {
+  display: inline-flex; align-items: center; gap: 10px; padding: 8px 2px; border: 0; background: none;
+  color: var(--ink-soft); font: 600 1rem "Rajdhani", sans-serif; cursor: pointer;
+}
+.flow-back span { color: var(--color-cyan); font-size: 1.15rem; }
+.flow-back:hover { color: var(--starlight); }
+
+/* Botão principal: brasa, cantos vazados e relevo embaixo, como um botão de fliperama. */
+.flow-cta {
+  display: inline-flex; align-items: center; justify-content: center; gap: 14px; min-height: 50px; margin: 3px; padding: 0 26px 3px; white-space: nowrap;
+  border: 0; background: var(--ember); color: #1d0e04; cursor: pointer;
+  font: 700 1.3rem/1 "Barlow Condensed", "Rajdhani", sans-serif; letter-spacing: .02em;
+  box-shadow: 0 -3px var(--ember), 0 3px var(--ember-deep), -3px 0 var(--ember), 3px 0 var(--ember), inset 0 -4px var(--ember-deep), inset 0 3px #ffd6a3;
+  transition: background .12s ease, transform .08s ease;
+}
+.flow-cta::after {
+  width: 3px; height: 3px; margin-right: 6px; content: ""; background: currentColor; transform: translateY(-6px);
+  box-shadow: 0 3px, 3px 3px, 0 6px, 3px 6px, 6px 6px, 0 9px, 3px 9px, 0 12px;
+}
+.flow-cta:hover:not(:disabled) { background: #ffc583; box-shadow: 0 -3px #ffc583, 0 3px var(--ember-deep), -3px 0 #ffc583, 3px 0 #ffc583, inset 0 -4px var(--ember-deep), inset 0 3px #ffe2bf; }
+.flow-cta:active:not(:disabled) { transform: translateY(2px); }
+.flow-cta:focus-visible { outline: 2px solid var(--starlight); outline-offset: 7px; }
+.flow-cta:disabled { background: #2c3550; color: #75839f; cursor: not-allowed; box-shadow: 0 -3px #2c3550, 0 3px #222a40, -3px 0 #2c3550, 3px 0 #2c3550, inset 0 -4px #222a40; }
+.flow-cta--ghost { background: transparent; color: var(--starlight); box-shadow: 0 -2px rgba(232, 247, 255, .35), 0 2px rgba(232, 247, 255, .35), -2px 0 rgba(232, 247, 255, .35), 2px 0 rgba(232, 247, 255, .35); }
+.flow-cta--ghost::after { display: none; }
+.flow-cta--ghost:hover:not(:disabled) { background: rgba(43, 28, 85, .7); box-shadow: 0 -2px var(--starlight), 0 2px var(--starlight), -2px 0 var(--starlight), 2px 0 var(--starlight); }
+
+/* Borda em pixel reaproveitada por cartões escolhíveis. */
+.pixel-frame { --frame: rgba(232, 247, 255, .12); box-shadow: 0 -2px var(--frame), 0 2px var(--frame), -2px 0 var(--frame), 2px 0 var(--frame); }
+
+/* ---------- Escolha do operador ---------- */
+.operator-picker { display: grid; grid-template-columns: minmax(260px, 320px) minmax(0, 1fr); gap: clamp(18px, 3vw, 36px); align-items: start; }
+.operator-roster { display: grid; gap: 4px; }
+.roster-item {
+  display: grid; grid-template-columns: 9px 64px minmax(0, 1fr); align-items: center; gap: 12px;
+  padding: 4px 14px 4px 8px; border: 0; background: none; color: #c3cfe2; text-align: left; cursor: pointer;
+}
+.roster-item__text { display: grid; gap: 1px; min-width: 0; }
+.roster-item strong { font-family: "Barlow Condensed", "Rajdhani", sans-serif; font-size: 1.45rem; font-weight: 600; line-height: 1.1; }
+.roster-item small { color: var(--ink-muted); font-size: .9rem; font-weight: 500; line-height: 1.3; }
+.roster-item:hover:not(:disabled), .roster-item:focus-visible { background: linear-gradient(90deg, rgba(43, 28, 85, .5) 0 62%, rgba(43, 28, 85, .28) 62% 80%, transparent 80%); outline: none; }
+.roster-item:focus-visible { box-shadow: inset 0 0 0 2px rgba(164, 245, 255, .55); }
+.roster-item.is-selected { background: linear-gradient(90deg, rgba(43, 28, 85, .85) 0 62%, rgba(43, 28, 85, .5) 62% 80%, rgba(43, 28, 85, .22) 80% 92%, transparent 92%); color: #fff; }
+.roster-item.is-selected .roster-item__cursor { opacity: 1; }
+.roster-item.is-selected small { color: #d0dbec; }
+.roster-item:disabled { cursor: not-allowed; }
+.roster-item.character-card--locked strong { color: #5a6683; }
+.roster-item.character-card--locked small { color: #b48a60; }
+/* Bloqueado aparece só como silhueta. */
+.roster-item.character-card--locked .roster-item__sprite { filter: brightness(0) drop-shadow(1px 0 0 rgba(232, 247, 255, .28)) drop-shadow(-1px 0 0 rgba(232, 247, 255, .28)); opacity: .9; }
+
+/* Vitrine do operador escolhido */
+.operator-sheet-host { margin: 0; }
+.operator-showcase {
+  display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 8px clamp(18px, 3vw, 34px);
+  padding: clamp(16px, 2.5vw, 26px); background: linear-gradient(160deg, rgba(20, 50, 74, .42), rgba(7, 10, 24, .7) 70%);
+  box-shadow: 0 -2px rgba(232, 247, 255, .08), 0 2px rgba(232, 247, 255, .08), -2px 0 rgba(232, 247, 255, .08), 2px 0 rgba(232, 247, 255, .08);
+}
+.operator-showcase__stage {
+  position: relative; display: grid; min-height: 290px; place-items: end center; overflow: hidden;
+  background: radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--op-color) 22%, transparent), transparent 60%);
+}
+/* Plataforma em degraus de pixel sob os pés do operador. */
+.operator-showcase__stage::before {
+  position: absolute; bottom: 34px; left: 50%; width: 196px; height: 30px; content: ""; transform: translateX(-50%);
+  background: linear-gradient(180deg, var(--op-color) 0 3px, #1d4360 3px 12px, #0f2436 12px);
+  clip-path: polygon(14% 0, 86% 0, 86% 22%, 95% 22%, 95% 48%, 100% 48%, 100% 74%, 94% 74%, 94% 100%, 6% 100%, 6% 74%, 0 74%, 0 48%, 5% 48%, 5% 22%, 14% 22%);
+  opacity: .9;
+}
+.operator-showcase__sprite { --s: 4; position: relative; z-index: 1; margin-bottom: -14px; filter: drop-shadow(0 0 14px color-mix(in srgb, var(--op-color) 45%, transparent)); }
+.operator-showcase__sprite.op-sprite--operator-02 { filter: sepia(.7) saturate(1.8) hue-rotate(350deg) drop-shadow(0 0 14px rgba(255, 177, 77, .4)); }
+.operator-showcase__sprite.op-sprite--operator-03 { filter: hue-rotate(55deg) saturate(1.3) drop-shadow(0 0 14px rgba(165, 139, 255, .4)); }
+.operator-showcase__sprite.op-sprite--operator-04 { filter: hue-rotate(125deg) saturate(1.4) drop-shadow(0 0 14px rgba(101, 234, 216, .4)); }
+.operator-showcase__info { min-width: 0; text-align: left; }
+.operator-showcase__name { margin: 0; color: var(--starlight); font-family: "Barlow Condensed", "Rajdhani", sans-serif; font-size: clamp(2rem, 3.4vw, 2.7rem); font-weight: 700; line-height: 1; }
+.operator-showcase__class { margin: 6px 0 0; color: var(--op-color); font-size: 1.05rem; font-weight: 600; }
+.operator-showcase__summary { max-width: 56ch; margin: 10px 0 0; color: var(--ink-soft); font-size: 1rem; line-height: 1.5; }
+.operator-showcase__stats { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 18px 0 0; padding: 14px 0; border-top: 1px solid rgba(232, 247, 255, .08); border-bottom: 1px solid rgba(232, 247, 255, .08); }
+.operator-showcase__stat dt { color: var(--ink-muted); font-size: .88rem; font-weight: 500; }
+.operator-showcase__stat dd { margin: 2px 0 0; color: var(--starlight); font-family: "Barlow Condensed", "Rajdhani", sans-serif; font-size: 1.4rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.operator-showcase__label { margin: 0 0 4px; color: var(--ink-muted); font-size: .88rem; font-weight: 600; }
+.operator-showcase__weapon { margin-top: 14px; }
+.operator-showcase__weapon strong { color: var(--starlight); font-size: 1.08rem; }
+.operator-showcase__weapon p { max-width: 56ch; margin: 2px 0 0; color: var(--ink-soft); font-size: .95rem; line-height: 1.45; }
+.operator-showcase__abilities { margin-top: 14px; }
+.operator-showcase__keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 18px; margin: 0; padding: 0; list-style: none; }
+.operator-showcase__keys li { display: flex; align-items: center; gap: 9px; color: #d3deee; font-size: .97rem; font-weight: 500; }
+.operator-showcase__keys kbd { margin: 0; }
+.operator-showcase__keys .is-ultimate kbd { border-color: rgba(255, 177, 92, .55); color: var(--ember); }
+/* "Ver ficha completa" vira um link de texto (substitui o estilo antigo de botão). */
+.operator-showcase .operator-showcase__more {
+  min-height: 0; margin-top: 16px; padding: 2px 0; border: 0; background: none; color: var(--color-cyan-bright);
+  font: 600 .98rem "Rajdhani", sans-serif; letter-spacing: 0; text-decoration: underline; text-decoration-color: rgba(164, 245, 255, .35); text-underline-offset: 4px;
+}
+.operator-showcase .operator-showcase__more:hover { background: none; color: #fff; }
+
+/* ---------- Escolha da missão: mapa e tamanho ---------- */
+.map-selection { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.map-card {
+  --frame: rgba(232, 247, 255, .12);
+  position: relative; display: block; min-width: 0; aspect-ratio: 672 / 250; margin: 2px; padding: 0; overflow: hidden;
+  border: 0; background: #0b1220; color: var(--starlight); text-align: left; cursor: pointer;
+  box-shadow: 0 -2px var(--frame), 0 2px var(--frame), -2px 0 var(--frame), 2px 0 var(--frame);
+}
+.map-card .map-card__visual {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border: 0;
+  background-size: cover; background-position: center; image-rendering: pixelated; transition: transform .35s ease;
+}
+.map-card__text {
+  position: relative; display: flex; height: 100%; flex-direction: column; justify-content: flex-end; gap: 1px; padding: 12px 14px;
+  background: linear-gradient(0deg, rgba(7, 10, 24, .94), rgba(7, 10, 24, .55) 46%, rgba(7, 10, 24, 0) 76%);
+}
+.map-card__text strong { position: relative; font-family: "Barlow Condensed", "Rajdhani", sans-serif; font-size: 1.3rem; font-weight: 600; line-height: 1.15; transition: padding .12s steps(2); }
+.map-card__text small { color: var(--ink-soft); font-size: .88rem; line-height: 1.3; }
+.map-card__text strong::before, .map-size-card strong::before { top: calc(50% - 7px); opacity: 0; }
+.map-card:hover { --frame: rgba(232, 247, 255, .4); }
+.map-card:hover .map-card__visual { transform: scale(1.04); }
+.map-card:focus-visible { outline: 2px solid var(--color-cyan-bright); outline-offset: 5px; }
+.map-card.is-selected { --frame: var(--ember); }
+.map-card.is-selected .map-card__text strong { padding-left: 18px; }
+.map-card.is-selected .map-card__text strong::before, .map-size-card.is-selected strong::before { opacity: 1; }
+/* Destaque breve quando o mapa vem do sorteio. */
+.map-card.is-drawn { animation: map-drawn .9s steps(6) 1; }
+@keyframes map-drawn { 0%, 50% { box-shadow: 0 0 0 4px var(--ember), 0 0 26px rgba(255, 177, 92, .7); } 100% { box-shadow: 0 -2px var(--ember), 0 2px var(--ember), -2px 0 var(--ember), 2px 0 var(--ember); } }
+
+.map-size-selection { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.map-size-card {
+  --frame: rgba(232, 247, 255, .12);
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; min-width: 0; margin: 2px; padding: 12px 16px;
+  border: 0; background: rgba(7, 10, 24, .62); color: #c3cfe2; text-align: left; cursor: pointer;
+  box-shadow: 0 -2px var(--frame), 0 2px var(--frame), -2px 0 var(--frame), 2px 0 var(--frame);
+}
+.map-size-card strong { position: relative; grid-column: 1; font-family: "Barlow Condensed", "Rajdhani", sans-serif; font-size: 1.35rem; font-weight: 600; line-height: 1.15; transition: padding .12s steps(2); }
+.map-size-card__dimensions { grid-column: 1; color: var(--ink-muted); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.map-size-card__multiplier { grid-column: 1 / -1; margin-top: 6px; color: var(--ink-soft); font-size: .9rem; font-weight: 500; }
+/* Quadradinho que mostra o tamanho relativo de cada arena. */
+.map-size-card::after { grid-column: 2; grid-row: 1 / 3; width: var(--box, 12px); height: var(--box, 12px); content: ""; border: 2px solid rgba(232, 247, 255, .35); background: rgba(105, 229, 245, .08); }
+.map-size-card[data-map-size-id="small"] { --box: 10px; }
+.map-size-card[data-map-size-id="medium"] { --box: 15px; }
+.map-size-card[data-map-size-id="large"] { --box: 21px; }
+.map-size-card[data-map-size-id="huge"] { --box: 29px; }
+.map-size-card:hover { --frame: rgba(232, 247, 255, .4); color: #fff; }
+.map-size-card:focus-visible { outline: 2px solid var(--color-cyan-bright); outline-offset: 5px; }
+.map-size-card.is-selected { --frame: var(--ember); background: rgba(43, 28, 85, .72); color: #fff; }
+.map-size-card.is-selected strong { padding-left: 18px; }
+.map-size-card.is-selected::after { border-color: var(--ember); background: rgba(255, 177, 92, .15); }
+
+/* ---------- Responsivo ---------- */
+@media (max-width: 980px) {
+  .operator-picker { grid-template-columns: 1fr; }
+  .operator-roster { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .map-selection { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .map-size-selection { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+  .operator-showcase { grid-template-columns: 1fr; }
+  .operator-showcase__stage { min-height: 220px; }
+  .operator-showcase__stage::before { bottom: 22px; width: 150px; height: 24px; }
+  .operator-showcase__sprite { --s: 3; }
+}
+@media (max-width: 560px) {
+  .screen.flow-screen { padding: 22px 18px 0; }
+  /* No celular a lista vira uma grade 2 × 2 compacta, sem o cursor. */
+  .roster-item { grid-template-columns: 48px minmax(0, 1fr); gap: 8px; padding: 4px 8px 4px 4px; }
+  .roster-item__cursor { display: none; }
+  .roster-item__sprite.op-sprite--bust { --s: 1.125; width: 48px; height: 48px; background-position: -12px -297px; }
+  .roster-item strong { font-size: 1.15rem; }
+  .roster-item small { font-size: .8rem; }
+  .roster-item.is-selected { box-shadow: inset 0 -3px var(--ember); }
+  .flow-cta { padding: 0 18px 3px; font-size: 1.2rem; }
+  .roster-item strong { font-size: 1.3rem; }
+  .map-selection { grid-template-columns: 1fr; gap: 12px; }
+  .map-card { aspect-ratio: 672 / 230; }
+  .flow__actions { gap: 10px; }
+  .flow__summary { flex-basis: 100%; order: -1; text-align: left; }
+  .flow-cta { flex: 1; }
+  .flow-back { font-size: .95rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .op-sprite--idle, .map-card.is-drawn { animation: none; }
+  .flow { animation: none; }
+}
+body.reduce-motion .op-sprite--idle { animation: none; }
