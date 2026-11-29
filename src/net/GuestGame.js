@@ -28,7 +28,7 @@ function createSlot(characterId, spriteAssets) {
     player: new Player(0, 0, spriteAssets, operator),
     weapons: new WeaponSystem({ operatorId: operator.id }),
     abilities: operator.id === "operator-01" ? new AbilitySystem() : new SpecialistAbilitySystem(operator.id),
-    augments: new AugmentLoadout(),
+    augments: new AugmentLoadout("remote", operator.id),
   };
 }
 
@@ -231,7 +231,7 @@ export class GuestGame {
       loadout.offer = offer.o;
       loadout.offerLevel = offer.l ?? 1;
       loadout.rerolls = offer.r ?? 0;
-      augmentPicker.open({ level: loadout.offerLevel, cards: loadout.offerCards(), rerolls: loadout.rerolls, owned: loadout.summary }, {
+      augmentPicker.open({ level: loadout.offerLevel, cards: loadout.offerCards(), rerolls: loadout.rerolls, owned: loadout.summary, synergies: loadout.synergies }, {
         onPick: (index) => this.#network?.send({ t: "aug", i: index }),
         onReroll: () => this.#network?.send({ t: "aug", r: 1 }),
       });

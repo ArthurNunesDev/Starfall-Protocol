@@ -1,101 +1,218 @@
 import { MAX_HEALTH } from "./Player.js";
 import { bolt, glow, ring, sparks, additive, rgba, seedFrom, TAU, easeOut } from "./fx.js";
+import { MAX_WEAPON_LEVEL, nextEvolution } from "./WeaponEvolution.js";
+import { Pet, PET_KINDS, renderPetEffect } from "./Pets.js";
 
 // Aprimoramentos: a cada nível o operador escolhe 1 entre 3 cartas.
 // Inspirado nos aumentos do modo Arena e em jogos de sobrevivência por ondas:
-// raridades Prata, Ouro e Prismático, acúmulo de níveis, rerrolagens e
-// combinações que se reforçam (crítico + eco, combustão + lâminas…).
+//   • raridades Prata, Ouro e Prismático, mais a Evolução da Arma (até 10 níveis);
+//   • sinergias: cartas do mesmo elemento (Fogo, Gelo, Elétrico…) ativam bônus
+//     extras quando você junta 2, 3 ou 4 delas;
+//   • combos: cartas que só aparecem quando você já tem outra (Tesla → Tempestade);
+//   • pets: companheiros que lutam com você e sobem de nível.
 
 export const RARITIES = Object.freeze({
   silver: { label: "PRATA", rgb: "201,211,222" },
   gold: { label: "OURO", rgb: "242,194,90" },
   prismatic: { label: "PRISMÁTICO", rgb: "205,160,255" },
+  evolution: { label: "EVOLUÇÃO DA ARMA", rgb: "105,229,245" },
+});
+
+// Sinergias: contam quantos aprimoramentos diferentes de cada elemento você tem.
+export const TRAITS = Object.freeze({
+  fogo: { name: "FOGO", rgb: "255,140,60", tiers: [
+    { count: 2, text: "+25% de dano de fogo e explosões" },
+    { count: 4, text: "+35% de raio nas explosões e queimaduras 50% mais fortes" }] },
+  gelo: { name: "GELO", rgb: "150,215,255", tiers: [
+    { count: 2, text: "Lentidão 15% mais forte" },
+    { count: 4, text: "Inimigos lentos recebem +25% de dano" }] },
+  eletrico: { name: "ELÉTRICO", rgb: "120,235,255", tiers: [
+    { count: 2, text: "Raios atingem +1 alvo" },
+    { count: 4, text: "Raios causam +50% de dano e atordoam por 0,3 s" }] },
+  sangue: { name: "SANGUE", rgb: "255,90,110", tiers: [
+    { count: 2, text: "+5% de roubo de vida" },
+    { count: 4, text: "Roubo de vida dobra com menos de 50% de vida" }] },
+  precisao: { name: "PRECISÃO", rgb: "255,214,120", tiers: [
+    { count: 2, text: "+10% de chance de crítico" },
+    { count: 4, text: "Críticos causam +75% de dano" }] },
+  matilha: { name: "MATILHA", rgb: "255,170,70", tiers: [
+    { count: 2, text: "Pets causam +30% de dano" },
+    { count: 3, text: "Pets atacam 30% mais rápido" },
+    { count: 5, text: "Todos os pets ganham +1 nível" }] },
+  bastiao: { name: "BASTIÃO", rgb: "170,195,215", tiers: [
+    { count: 2, text: "Recebe 10% menos dano" },
+    { count: 4, text: "+25 de escudo no começo de cada wave" }] },
+  agilidade: { name: "AGILIDADE", rgb: "125,255,176", tiers: [
+    { count: 2, text: "+8% de velocidade" },
+    { count: 4, text: "+20% de cadência enquanto se move" }] },
 });
 
 const BASE_STATS = Object.freeze({
-  weaponDamage: 1, fireRate: 1, range: 1, crit: 0, critMultiplier: 2, pierce: 0, execute: 0, giant: 0, echo: 0,
+  weaponDamage: 1, fireRate: 1, range: 1, crit: 0, critMultiplier: 2, pierce: 0, execute: 0, giant: 0, echo: 0, echoCrit: false,
+  farBonus: 0, weaponLevel: 0, allDamage: 1,
   speed: 1, maxHealth: 0, armor: 0, regen: 0, magnet: 1, xp: 1, cooldownRate: 1, abilityDamage: 1,
-  lifesteal: 0, explosion: 0, tesla: 0, waveShield: 0, orbitals: 0, berserk: 0, meteor: 0,
+  lifestealPct: 0, overheal: 0, killHeal: 0, orbHeal: 0, lowHpLifesteal: false,
+  explosion: 0, tesla: 0, teslaInterval: 4, teslaJumps: 0, waveShield: 0, orbitals: 0, bladeHeal: 0, berserk: 0,
+  meteor: 0, meteorCount: 1, meteorFire: false, groundFire: 0, blizzard: 0,
+  burnOnHit: 0, chillOnHit: 0, conduct: 0, thorns: 0, shockwave: 0, adrenaline: 0, magnetPulse: 0, luck: 0,
+  fireDamage: 1, fireRadius: 1, burnBoost: 1, chillBonus: 0, chilledVulnerability: 0,
+  elecTargets: 0, elecDamage: 1, elecStun: 0, moveFireRate: 0,
+  petPower: 1, petRate: 1, petBonusRank: 0,
 });
 
-// "text" descreve um nível; "total" mostra o efeito somado depois da escolha.
+const dec = (value) => value.toFixed(2).replace(/0$/, "").replace(".", ",");
+const isPet = (augment) => Boolean(augment.pet);
+const petCount = (loadout) => AUGMENTS.filter((augment) => isPet(augment) && loadout.rank(augment.id) > 0).length;
+const hasPet = (loadout) => petCount(loadout) > 0;
+
+// "text": efeito de um nível. "total(r)": efeito somado depois da escolha.
+// "requires(loadout)": a carta só aparece se a condição for verdadeira (combos).
 export const AUGMENTS = Object.freeze([
   // ---------- Prata ----------
-  { id: "calibre", name: "Calibre Pesado", rarity: "silver", tag: "ARMA", icon: "bullet", max: 5,
+  { id: "calibre", name: "Calibre Pesado", rarity: "silver", tag: "ARMA", traits: [], icon: "bullet", max: 5,
     text: "+15% de dano da arma.", total: (r) => `+${15 * r}% de dano`, stats: (s, r) => { s.weaponDamage += 0.15 * r; } },
-  { id: "gatilho", name: "Gatilho Sensível", rarity: "silver", tag: "ARMA", icon: "trigger", max: 5,
+  { id: "gatilho", name: "Gatilho Sensível", rarity: "silver", tag: "ARMA", traits: ["agilidade"], icon: "trigger", max: 5,
     text: "+12% de cadência da arma.", total: (r) => `+${12 * r}% de cadência`, stats: (s, r) => { s.fireRate += 0.12 * r; } },
-  { id: "propulsores", name: "Botas Propulsoras", rarity: "silver", tag: "MOBILIDADE", icon: "boot", max: 4,
+  { id: "propulsores", name: "Botas Propulsoras", rarity: "silver", tag: "MOBILIDADE", traits: ["agilidade"], icon: "boot", max: 4,
     text: "+8% de velocidade de movimento.", total: (r) => `+${8 * r}% de velocidade`, stats: (s, r) => { s.speed += 0.08 * r; } },
-  { id: "placas", name: "Placas Reforçadas", rarity: "silver", tag: "DEFESA", icon: "heart", max: 5,
+  { id: "placas", name: "Placas Reforçadas", rarity: "silver", tag: "DEFESA", traits: ["bastiao"], icon: "heart", max: 5,
     text: "+2 de vida máxima e cura 2 na hora.", total: (r) => `+${2 * r} de vida máxima`, stats: (s, r) => { s.maxHealth += 2 * r; },
     onPick: (player) => player.heal(2) },
-  { id: "ima", name: "Ímã de Dados", rarity: "silver", tag: "UTILIDADE", icon: "magnet", max: 3,
+  { id: "ima", name: "Ímã de Dados", rarity: "silver", tag: "UTILIDADE", traits: [], icon: "magnet", max: 3,
     text: "+50% de alcance para puxar as bolinhas de XP.", total: (r) => `+${50 * r}% de alcance do ímã`, stats: (s, r) => { s.magnet += 0.5 * r; } },
-  { id: "resfriador", name: "Resfriador Criogênico", rarity: "silver", tag: "HABILIDADE", icon: "frost", max: 4,
+  { id: "resfriador", name: "Resfriador Criogênico", rarity: "silver", tag: "HABILIDADE", traits: ["gelo"], icon: "frost", max: 4,
     text: "Habilidades recarregam 10% mais rápido.", total: (r) => `Recarga ${10 * r}% mais rápida`, stats: (s, r) => { s.cooldownRate += 0.1 * r; } },
-  { id: "telemetria", name: "Mira Telemétrica", rarity: "silver", tag: "ARMA", icon: "scope", max: 3,
+  { id: "telemetria", name: "Mira Telemétrica", rarity: "silver", tag: "ARMA", traits: ["precisao"], icon: "scope", max: 3,
     text: "+15% de alcance da arma.", total: (r) => `+${15 * r}% de alcance`, stats: (s, r) => { s.range += 0.15 * r; } },
-  { id: "nanorreparo", name: "Nanorreparo", rarity: "silver", tag: "DEFESA", icon: "repair", max: 3,
+  { id: "nanorreparo", name: "Nanorreparo", rarity: "silver", tag: "DEFESA", traits: ["bastiao"], icon: "repair", max: 3,
     text: "Regenera 1 de vida a cada 12 s.", total: (r) => `1 de vida a cada ${Math.round(12 / r)} s`, stats: (s, r) => { s.regen += r / 12; } },
-  { id: "analise", name: "Análise de Campo", rarity: "silver", tag: "UTILIDADE", icon: "star", max: 3,
+  { id: "analise", name: "Análise de Campo", rarity: "silver", tag: "UTILIDADE", traits: [], icon: "star", max: 3,
     text: "+15% de experiência recolhida.", total: (r) => `+${15 * r}% de XP`, stats: (s, r) => { s.xp += 0.15 * r; } },
-  { id: "amplificador", name: "Amplificador", rarity: "silver", tag: "HABILIDADE", icon: "bolt", max: 5,
-    text: "+12% de dano das habilidades e dos aprimoramentos.", total: (r) => `+${12 * r}% de dano de habilidade`, stats: (s, r) => { s.abilityDamage += 0.12 * r; } },
+  { id: "amplificador", name: "Amplificador", rarity: "silver", tag: "HABILIDADE", traits: [], icon: "bolt", max: 5,
+    text: "+12% de dano das habilidades, pets e aprimoramentos.", total: (r) => `+${12 * r}% de dano de habilidade`, stats: (s, r) => { s.abilityDamage += 0.12 * r; } },
+  { id: "olho", name: "Olho de Águia", rarity: "silver", tag: "ARMA", traits: ["precisao"], icon: "eagle", max: 3,
+    text: "+20% de dano da arma contra inimigos a mais de 250 de distância.", total: (r) => `+${20 * r}% de longe`, stats: (s, r) => { s.farBonus += 0.2 * r; } },
+  { id: "adrenalina", name: "Adrenalina", rarity: "silver", tag: "MOBILIDADE", traits: ["agilidade"], icon: "rush", max: 3,
+    text: "Depois de cada abate: +20% de velocidade e de cadência por 2 s.", total: (r) => `Dura ${2 + (r - 1)} s`, stats: (s, r) => { s.adrenaline += r; } },
+  { id: "coletor", name: "Coletor Vital", rarity: "silver", tag: "DEFESA", traits: ["sangue"], icon: "vial", max: 3,
+    text: "Cada bolinha de XP recolhida cura 0,05 de vida.", total: (r) => `${dec(0.05 * r)} de vida por bolinha`, stats: (s, r) => { s.orbHeal += 0.05 * r; } },
+  { id: "treinador", name: "Treinador de Campo", rarity: "silver", tag: "PET", traits: ["matilha"], icon: "whistle", max: 3,
+    requires: hasPet, requiresText: "um pet",
+    text: "Seus pets causam +25% de dano e atacam 15% mais rápido.", total: (r) => `Pets +${25 * r}% de dano`, stats: (s, r) => { s.petPower += 0.25 * r; s.petRate += 0.15 * r; } },
+  { id: "trevo", name: "Trevo Quântico", rarity: "silver", tag: "SORTE", traits: [], icon: "clover", max: 3,
+    text: "+1 rerrolagem agora e cartas raras aparecem mais.", total: (r) => `+${5 * r}% de sorte`, stats: (s, r) => { s.luck += 0.05 * r; },
+    onPick: (player, rank, loadout) => loadout.grantReroll() },
+  { id: "imatotal", name: "Ímã Total", rarity: "silver", tag: "COMBO", traits: [], icon: "vortex", max: 1, combo: true,
+    requires: (l) => l.rank("ima") > 0, requiresText: "Ímã de Dados",
+    text: "A cada 12 s, todas as bolinhas de XP do mapa vêm até você.", total: () => "Puxa tudo a cada 12 s", stats: (s) => { s.magnetPulse = 12; } },
 
   // ---------- Ouro ----------
-  { id: "pontofraco", name: "Ponto Fraco", rarity: "gold", tag: "ARMA", icon: "crit", max: 3,
+  { id: "pontofraco", name: "Ponto Fraco", rarity: "gold", tag: "ARMA", traits: ["precisao"], icon: "crit", max: 3,
     text: "+15% de chance de crítico. Crítico causa o dobro de dano.", total: (r) => `${15 * r}% de chance de crítico`, stats: (s, r) => { s.crit += 0.15 * r; } },
-  { id: "sifao", name: "Sifão Vital", rarity: "gold", tag: "DEFESA", icon: "drop", max: 3,
-    text: "Cada inimigo que você abate cura 0,25 de vida.", total: (r) => `${(0.25 * r).toFixed(2).replace(".", ",")} de vida por abate`, stats: (s, r) => { s.lifesteal += 0.25 * r; } },
-  { id: "eco", name: "Disparo Eco", rarity: "gold", tag: "ARMA", icon: "echo", max: 2,
+  { id: "sifao", name: "Sifão Vital", rarity: "gold", tag: "DEFESA", traits: ["sangue"], icon: "drop", max: 3,
+    text: "Cada inimigo que você abate cura 0,25 de vida.", total: (r) => `${dec(0.25 * r)} de vida por abate`, stats: (s, r) => { s.killHeal += 0.25 * r; } },
+  { id: "vampirismo", name: "Vampirismo", rarity: "gold", tag: "DEFESA", traits: ["sangue"], icon: "fang", max: 3,
+    text: "Roubo de vida: cura 6% de todo dano que você causa.", total: (r) => `${6 * r}% de roubo de vida`, stats: (s, r) => { s.lifestealPct += 0.06 * r; } },
+  { id: "eco", name: "Disparo Eco", rarity: "gold", tag: "ARMA", traits: ["agilidade"], icon: "echo", max: 2,
     text: "25% de chance de a arma disparar de novo na hora.", total: (r) => `${25 * r}% de chance de eco`, stats: (s, r) => { s.echo += 0.25 * r; } },
-  { id: "blindagem", name: "Blindagem Titânica", rarity: "gold", tag: "DEFESA", icon: "shield", max: 3,
+  { id: "blindagem", name: "Blindagem Titânica", rarity: "gold", tag: "DEFESA", traits: ["bastiao"], icon: "shield", max: 3,
     text: "Recebe 12% menos dano.", total: (r) => `−${12 * r}% de dano recebido`, stats: (s, r) => { s.armor += 0.12 * r; } },
-  { id: "executor", name: "Executor", rarity: "gold", tag: "ARMA", icon: "skull", max: 2,
+  { id: "executor", name: "Executor", rarity: "gold", tag: "ARMA", traits: ["precisao"], icon: "skull", max: 2,
     text: "+40% de dano contra inimigos com menos de 35% de vida.", total: (r) => `+${40 * r}% contra feridos`, stats: (s, r) => { s.execute += 0.4 * r; } },
-  { id: "cacador", name: "Caçador de Gigantes", rarity: "gold", tag: "ARMA", icon: "giant", max: 2,
+  { id: "cacador", name: "Caçador de Gigantes", rarity: "gold", tag: "ARMA", traits: ["precisao"], icon: "giant", max: 2,
     text: "+30% de dano contra chefes, Crawlers e Bloaters.", total: (r) => `+${30 * r}% contra grandes`, stats: (s, r) => { s.giant += 0.3 * r; } },
-  { id: "combustao", name: "Combustão", rarity: "gold", tag: "ÁREA", icon: "burst", max: 2,
+  { id: "combustao", name: "Combustão", rarity: "gold", tag: "ÁREA", traits: ["fogo"], icon: "burst", max: 2,
     text: "Inimigos que você abate explodem e ferem quem está perto.", total: (r) => `Explosão nível ${r}`, stats: (s, r) => { s.explosion += r; } },
-  { id: "tesla", name: "Bobina de Tesla", rarity: "gold", tag: "ÁREA", icon: "coil", max: 3,
+  { id: "tesla", name: "Bobina de Tesla", rarity: "gold", tag: "ÁREA", traits: ["eletrico"], icon: "coil", max: 3,
     text: "A cada 4 s, um raio atinge os inimigos mais próximos.", total: (r) => `Raio em ${2 + r} alvos`, stats: (s, r) => { s.tesla += r; } },
-  { id: "gerador", name: "Gerador de Escudo", rarity: "gold", tag: "DEFESA", icon: "battery", max: 3,
+  { id: "gerador", name: "Gerador de Escudo", rarity: "gold", tag: "DEFESA", traits: ["bastiao"], icon: "battery", max: 3,
     text: "Ganha 20 de escudo no começo de cada wave.", total: (r) => `+${20 * r} de escudo por wave`, stats: (s, r) => { s.waveShield += 20 * r; },
-    onPick: (player, rank) => player.addShield(20 * rank) },
-  { id: "perfurante", name: "Munição Perfurante", rarity: "gold", tag: "ARMA", icon: "pierce", max: 2,
+    onPick: (player) => player.addShield(20) },
+  { id: "perfurante", name: "Munição Perfurante", rarity: "gold", tag: "ARMA", traits: [], icon: "pierce", max: 2,
     text: "Tiros atravessam +1 inimigo; o arco salta +1 vez; o cone fica mais largo.", total: (r) => `+${r} de perfuração`, stats: (s, r) => { s.pierce += r; } },
+  { id: "brasas", name: "Munição Incendiária", rarity: "gold", tag: "ARMA", traits: ["fogo"], icon: "ember", max: 2,
+    text: "Acertos da arma queimam o alvo: 1 de dano por segundo por 3 s.", total: (r) => `Queima ${r} por segundo`, stats: (s, r) => { s.burnOnHit += r; } },
+  { id: "congelante", name: "Munição Criogênica", rarity: "gold", tag: "ARMA", traits: ["gelo"], icon: "snow", max: 2,
+    text: "Acertos da arma deixam o alvo 25% mais lento por 2 s.", total: (r) => `${15 + 10 * r}% de lentidão`, stats: (s, r) => { s.chillOnHit += 0.15 + 0.1 * r; } },
+  { id: "condutor", name: "Arco Condutor", rarity: "gold", tag: "ARMA", traits: ["eletrico"], icon: "chain", max: 3,
+    text: "Cada acerto da arma tem 15% de chance de soltar um raio em 2 inimigos próximos.", total: (r) => `${5 + 10 * r}% de chance`, stats: (s, r) => { s.conduct += 0.05 + 0.1 * r; } },
+  { id: "espinhos", name: "Carapaça de Espinhos", rarity: "gold", tag: "DEFESA", traits: ["bastiao"], icon: "thorns", max: 2,
+    text: "Quando você sofre dano, os inimigos em volta levam 5 de dano.", total: (r) => `${5 * r} de dano de espinhos`, stats: (s, r) => { s.thorns += 5 * r; } },
+  { id: "tempestade", name: "Tempestade Elétrica", rarity: "gold", tag: "COMBO", traits: ["eletrico"], icon: "storm", max: 1, combo: true,
+    requires: (l) => l.rank("tesla") > 0, requiresText: "Bobina de Tesla",
+    text: "A Bobina de Tesla dispara a cada 2 s e cada raio salta para mais 2 inimigos.", total: () => "Tesla turbinada", stats: (s) => { s.teslaInterval = 2; s.teslaJumps += 2; } },
+  { id: "inferno", name: "Chão em Chamas", rarity: "gold", tag: "COMBO", traits: ["fogo"], icon: "fireground", max: 1, combo: true,
+    requires: (l) => l.rank("combustao") > 0, requiresText: "Combustão",
+    text: "Explosões deixam chamas no chão por 3 s que queimam quem passar.", total: () => "Chamas no chão", stats: (s) => { s.groundFire = 2; } },
+  { id: "ecocritico", name: "Eco Crítico", rarity: "gold", tag: "COMBO", traits: ["precisao"], icon: "echo", max: 1, combo: true,
+    requires: (l) => l.rank("eco") > 0 && l.rank("pontofraco") > 0, requiresText: "Disparo Eco + Ponto Fraco",
+    text: "Todo disparo eco é crítico, e críticos causam +50% de dano.", total: () => "Ecos sempre críticos", stats: (s) => { s.echoCrit = true; s.critMultiplier += 0.5; } },
+  { id: "carapaca", name: "Carapaça Reativa", rarity: "gold", tag: "COMBO", traits: ["bastiao"], icon: "reactive", max: 1, combo: true,
+    requires: (l) => l.rank("gerador") > 0, requiresText: "Gerador de Escudo",
+    text: "Quando o escudo quebra, solta uma onda que causa 8 de dano e empurra (a cada 4 s).", total: () => "Onda reativa", stats: (s) => { s.shockwave = 8; } },
+  { id: "pet-drone", name: "Drone Sentinela", rarity: "gold", tag: "PET", traits: ["matilha"], icon: "drone", max: 3, pet: "drone",
+    text: "Um drone voa com você e atira laser no inimigo mais próximo. No nível 3, atira em 2.", total: (r) => `Drone nível ${r}`, stats: () => {} },
+  { id: "pet-cao", name: "Faro, o Cão Robô", rarity: "gold", tag: "PET", traits: ["matilha"], icon: "hound", max: 3, pet: "hound",
+    text: "Um cão robô corre até os inimigos e morde. No nível 3, a mordida atordoa.", total: (r) => `Faro nível ${r}`, stats: () => {} },
+  { id: "pet-medico", name: "Drone Médico", rarity: "gold", tag: "PET", traits: ["matilha"], icon: "medic", max: 3, pet: "medic",
+    text: "Cura 1 de vida a cada 7 s. A partir do nível 2, também dá escudo.", total: (r) => `Médico nível ${r}`, stats: () => {} },
+  { id: "pet-gelo", name: "Espírito Gélido", rarity: "gold", tag: "PET", traits: ["matilha", "gelo"], icon: "frostpet", max: 3, pet: "frost",
+    text: "Deixa lentos os inimigos perto de você e atira estilhaços de gelo.", total: (r) => `Espírito nível ${r}`, stats: () => {} },
+  { id: "pet-enxame", name: "Enxame de Nanobots", rarity: "gold", tag: "PET", traits: ["matilha"], icon: "swarm", max: 3, pet: "swarm",
+    text: "Uma nuvem de nanorrobôs gruda no inimigo mais próximo e o desmonta.", total: (r) => `Enxame nível ${r}`, stats: () => {} },
 
   // ---------- Prismático ----------
-  { id: "anjo", name: "Anjo da Guarda", rarity: "prismatic", tag: "DEFESA", icon: "angel", max: 1,
+  { id: "anjo", name: "Anjo da Guarda", rarity: "prismatic", tag: "DEFESA", traits: ["bastiao"], icon: "angel", max: 1,
     text: "Uma vez por partida, ao cair, você volta com metade da vida e fica 2 s invulnerável.", total: () => "1 retorno", stats: () => {},
     onPick: (player) => { player.extraLives += 1; } },
-  { id: "laminas", name: "Lâminas Orbitais", rarity: "prismatic", tag: "ÁREA", icon: "orbit", max: 2,
+  { id: "laminas", name: "Lâminas Orbitais", rarity: "prismatic", tag: "ÁREA", traits: [], icon: "orbit", max: 2,
     text: "Três lâminas de energia giram ao seu redor cortando quem encostar.", total: (r) => `${3 * r} lâminas`, stats: (s, r) => { s.orbitals += 3 * r; } },
-  { id: "sobrecarga", name: "Sobrecarga Infinita", rarity: "prismatic", tag: "ARMA", icon: "infinity", max: 1,
+  { id: "sobrecarga", name: "Sobrecarga Infinita", rarity: "prismatic", tag: "ARMA", traits: ["eletrico", "agilidade"], icon: "infinity", max: 1,
     text: "+30% de cadência e habilidades recarregam 25% mais rápido.", total: () => "Sobrecarga ativa", stats: (s) => { s.fireRate += 0.3; s.cooldownRate += 0.25; } },
-  { id: "berserker", name: "Fúria Berserker", rarity: "prismatic", tag: "ARMA", icon: "flame", max: 1,
+  { id: "berserker", name: "Fúria Berserker", rarity: "prismatic", tag: "ARMA", traits: ["sangue"], icon: "flame", max: 1,
     text: "Quanto menos vida, mais dano: até +80% de dano da arma.", total: () => "Até +80% de dano", stats: (s) => { s.berserk += 0.8; } },
-  { id: "colosso", name: "Núcleo Colossal", rarity: "prismatic", tag: "DEFESA", icon: "fortress", max: 1,
+  { id: "colosso", name: "Núcleo Colossal", rarity: "prismatic", tag: "DEFESA", traits: ["bastiao"], icon: "fortress", max: 1,
     text: "+8 de vida máxima e regenera 1 de vida a cada 5 s.", total: () => "+8 de vida e regeneração", stats: (s) => { s.maxHealth += 8; s.regen += 0.2; },
     onPick: (player) => player.heal(8) },
-  { id: "meteoro", name: "Chuva de Meteoros", rarity: "prismatic", tag: "ÁREA", icon: "meteor", max: 1,
+  { id: "meteoro", name: "Chuva de Meteoros", rarity: "prismatic", tag: "ÁREA", traits: ["fogo"], icon: "meteor", max: 1,
     text: "A cada 6 s, um meteoro cai sobre o inimigo mais forte por perto.", total: () => "Meteoro a cada 6 s", stats: (s) => { s.meteor += 1; } },
+  { id: "pacto", name: "Pacto de Sangue", rarity: "prismatic", tag: "DEFESA", traits: ["sangue"], icon: "pact", max: 1,
+    text: "+20% de todo dano e +8% de roubo de vida. A cura que passar do máximo vira escudo (até 30).", total: () => "Pacto selado",
+    stats: (s) => { s.allDamage += 0.2; s.lifestealPct += 0.08; s.overheal = 30; } },
+  { id: "nevasca", name: "Nevasca", rarity: "prismatic", tag: "ÁREA", traits: ["gelo"], icon: "blizzard", max: 1,
+    text: "A cada 8 s, uma onda de gelo congela por 1 s e fere todos os inimigos em volta.", total: () => "Nevasca a cada 8 s", stats: (s) => { s.blizzard = 1; } },
+  { id: "pet-dragao", name: "Dragãozinho de Plasma", rarity: "prismatic", tag: "PET", traits: ["matilha", "fogo"], icon: "dragon", max: 3, pet: "dragon",
+    text: "Um dragão voa até os inimigos e cospe fogo em cone, deixando-os queimando.", total: (r) => `Dragão nível ${r}`, stats: () => {} },
+  { id: "pet-golias", name: "Golias, o Mini-Mech", rarity: "prismatic", tag: "PET", traits: ["matilha", "bastiao"], icon: "golem", max: 3, pet: "golem",
+    text: "Um robô pesado provoca os inimigos para atacarem ele e esmaga quem chega perto.", total: (r) => `Golias nível ${r}`, stats: () => {} },
+  { id: "alfa", name: "Alfa da Matilha", rarity: "prismatic", tag: "COMBO", traits: ["matilha"], icon: "crown", max: 1, combo: true,
+    requires: (l) => petCount(l) >= 2, requiresText: "2 pets",
+    text: "Todos os pets ganham +1 nível (até 4) e +40% de dano.", total: () => "Matilha liderada", stats: (s) => { s.petBonusRank += 1; s.petPower += 0.4; } },
+  { id: "laminasvamp", name: "Lâminas Sanguinárias", rarity: "prismatic", tag: "COMBO", traits: ["sangue"], icon: "bloodblade", max: 1, combo: true,
+    requires: (l) => l.rank("laminas") > 0, requiresText: "Lâminas Orbitais",
+    text: "+2 lâminas orbitais, e cada corte cura 0,1 de vida.", total: () => "Lâminas que curam", stats: (s) => { s.orbitals += 2; s.bladeHeal = 0.1; } },
+  { id: "chuva", name: "Chuva Torrencial", rarity: "prismatic", tag: "COMBO", traits: ["fogo"], icon: "rain", max: 1, combo: true,
+    requires: (l) => l.rank("meteoro") > 0, requiresText: "Chuva de Meteoros",
+    text: "Caem 3 meteoros de uma vez, e o chão queima onde eles caem.", total: () => "3 meteoros", stats: (s) => { s.meteorCount = 3; s.meteorFire = true; s.groundFire = Math.max(s.groundFire, 2); } },
+
+  // ---------- Evolução da arma (o texto muda conforme o operador) ----------
+  { id: "evolucao", name: "Evolução da Arma", rarity: "evolution", tag: "ARMA", traits: [], icon: "upgrade", max: MAX_WEAPON_LEVEL,
+    text: "", total: (r) => `Arma nível ${r}`, stats: (s, r) => { s.weaponLevel = r; } },
 ]);
 
+const PET_AUGMENTS = Object.freeze(AUGMENTS.filter(isPet).map((augment) => augment.id));
 const BY_ID = new Map(AUGMENTS.map((augment) => [augment.id, augment]));
 export function findAugment(id) { return BY_ID.get(id) ?? null; }
 
 const START_REROLLS = 2;
 const MAX_REROLLS = 5;
-const GIANTS = new Set(["boss", "crawler", "bloater"]);
-const EFFECT_KINDS = Object.freeze(["zap", "boom", "meteor", "slash"]);
 const ORBIT_RADIUS = 76;
 const ORBIT_SPEED = 3.2;
+const HEAL_PER_SECOND_CAP = 1.5;
 
-function rollRarity(level, random) {
-  const prismatic = Math.min(0.16, 0.02 + level * 0.006);
-  const gold = Math.min(0.45, 0.22 + level * 0.012);
+function rollRarity(level, random, luck) {
+  const prismatic = Math.min(0.2, 0.02 + level * 0.006 + luck * 0.5);
+  const gold = Math.min(0.5, 0.22 + level * 0.012 + luck);
   const roll = random();
   if (roll < prismatic) return "prismatic";
   if (roll < prismatic + gold) return "gold";
@@ -105,36 +222,87 @@ function rollRarity(level, random) {
 // Conjunto de aprimoramentos de um operador e os efeitos que rodam sozinhos.
 export class AugmentLoadout {
   owner;
+  operatorId = "operator-01";
   picks = new Map();
   rerolls = START_REROLLS;
   pending = 0;
   offer = null;
   offerLevel = 1;
   effects = [];
+  pets = [];
   #stats = null;
+  #traitCounts = null;
+  #offersWithoutEvolution = 0;
   #orbitAngle = 0;
   #orbitHits = new Map();
   #teslaTimer = 4;
   #meteorTimer = 6;
+  #blizzardTimer = 8;
+  #magnetTimer = 12;
+  #shockwaveCooldown = 0;
+  #adrenalineTimer = 0;
+  #healBudget = HEAL_PER_SECOND_CAP;
   #meteors = [];
+  #fires = [];
   #lastWave = 0;
+  #enemyManager = null;
+  #player = null;
 
-  constructor(owner = "host") { this.owner = owner; }
+  constructor(owner = "host", operatorId = "operator-01") {
+    this.owner = owner;
+    this.operatorId = operatorId;
+  }
 
   rank(id) { return this.picks.get(id) ?? 0; }
+
+  // Quantos aprimoramentos diferentes de cada elemento (sinergia).
+  get traitCounts() {
+    if (!this.#traitCounts) {
+      const counts = {};
+      for (const id of this.picks.keys()) for (const trait of findAugment(id)?.traits ?? []) counts[trait] = (counts[trait] ?? 0) + 1;
+      this.#traitCounts = counts;
+    }
+    return this.#traitCounts;
+  }
+
+  traitLevel(trait) {
+    const count = this.traitCounts[trait] ?? 0;
+    return (TRAITS[trait]?.tiers ?? []).filter((tier) => count >= tier.count).length;
+  }
 
   get stats() {
     if (!this.#stats) {
       const stats = { ...BASE_STATS };
       for (const [id, rank] of this.picks) findAugment(id)?.stats(stats, rank);
+      // Bônus de sinergia.
+      const level = (trait) => this.traitLevel(trait);
+      if (level("fogo") >= 1) stats.fireDamage += 0.25;
+      if (level("fogo") >= 2) { stats.fireRadius += 0.35; stats.burnBoost += 0.5; }
+      if (level("gelo") >= 1) stats.chillBonus += 0.15;
+      if (level("gelo") >= 2) stats.chilledVulnerability += 0.25;
+      if (level("eletrico") >= 1) stats.elecTargets += 1;
+      if (level("eletrico") >= 2) { stats.elecDamage += 0.5; stats.elecStun = 0.3; }
+      if (level("sangue") >= 1) stats.lifestealPct += 0.05;
+      if (level("sangue") >= 2) stats.lowHpLifesteal = true;
+      if (level("precisao") >= 1) stats.crit += 0.1;
+      if (level("precisao") >= 2) stats.critMultiplier += 0.75;
+      if (level("matilha") >= 1) stats.petPower += 0.3;
+      if (level("matilha") >= 2) stats.petRate += 0.3;
+      if (level("matilha") >= 3) stats.petBonusRank += 1;
+      if (level("bastiao") >= 1) stats.armor += 0.1;
+      if (level("bastiao") >= 2) stats.waveShield += 25;
+      if (level("agilidade") >= 1) stats.speed += 0.08;
+      if (level("agilidade") >= 2) stats.moveFireRate += 0.2;
       this.#stats = stats;
     }
     return this.#stats;
   }
 
+  #invalidate() { this.#stats = null; this.#traitCounts = null; }
+
   get count() { let total = 0; for (const rank of this.picks.values()) total += rank; return total; }
 
-  // Ícones para o HUD: um por aprimoramento, com o nível acumulado.
+  // Ícones para o HUD e a tela de escolha.
   get summary() {
     return [...this.picks].map(([id, rank]) => {
       const augment = findAugment(id);
@@ -142,30 +310,53 @@ export class AugmentLoadout {
     }).filter(Boolean);
   }
 
+  // Sinergias com pelo menos 1 aprimoramento, para a tela de escolha.
+  get synergies() {
+    return Object.entries(this.traitCounts).map(([key, count]) => {
+      const trait = TRAITS[key];
+      return { key, name: trait.name, rgb: trait.rgb, count, tiers: trait.tiers.map((tier) => ({ ...tier, active: count >= tier.count })) };
+    }).sort((a, b) => b.count - a.count);
+  }
+
   // ---------- Escolha ----------
 
   addLevels(count) { this.pending += Math.max(0, count); }
 
-  // Sorteia 3 cartas. A cada 5 níveis, uma delas é garantidamente Prismática.
+  #available() {
+    return AUGMENTS.filter((augment) => this.rank(augment.id) < augment.max && (!augment.requires || augment.requires(this)));
+  }
+
+  // Sorteia 3 cartas. A cada 5 níveis uma é Prismática; a Evolução da Arma
+  // aparece com frequência e é garantida se ficar 2 ofertas sem aparecer.
   rollOffer(level, random = Math.random, avoid = []) {
-    const available = AUGMENTS.filter((augment) => this.rank(augment.id) < augment.max);
+    const luck = this.stats.luck;
+    const available = this.#available();
     const fresh = available.filter((augment) => !avoid.includes(augment.id));
     const source = fresh.length >= 3 ? fresh : available;
+    const regular = source.filter((augment) => augment.id !== "evolucao");
     const chosen = [];
     for (let slot = 0; slot < 3; slot += 1) {
-      const rarity = slot === 0 && level % 5 === 0 ? "prismatic" : rollRarity(level, random);
-      let pool = source.filter((augment) => augment.rarity === rarity && !chosen.includes(augment));
-      if (!pool.length) pool = source.filter((augment) => !chosen.includes(augment));
+      const rarity = slot === 0 && level % 5 === 0 ? "prismatic" : rollRarity(level, random, luck);
+      let pool = regular.filter((augment) => augment.rarity === rarity && !chosen.includes(augment));
+      // Combos recém-liberados têm prioridade para aparecer.
+      const combos = pool.filter((augment) => augment.combo);
+      if (combos.length && random() < 0.5) pool = combos;
+      if (!pool.length) pool = regular.filter((augment) => !chosen.includes(augment));
       if (!pool.length) break;
       chosen.push(pool[Math.floor(random() * pool.length)]);
     }
+    const evolution = source.find((augment) => augment.id === "evolucao");
+    if (evolution && (random() < 0.4 || this.#offersWithoutEvolution >= 2)) {
+      const slot = chosen.length < 3 ? chosen.length : Math.floor(random() * chosen.length);
+      chosen[slot] = evolution;
+      this.#offersWithoutEvolution = 0;
+    } else this.#offersWithoutEvolution += 1;
     for (let i = chosen.length - 1; i > 0; i -= 1) {
       const j = Math.floor(random() * (i + 1));
       [chosen[i], chosen[j]] = [chosen[j], chosen[i]];
     }
     this.offerLevel = level;
     this.offer = chosen.length ? chosen.map((augment) => augment.id) : null;
-    // Tudo no máximo: o nível vira cura.
     if (!this.offer) this.pending = Math.max(0, this.pending - 1);
     return this.offer;
   }
@@ -176,13 +367,14 @@ export class AugmentLoadout {
     if (!augment) return false;
     const rank = this.rank(id) + 1;
     this.picks.set(id, rank);
-    this.#stats = null;
+    this.#invalidate();
     this.offer = null;
     this.pending = Math.max(0, this.pending - 1);
     if (player) {
       this.apply(player, null);
-      augment.onPick?.(player, rank);
+      augment.onPick?.(player, rank, this);
     }
+    this.#syncPets();
     return true;
   }
 
@@ -190,18 +382,37 @@ export class AugmentLoadout {
     if (!this.offer || this.rerolls <= 0) return false;
     const previous = this.offer;
     this.rerolls -= 1;
+    this.#offersWithoutEvolution = Math.max(0, this.#offersWithoutEvolution - 1);
     this.rollOffer(this.offerLevel, random, previous);
     return true;
   }
 
   grantReroll() { this.rerolls = Math.min(MAX_REROLLS, this.rerolls + 1); }
 
-  // Cartas prontas para a tela: dados do aprimoramento + nível que vai ganhar.
+  // Cartas prontas para a tela: dados do aprimoramento + nível que vai ganhar,
+  // sinergias que a carta ajuda e o que o combo exige.
   offerCards() {
+    const counts = this.traitCounts;
     return (this.offer ?? []).map((id) => {
       const augment = findAugment(id);
       const next = this.rank(id) + 1;
-      return { ...augment, nextRank: next, totalText: augment.total(next) };
+      const card = { ...augment, nextRank: next, totalText: augment.total(next) };
+      if (augment.id === "evolucao") {
+        const step = nextEvolution(this.operatorId, this.rank(id));
+        card.name = step?.evolve ? step.name : `${step?.baseName ?? "Arma"} +${next}`;
+        card.text = step?.text ?? "";
+        card.evolve = step?.evolve === true;
+        card.totalText = step?.evolve ? "Nova forma da arma" : `Arma nível ${next} de ${MAX_WEAPON_LEVEL}`;
+      }
+      const isNew = this.rank(id) === 0;
+      card.traitChips = (augment.traits ?? []).map((trait) => {
+        const info = TRAITS[trait];
+        const before = counts[trait] ?? 0;
+        const after = before + (isNew ? 1 : 0);
+        const nextTier = info.tiers.find((tier) => tier.count > before);
+        return { name: info.name, rgb: info.rgb, count: after, goal: nextTier?.count ?? info.tiers[info.tiers.length - 1].count, unlocks: nextTier && after >= nextTier.count ? nextTier.text : null };
+      });
+      return card;
     });
   }
 
@@ -209,15 +420,18 @@ export class AugmentLoadout {
 
   apply(player, abilities) {
     const stats = this.stats;
+    this.#player = player;
     player.maxHealth = MAX_HEALTH + stats.maxHealth;
     if (player.health > player.maxHealth) player.health = player.maxHealth;
-    player.speedMultiplier = stats.speed;
-    player.damageTakenMultiplier = 1 - Math.min(0.5, stats.armor);
+    player.speedMultiplier = stats.speed * (this.#adrenalineTimer > 0 ? 1.2 : 1);
+    player.damageTakenMultiplier = 1 - Math.min(0.6, stats.armor);
     player.xpGain = stats.xp;
     player.magnetMultiplier = stats.magnet;
+    player.orbHeal = stats.orbHeal;
+    player.onHurt = (amount, shieldBroken) => this.#onHurt(amount, shieldBroken);
     if (abilities) {
       abilities.cooldownRate = stats.cooldownRate;
-      abilities.damageMultiplier = stats.abilityDamage;
+      abilities.damageMultiplier = stats.abilityDamage * stats.allDamage;
     }
   }
 
@@ -225,69 +439,205 @@ export class AugmentLoadout {
     const stats = this.stats;
     const missing = player.maxHealth > 0 ? 1 - Math.max(0, player.health) / player.maxHealth : 0;
     const berserk = 1 + stats.berserk * Math.max(0, Math.min(1, missing));
+    const rush = this.#adrenalineTimer > 0 ? 1.2 : 1;
+    const moving = player.moving && stats.moveFireRate > 0 ? 1 + stats.moveFireRate : 1;
     return {
       ...base,
-      damage: (base.damage ?? 1) * stats.weaponDamage * berserk,
-      fireRate: (base.fireRate ?? 1) * stats.fireRate,
+      damage: (base.damage ?? 1) * stats.weaponDamage * berserk * stats.allDamage,
+      fireRate: (base.fireRate ?? 1) * stats.fireRate * rush * moving,
       range: stats.range,
       critChance: stats.crit,
       critMultiplier: stats.critMultiplier,
       execute: stats.execute,
       giant: stats.giant,
       echo: stats.echo,
+      echoCrit: stats.echoCrit,
+      farBonus: stats.farBonus,
       bonusPierce: stats.pierce,
+      weaponLevel: stats.weaponLevel,
       owner: this.owner,
+      onHit: (enemy, damage) => this.#onWeaponHit(enemy, damage),
     };
+  }
+
+  // ---------- Reações (anfitrião) ----------
+
+  #heal(amount) {
+    const player = this.#player;
+    if (!player || player.health <= 0 || !(amount > 0)) return;
+    const stats = this.stats;
+    const room = player.maxHealth - player.health;
+    player.heal(amount);
+    // Pacto de Sangue: o que passa do máximo vira escudo.
+    if (stats.overheal > 0 && amount > room) {
+      const extra = Math.min(amount - room, Math.max(0, stats.overheal - player.shield));
+      if (extra > 0) player.addShield(extra);
+    }
+  }
+
+  // Roubo de vida: chamado para cada dano causado por este operador.
+  onDamageDealt(amount) {
+    const stats = this.stats;
+    if (stats.lifestealPct <= 0 || !this.#player) return;
+    const low = stats.lowHpLifesteal && this.#player.health < this.#player.maxHealth * 0.5 ? 2 : 1;
+    const heal = Math.min(this.#healBudget, amount * stats.lifestealPct * low);
+    if (heal <= 0) return;
+    this.#healBudget -= heal;
+    this.#heal(heal);
+  }
+
+  #onWeaponHit(enemy, damage) {
+    const stats = this.stats;
+    if (enemy.dead) return;
+    if (stats.burnOnHit > 0) this.#burn(enemy, stats.burnOnHit, 3);
+    if (stats.chillOnHit > 0) this.#chill(enemy, stats.chillOnHit, 2);
+    if (stats.conduct > 0 && Math.random() < stats.conduct && this.#enemyManager) {
+      const targets = (this.#enemyManager.targets ?? [])
+        .filter((other) => other !== enemy && Math.hypot(other.x - enemy.x, other.y - enemy.y) <= 150)
+        .sort((a, b) => Math.hypot(a.x - enemy.x, a.y - enemy.y) - Math.hypot(b.x - enemy.x, b.y - enemy.y))
+        .slice(0, 2 + stats.elecTargets);
+      for (const other of targets) {
+        this.#hurt(other, damage * 0.5 * stats.elecDamage);
+        if (stats.elecStun) other.applyStun(stats.elecStun);
+        this.#effect("zap", enemy.x, enemy.y, other.x, other.y, 0, 0.25, "125,220,255");
+      }
+    }
+  }
+
+  #onHurt(amount, shieldBroken) {
+    const stats = this.stats;
+    const player = this.#player;
+    const enemies = this.#enemyManager;
+    if (!player || !enemies) return;
+    if (stats.thorns > 0) {
+      const wave = enemies.wave ?? 1;
+      for (const enemy of enemies.targets ?? []) {
+        if (Math.hypot(enemy.x - player.x, enemy.y - player.y) <= 90 + enemy.radius) this.#hurt(enemy, stats.thorns * (1 + 0.1 * (wave - 1)));
+      }
+      this.#effect("bite", player.x, player.y, 0, 0, 70, 0.3, "170,195,215");
+    }
+    if (shieldBroken && stats.shockwave > 0 && this.#shockwaveCooldown <= 0) {
+      this.#shockwaveCooldown = 4;
+      const wave = enemies.wave ?? 1;
+      for (const enemy of enemies.targets ?? []) {
+        const dx = enemy.x - player.x; const dy = enemy.y - player.y; const d = Math.hypot(dx, dy);
+        if (d > 150 + enemy.radius) continue;
+        this.#hurt(enemy, stats.shockwave * (1 + 0.1 * (wave - 1)));
+        if (d > 0) { enemy.x += (dx / d) * 70; enemy.y += (dy / d) * 70; }
+      }
+      this.#effect("wave", player.x, player.y, 0, 0, 150, 0.5, "120,220,255");
+    }
+  }
+
+  #chill(enemy, amount, duration) {
+    const stats = this.stats;
+    enemy.applyChill?.(amount + stats.chillBonus, duration);
+    if (stats.chilledVulnerability > 0) enemy.applyDamageTakenMultiplier(1 + stats.chilledVulnerability, duration, "gelo");
+  }
+
+  #burn(enemy, dps, duration) {
+    const stats = this.stats;
+    enemy.applyBurn?.(dps * stats.fireDamage * stats.burnBoost * stats.allDamage, duration, this.owner, "fire");
+  }
+
+  #hurt(enemy, amount, fire = false) {
+    if (!enemy || enemy.dead || enemy.removed || enemy.isAlly || !(amount > 0)) return;
+    const stats = this.stats;
+    enemy.takeDamage(amount * stats.allDamage * (fire ? stats.fireDamage : 1), { owner: this.owner });
   }
 
   // ---------- Efeitos automáticos (anfitrião) ----------
 
   update(deltaTime, player, enemyManager) {
+    this.#player = player;
+    this.#enemyManager = enemyManager;
     this.#age(deltaTime);
     this.#orbitAngle = (this.#orbitAngle + ORBIT_SPEED * deltaTime) % TAU;
-    if (!player || player.health <= 0 || !enemyManager) return;
+    this.#healBudget = Math.min(HEAL_PER_SECOND_CAP, this.#healBudget + HEAL_PER_SECOND_CAP * deltaTime);
+    this.#shockwaveCooldown = Math.max(0, this.#shockwaveCooldown - deltaTime);
+    this.#adrenalineTimer = Math.max(0, this.#adrenalineTimer - deltaTime);
+    if (!player || !enemyManager) return;
     const stats = this.stats;
     const wave = enemyManager.wave ?? 1;
     const scale = (1 + 0.1 * (wave - 1)) * stats.abilityDamage;
+    const targets = enemyManager.targets ?? [];
+    const obstacles = enemyManager.obstacles ?? null;
+    const visible = (from, enemy, range) => Math.hypot(enemy.x - from.x, enemy.y - from.y) <= range && (!obstacles || obstacles.lineClear(from, enemy, 2));
+    this.#updateFires(deltaTime, targets, scale);
+    this.#updatePets(deltaTime, player, targets, visible, wave);
+    if (player.health <= 0) return;
 
-    if (stats.regen > 0) player.heal(stats.regen * deltaTime);
+    if (stats.regen > 0) this.#heal(stats.regen * deltaTime);
     if (wave !== this.#lastWave) {
       if (this.#lastWave !== 0 && stats.waveShield > 0) player.addShield(stats.waveShield);
       this.#lastWave = wave;
     }
-    const targets = enemyManager.targets ?? [];
-    const obstacles = enemyManager.obstacles ?? null;
-    const visible = (enemy, range) => Math.hypot(enemy.x - player.x, enemy.y - player.y) <= range && (!obstacles || obstacles.lineClear(player, enemy, 2));
+
+    if (stats.magnetPulse > 0) {
+      this.#magnetTimer -= deltaTime;
+      if (this.#magnetTimer <= 0) {
+        this.#magnetTimer = stats.magnetPulse;
+        enemyManager.attractAllOrbs?.();
+        this.#effect("wave", player.x, player.y, 0, 0, 120, 0.6, "120,236,255");
+      }
+    }
 
     if (stats.tesla > 0) {
       this.#teslaTimer -= deltaTime;
       if (this.#teslaTimer <= 0) {
-        this.#teslaTimer = 4;
-        const near = targets.filter((enemy) => visible(enemy, 300))
+        this.#teslaTimer = stats.teslaInterval;
+        const near = targets.filter((enemy) => visible(player, enemy, 300))
           .sort((a, b) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y))
-          .slice(0, 2 + stats.tesla);
+          .slice(0, 2 + stats.tesla + stats.elecTargets);
+        const hit = new Set();
+        const damage = (3 + 2 * stats.tesla) * scale * stats.elecDamage;
         for (const enemy of near) {
-          this.#hurt(enemy, (3 + 2 * stats.tesla) * scale);
-          this.#effect("zap", player.x, player.y - 20, enemy.x, enemy.y, 0, 0.32);
+          this.#zap(enemy, damage, player.x, player.y - 20, hit);
+          // Tempestade Elétrica: o raio continua saltando.
+          let from = enemy;
+          for (let jump = 0; jump < stats.teslaJumps; jump += 1) {
+            const next = targets.find((other) => !hit.has(other) && Math.hypot(other.x - from.x, other.y - from.y) <= 140);
+            if (!next) break;
+            this.#zap(next, damage * 0.7, from.x, from.y, hit);
+            from = next;
+          }
         }
+      }
+    }
+
+    if (stats.blizzard > 0) {
+      this.#blizzardTimer -= deltaTime;
+      if (this.#blizzardTimer <= 0) {
+        this.#blizzardTimer = 8;
+        for (const enemy of targets) {
+          if (Math.hypot(enemy.x - player.x, enemy.y - player.y) > 230 + enemy.radius) continue;
+          this.#hurt(enemy, 6 * scale);
+          enemy.applyStun(1);
+          this.#chill(enemy, 0.4, 3);
+        }
+        this.#effect("frostwave", player.x, player.y, 0, 0, 230, 0.7, "150,215,255");
       }
     }
 
     if (stats.meteor > 0) {
       this.#meteorTimer -= deltaTime;
       if (this.#meteorTimer <= 0) {
-        const candidates = targets.filter((enemy) => Math.hypot(enemy.x - player.x, enemy.y - player.y) <= 460);
+        const candidates = targets.filter((enemy) => Math.hypot(enemy.x - player.x, enemy.y - player.y) <= 460)
+          .sort((a, b) => b.maxHealth - a.maxHealth).slice(0, stats.meteorCount);
         if (candidates.length) {
           this.#meteorTimer = 6;
-          const target = candidates.reduce((best, enemy) => (enemy.maxHealth > best.maxHealth ? enemy : best));
-          this.#meteors.push({ x: target.x, y: target.y, timer: 0.65, damage: 22 * scale });
-          this.#effect("meteor", target.x, target.y, 0, 0, 95, 1.15);
+          const radius = 95 * stats.fireRadius;
+          candidates.forEach((target, index) => {
+            this.#meteors.push({ x: target.x, y: target.y, timer: 0.65 + index * 0.18, damage: 22 * scale, radius });
+            this.#effect("meteor", target.x, target.y, 0, 0, radius, 1.15 + index * 0.18, "205,160,255");
+          });
         } else this.#meteorTimer = 0.5;
       }
       for (const meteor of this.#meteors) {
         meteor.timer -= deltaTime;
         if (meteor.timer > 0) continue;
-        for (const enemy of targets) if (Math.hypot(enemy.x - meteor.x, enemy.y - meteor.y) <= 95 + enemy.radius) this.#hurt(enemy, meteor.damage);
+        for (const enemy of targets) if (Math.hypot(enemy.x - meteor.x, enemy.y - meteor.y) <= meteor.radius + enemy.radius) this.#hurt(enemy, meteor.damage, true);
+        if (stats.meteorFire) this.#addFire(meteor.x, meteor.y, meteor.radius * 0.8, 2.5);
       }
       this.#meteors = this.#meteors.filter((meteor) => meteor.timer > 0);
     }
@@ -302,32 +652,88 @@ export class AugmentLoadout {
           if (this.#orbitHits.has(enemy)) continue;
           if (Math.hypot(enemy.x - blade.x, enemy.y - blade.y) > enemy.radius + 14) continue;
           this.#hurt(enemy, 2.2 * scale);
+          if (stats.bladeHeal > 0) this.#heal(stats.bladeHeal);
           this.#orbitHits.set(enemy, 0.45);
-          this.#effect("slash", enemy.x, enemy.y, 0, 0, 18, 0.2);
+          this.#effect("slash", enemy.x, enemy.y, 0, 0, 18, 0.2, stats.bladeHeal > 0 ? "255,90,110" : "205,160,255");
         }
       }
     }
   }
 
-  // Chamado quando um inimigo que este operador acertou por último cai.
-  onKill(enemy, player, enemyManager) {
+  #zap(enemy, damage, fromX, fromY, hit) {
     const stats = this.stats;
-    if (stats.lifesteal > 0 && player?.health > 0) player.heal(stats.lifesteal);
-    if (stats.explosion > 0 && enemyManager) {
-      const radius = 70 + 15 * stats.explosion;
-      const wave = enemyManager.wave ?? 1;
-      const damage = (2 + enemy.maxHealth * 0.08) * stats.explosion * stats.abilityDamage * (1 + 0.05 * (wave - 1));
-      this.#effect("boom", enemy.x, enemy.y, 0, 0, radius, 0.42);
-      for (const other of enemyManager.targets ?? []) {
-        if (other === enemy) continue;
-        if (Math.hypot(other.x - enemy.x, other.y - enemy.y) <= radius + other.radius) this.#hurt(other, damage);
+    hit.add(enemy);
+    this.#hurt(enemy, damage);
+    if (stats.elecStun) enemy.applyStun(stats.elecStun);
+    this.#effect("zap", fromX, fromY, enemy.x, enemy.y, 0, 0.32, "125,220,255");
+  }
+
+  #addFire(x, y, radius, duration) {
+    this.#fires.push({ x, y, radius, timer: duration, tick: 0 });
+    this.#effect("flames", x, y, 0, 0, radius, duration, "255,140,60");
+  }
+
+  #updateFires(deltaTime, targets, scale) {
+    for (const fire of this.#fires) {
+      fire.timer -= deltaTime;
+      fire.tick -= deltaTime;
+      if (fire.tick > 0) continue;
+      fire.tick = 0.5;
+      for (const enemy of targets) {
+        if (Math.hypot(enemy.x - fire.x, enemy.y - fire.y) <= fire.radius + enemy.radius) this.#hurt(enemy, this.stats.groundFire * 0.5 * scale + 0.5, true);
       }
+    }
+    this.#fires = this.#fires.filter((fire) => fire.timer > 0);
+  }
+
+  #syncPets() {
+    const stats = this.stats;
+    for (const id of PET_AUGMENTS) {
+      const rank = this.rank(id);
+      if (!rank) continue;
+      const type = findAugment(id).pet;
+      let pet = this.pets.find((item) => item.type === type);
+      if (!pet) { pet = new Pet(type, this.pets.length); this.pets.push(pet); }
+      pet.rank = Math.min(4, rank + stats.petBonusRank);
     }
   }
 
-  #hurt(enemy, amount) {
-    if (!enemy || enemy.dead || enemy.removed || enemy.isAlly || !(amount > 0)) return;
-    enemy.takeDamage(amount, { owner: this.owner });
+  #updatePets(deltaTime, player, targets, visible, wave) {
+    if (!this.pets.length) return;
+    this.#syncPets();
+    const stats = this.stats;
+    const context = {
+      player, targets, visible, wave,
+      power: stats.petPower * stats.abilityDamage,
+      rate: stats.petRate,
+      hurt: (enemy, amount, fire = false) => this.#hurt(enemy, amount, fire),
+      effect: (kind, x, y, x2, y2, radius, duration, rgb) => this.#effect(kind, x, y, x2, y2, radius, duration, rgb),
+      heal: (amount) => this.#heal(amount),
+      shield: (amount) => player.addShield(amount),
+      chill: (enemy, amount, duration) => this.#chill(enemy, amount, duration),
+      burn: (enemy, dps, duration) => this.#burn(enemy, dps, duration),
+    };
+    for (const pet of this.pets) pet.update(deltaTime, context);
+  }
+
+  // Chamado quando um inimigo que este operador acertou por último cai.
+  onKill(enemy, player, enemyManager) {
+    const stats = this.stats;
+    this.#player = player;
+    this.#enemyManager = enemyManager;
+    if (stats.killHeal > 0 && player?.health > 0) this.#heal(stats.killHeal);
+    if (stats.adrenaline > 0) this.#adrenalineTimer = 2 + (stats.adrenaline - 1);
+    if (stats.explosion > 0 && enemyManager) {
+      const radius = (70 + 15 * stats.explosion) * stats.fireRadius;
+      const wave = enemyManager.wave ?? 1;
+      const damage = (2 + enemy.maxHealth * 0.08) * stats.explosion * stats.abilityDamage * (1 + 0.05 * (wave - 1));
+      this.#effect("boom", enemy.x, enemy.y, 0, 0, radius, 0.42, "255,140,60");
+      for (const other of enemyManager.targets ?? []) {
+        if (other === enemy) continue;
+        if (Math.hypot(other.x - enemy.x, other.y - enemy.y) <= radius + other.radius) this.#hurt(other, damage, true);
+      }
+      if (stats.groundFire > 0) this.#addFire(enemy.x, enemy.y, radius * 0.7, 3);
+    }
   }
 
   #blades(player, count) {
@@ -339,9 +745,9 @@ export class AugmentLoadout {
     return blades;
   }
 
-  #effect(kind, x, y, x2, y2, radius, duration) {
-    this.effects.push({ kind, x, y, x2, y2, radius, age: 0, duration, seed: seedFrom(x, y, this.effects.length, performance.now() % 997) });
-    if (this.effects.length > 24) this.effects.shift();
+  #effect(kind, x, y, x2, y2, radius, duration, rgb = "255,255,255") {
+    this.effects.push({ kind, x, y, x2, y2, radius, age: 0, duration, rgb, seed: seedFrom(x, y, this.effects.length, performance.now() % 997) });
+    if (this.effects.length > 40) this.effects.shift();
   }
 
   #age(deltaTime) {
@@ -354,20 +760,36 @@ export class AugmentLoadout {
   render(ctx, player) {
     if (!player) return;
     const stats = this.stats;
+    const time = performance.now() / 1000;
     ctx.save();
+    // Chamas no chão primeiro (ficam por baixo do resto).
+    for (const effect of this.effects) {
+      if (effect.kind !== "flames") continue;
+      const t = effect.age / effect.duration;
+      additive(ctx, () => {
+        glow(ctx, effect.x, effect.y, effect.radius, "255,110,40", 0.35 * (1 - t * 0.6));
+        for (let i = 0; i < 7; i += 1) {
+          const a = (effect.seed % 7) + i * 0.9;
+          const flick = (time * 3 + i * 0.37) % 1;
+          const fx = effect.x + Math.cos(a) * effect.radius * 0.55 * ((i % 3) / 2);
+          const fy = effect.y + Math.sin(a) * effect.radius * 0.35 * ((i % 3) / 2) - flick * 14;
+          glow(ctx, fx, fy, 10, "255,170,70", 0.7 * (1 - flick) * (1 - t * 0.5));
+        }
+      });
+    }
     if (stats.orbitals > 0 && player.health > 0) {
+      const blood = stats.bladeHeal > 0;
       additive(ctx, () => {
         for (const blade of this.#blades(player, stats.orbitals)) {
-          // Rastro curto atrás da lâmina.
           for (let k = 1; k <= 4; k += 1) {
             const a = blade.angle - k * 0.09;
-            glow(ctx, player.x + Math.cos(a) * ORBIT_RADIUS, player.y - 8 + Math.sin(a) * ORBIT_RADIUS * 0.62, 7 - k, "205,160,255", 0.35 - k * 0.07);
+            glow(ctx, player.x + Math.cos(a) * ORBIT_RADIUS, player.y - 8 + Math.sin(a) * ORBIT_RADIUS * 0.62, 7 - k, blood ? "255,90,110" : "205,160,255", 0.35 - k * 0.07);
           }
-          glow(ctx, blade.x, blade.y, 22, "170,110,255", 0.65);
+          glow(ctx, blade.x, blade.y, 22, blood ? "255,70,90" : "170,110,255", 0.65);
           ctx.save();
           ctx.translate(blade.x, blade.y);
           ctx.rotate(blade.angle + Math.PI / 2);
-          ctx.fillStyle = rgba("190,140,255", 0.9);
+          ctx.fillStyle = blood ? rgba("255,120,140", 0.9) : rgba("190,140,255", 0.9);
           ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(5, 0); ctx.lineTo(0, 13); ctx.lineTo(-5, 0); ctx.closePath(); ctx.fill();
           ctx.fillStyle = rgba("255,255,255", 0.95);
           ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(2, 0); ctx.lineTo(0, 8); ctx.lineTo(-2, 0); ctx.closePath(); ctx.fill();
@@ -375,25 +797,31 @@ export class AugmentLoadout {
         }
       });
     }
+    for (const pet of this.pets) pet.render(ctx, time);
     for (const effect of this.effects) {
       const t = Math.min(1, effect.age / effect.duration);
       if (effect.kind === "zap") {
         additive(ctx, () => {
-          bolt(ctx, effect.x, effect.y, effect.x2, effect.y2, effect.seed, "125,220,255", 1 - t, 2.6, 14);
-          glow(ctx, effect.x2, effect.y2, 26, "125,220,255", 0.7 * (1 - t));
+          bolt(ctx, effect.x, effect.y, effect.x2, effect.y2, effect.seed, effect.rgb, 1 - t, 2.6, 14);
+          glow(ctx, effect.x2, effect.y2, 26, effect.rgb, 0.7 * (1 - t));
         });
       } else if (effect.kind === "boom") {
         additive(ctx, () => {
-          glow(ctx, effect.x, effect.y, effect.radius * (0.5 + 0.4 * easeOut(t)), "255,140,60", 0.5 * (1 - t));
+          glow(ctx, effect.x, effect.y, effect.radius * (0.5 + 0.4 * easeOut(t)), effect.rgb, 0.5 * (1 - t));
           ring(ctx, effect.x, effect.y, effect.radius * easeOut(t), 3, "255,170,80", 1 - t);
           sparks(ctx, effect.x, effect.y, effect.seed, 10, t, effect.radius, "255,200,120", 2);
         });
+      } else if (effect.kind === "wave" || effect.kind === "frostwave") {
+        additive(ctx, () => {
+          ring(ctx, effect.x, effect.y, effect.radius * easeOut(t), effect.kind === "frostwave" ? 6 : 4, effect.rgb, 1 - t);
+          glow(ctx, effect.x, effect.y, effect.radius * easeOut(t), effect.rgb, 0.25 * (1 - t));
+          if (effect.kind === "frostwave") sparks(ctx, effect.x, effect.y, effect.seed, 18, t, effect.radius, "228,251,255", 2);
+        });
       } else if (effect.kind === "meteor") {
-        const impact = 0.65 / effect.duration;
+        const impact = Math.max(0.1, (effect.duration - 0.5) / effect.duration);
         if (t < impact) {
-          // Mira no chão e o meteoro descendo em diagonal.
           const p = t / impact;
-          ctx.strokeStyle = rgba("205,160,255", 0.5 + 0.4 * p);
+          ctx.strokeStyle = rgba(effect.rgb, 0.5 + 0.4 * p);
           ctx.lineWidth = 2;
           ctx.setLineDash([6, 5]);
           ctx.beginPath(); ctx.ellipse(effect.x, effect.y, effect.radius, effect.radius * 0.55, 0, 0, TAU); ctx.stroke();
@@ -403,18 +831,20 @@ export class AugmentLoadout {
             ctx.strokeStyle = rgba("236,224,255", 0.5);
             ctx.lineWidth = 6;
             ctx.beginPath(); ctx.moveTo(mx + 60, my - 110); ctx.lineTo(mx, my); ctx.stroke();
-            glow(ctx, mx, my, 26, "205,160,255", 0.9);
+            glow(ctx, mx, my, 26, effect.rgb, 0.9);
           });
         } else {
           const p = (t - impact) / (1 - impact);
           additive(ctx, () => {
-            glow(ctx, effect.x, effect.y, effect.radius * 1.3, "205,160,255", 0.8 * (1 - p));
-            ring(ctx, effect.x, effect.y, effect.radius * (0.4 + 0.8 * easeOut(p)), 4, "205,160,255", 1 - p);
+            glow(ctx, effect.x, effect.y, effect.radius * 1.3, effect.rgb, 0.8 * (1 - p));
+            ring(ctx, effect.x, effect.y, effect.radius * (0.4 + 0.8 * easeOut(p)), 4, effect.rgb, 1 - p);
             sparks(ctx, effect.x, effect.y, effect.seed, 16, p, effect.radius * 1.2, "236,224,255", 2.5);
           });
         }
       } else if (effect.kind === "slash") {
-        additive(ctx, () => glow(ctx, effect.x, effect.y, effect.radius * (1 + t), "205,160,255", 0.7 * (1 - t)));
+        additive(ctx, () => glow(ctx, effect.x, effect.y, effect.radius * (1 + t), effect.rgb, 0.7 * (1 - t)));
+      } else if (effect.kind !== "flames") {
+        renderPetEffect(ctx, effect, t);
       }
     }
     ctx.restore();
@@ -426,7 +856,8 @@ export class AugmentLoadout {
     return {
       p: [...this.picks],
       a: Math.round(this.#orbitAngle * 100) / 100,
-      e: this.effects.map((effect) => [EFFECT_KINDS.indexOf(effect.kind), Math.round(effect.x), Math.round(effect.y), Math.round(effect.x2), Math.round(effect.y2), Math.round(effect.radius), Math.round(effect.age * 100) / 100, effect.duration, effect.seed]),
+      e: this.effects.map((effect) => [effect.kind, Math.round(effect.x), Math.round(effect.y), Math.round(effect.x2 * 100) / 100, Math.round(effect.y2 * 100) / 100, Math.round(effect.radius), Math.round(effect.age * 100) / 100, effect.duration, effect.seed, effect.rgb]),
+      pt: this.pets.map((pet) => pet.netState),
     };
   }
 
@@ -434,19 +865,27 @@ export class AugmentLoadout {
     if (!state) return;
     if (Array.isArray(state.p)) {
       this.picks = new Map(state.p.filter(([id, rank]) => findAugment(id) && Number.isFinite(rank)));
-      this.#stats = null;
+      this.#invalidate();
     }
     if (Number.isFinite(state.a)) this.#orbitAngle = state.a;
     if (Array.isArray(state.e)) {
-      this.effects = state.e.map(([kind, x, y, x2, y2, radius, age, duration, seed]) => ({
-        kind: EFFECT_KINDS[kind] ?? "boom", x, y, x2, y2, radius, age: Number(age) || 0, duration: Number(duration) || 0.3, seed,
+      this.effects = state.e.map(([kind, x, y, x2, y2, radius, age, duration, seed, rgb]) => ({
+        kind: typeof kind === "string" ? kind : "boom", x, y, x2, y2, radius, age: Number(age) || 0, duration: Number(duration) || 0.3, seed, rgb: typeof rgb === "string" ? rgb : "255,255,255",
       }));
+    }
+    if (Array.isArray(state.pt)) {
+      this.pets = state.pt.map((data) => {
+        const existing = this.pets.find((pet) => pet.slot === data[1] && pet.type === PET_KINDS[data[0]]);
+        if (existing) { existing.applyNet(data); return existing; }
+        return Pet.fromNet(data);
+      });
     }
   }
 
   advanceNet(deltaTime) {
     this.#age(deltaTime);
     this.#orbitAngle = (this.#orbitAngle + ORBIT_SPEED * deltaTime) % TAU;
+    for (const pet of this.pets) pet.advanceNet(deltaTime);
   }
 
   // Oferta para o convidado escolher (vai junto do snapshot).
@@ -463,12 +902,11 @@ export class AugmentLoadout {
     this.picks = new Map((Array.isArray(data.p) ? data.p : []).filter(([id, rank]) => findAugment(id) && Number.isFinite(rank)));
     this.rerolls = Number.isFinite(data.r) ? Math.max(0, Math.min(MAX_REROLLS, data.r)) : START_REROLLS;
     this.pending = Number.isFinite(data.d) ? Math.max(0, data.d) : 0;
-    this.#stats = null;
+    this.#invalidate();
+    this.#syncPets();
     if (player) {
       this.apply(player, null);
       player.extraLives = Number.isFinite(data.lives) ? Math.max(0, data.lives) : 0;
     }
   }
 }
-
-export function isGiant(enemy) { return GIANTS.has(enemy?.type); }

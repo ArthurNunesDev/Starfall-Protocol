@@ -232,6 +232,7 @@ export class EnemyManager {
       // A experiência é do esquadrão: qualquer operador pode recolher a bolinha.
       if (!player || Math.hypot(player.x - orb.x, player.y - orb.y) > player.radius + COLLECT_RADIUS) continue;
       orb.collected = true;
+      if (player.orbHeal > 0) player.heal?.(player.orbHeal);
       this.#experience += orb.value * this.#mapMultiplier * (player.xpGain ?? 1);
       while (this.#experience >= this.#xpToNext) {
         this.#experience -= this.#xpToNext;
@@ -242,6 +243,11 @@ export class EnemyManager {
       }
     }
     this.#xpOrbs = this.#xpOrbs.filter((orb) => !orb.collected);
+  }
+
+  // Ímã Total: todas as bolinhas do mapa passam a voar até o operador mais próximo.
+  attractAllOrbs() {
+    for (const orb of this.#xpOrbs) orb.pulled = true;
   }
 
   // Quantos níveis foram ganhos desde a última consulta (o Game aplica a cura).

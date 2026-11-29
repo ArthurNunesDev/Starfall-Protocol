@@ -1,6 +1,6 @@
 // Ícones dos aprimoramentos: traços simples em uma grade de 24 × 24.
 // O mesmo desenho serve para o SVG das cartas e para o Path2D do HUD no Canvas.
-export const AUGMENT_ICONS = Object.freeze({
+export const AUGMENT_ICONS = {
   bullet: "M8 21h8M9 21V9a3 3 0 0 1 6 0v12M9 14h6",
   trigger: "M3 12h10M9 6l6 6-6 6M19 5v14",
   boot: "M6 19h12l2-3-6-2-2-6H8v11M2 9h4M2 13h4",
@@ -27,4 +27,35 @@ export const AUGMENT_ICONS = Object.freeze({
   flame: "M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-7 1 2 2 3 3 3 0-3-1-5 0-8z",
   fortress: "M4 21V8l8-5 8 5v13zM9 21v-6h6v6M8 10h8",
   meteor: "M21 3l-9 9M17 3l-7 7M21 7l-7 7M12 16a4 4 0 1 1-8 0a4 4 0 1 1 8 0",
+};
+
+// Ícones extras (evolução, pets, novos aprimoramentos).
+Object.assign(AUGMENT_ICONS, {
+  upgrade: "M12 3l7 7h-4v5H9v-5H5zM6 19h12M8 22h8",
+  eagle: "M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12zM15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0",
+  rush: "M13 2L6 13h5l-2 9 9-12h-5l3-8zM2 8h4M1 12h4",
+  vial: "M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7 15h10",
+  whistle: "M4 12a5 5 0 1 0 10 0a5 5 0 1 0-10 0M14 10l7-4v6l-7 2M9 9v3",
+  clover: "M12 12a4 4 0 1 1 0-8a4 4 0 1 1 0 8M12 12a4 4 0 1 1 8 0a4 4 0 1 1-8 0M12 12a4 4 0 1 1 0 8a4 4 0 1 1 0-8M12 12a4 4 0 1 1-8 0a4 4 0 1 1 8 0M12 12l-2 10",
+  fang: "M12 3s7 5 7 11a7 7 0 0 1-14 0c0-6 7-11 7-11zM9 13l1 4 2-3 2 3 1-4",
+  ember: "M5 12h14M12 5v14M7 7l10 10M17 7L7 17",
+  snow: "M12 3v18M3 12h18M6 6l12 12M18 6L6 18M10 4l2 2 2-2M10 20l2-2 2 2",
+  chain: "M9 15l6-6M7 11l-2 2a3 3 0 0 0 4 4l2-2M17 13l2-2a3 3 0 0 0-4-4l-2 2",
+  thorns: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM12 3V1M20 6l2-1M4 6L2 5M20 15l2 1M4 15l-2 1",
+  drone: "M6 12a6 3 0 1 0 12 0a6 3 0 1 0-12 0M3 8h6M15 8h6M6 8v2M18 8v2M12 12h.1",
+  hound: "M4 16v4M8 16v4M14 16v4M18 16v4M3 16h16l2-6-4-2-2-3h-3l1 4H5z",
+  medic: "M9 3h6v6h6v6h-6v6H9v-6H3V9h6z",
+  frostpet: "M12 2l6 10-6 10-6-10zM12 2v20M6 12h12",
+  dragon: "M3 18c4 0 6-3 7-7 1 3 3 5 7 5l4-4-4-2-2-5-3 3-3-3-1 6c-1 4-3 6-5 7z",
+  golem: "M7 3h10v8H7zM5 11h14v6H5zM7 17v4M17 17v4M10 6h1M13 6h1",
+  swarm: "M5 6h2M11 4h2M17 7h2M7 12h2M14 11h2M10 17h2M4 18h2M18 16h2",
+  crown: "M3 18l2-10 5 5 2-8 2 8 5-5 2 10z",
+  pact: "M12 21s-8-5-8-11a4 4 0 0 1 8-2 4 4 0 0 1 8 2c0 6-8 11-8 11zM12 8v8M9 12h6",
+  blizzard: "M3 7h14a3 3 0 1 0-3-3M3 12h18a3 3 0 1 1-3 3M3 17h10",
+  storm: "M7 16a5 5 0 1 1 2-9 6 6 0 0 1 11 3 4 4 0 0 1-2 7M13 14l-2 4h3l-2 4",
+  fireground: "M4 20h16M8 20c-2-3 0-5 1-7 1 2 2 2 3 2 0-3 1-5 3-7 0 4 3 6 3 9a3 3 0 0 1-1 3",
+  vortex: "M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M12 3a9 9 0 0 1 9 9M21 12a9 9 0 0 1-9 9M12 21a9 9 0 0 1-9-9M3 12a9 9 0 0 1 9-9",
+  rain: "M8 3l-3 7M14 3l-3 7M20 3l-3 7M7 14a3 3 0 1 0 0 6a3 3 0 1 0 0-6M17 14a3 3 0 1 0 0 6a3 3 0 1 0 0-6",
+  bloodblade: "M12 2l3 9-3 11-3-11zM12 15v.1",
+  reactive: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM2 12h3M19 12h3M12 21v2",
 });

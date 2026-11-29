@@ -43,6 +43,9 @@ export class Player {
   magnetMultiplier = 1;
   extraLives = 0;
   reviveFlash = 0;
+  orbHeal = 0;
+  // Aviso de dano recebido (espinhos, carapaça reativa): (dano, escudoQuebrou).
+  onHurt = null;
   radius = RADIUS;
   damageFlash = 0;
   #moving = false;
@@ -84,6 +87,8 @@ export class Player {
     this.magnetMultiplier = 1;
     this.extraLives = 0;
     this.reviveFlash = 0;
+    this.orbHeal = 0;
+    this.onHurt = null;
     this.health = MAX_HEALTH;
   }
   setMovementModifier(value) { this.#movementModifier = Number.isFinite(value) ? Math.max(0, value) : 1; }
@@ -143,6 +148,7 @@ export class Player {
     if (this.#damageCooldown > 0) return false;
 
     const shieldCapacity = this.#emergencyShield + this.shield;
+    const hadShield = shieldCapacity > 0;
     const incomingToShield = Math.min(incoming, shieldCapacity);
     let shieldDamage = incomingToShield * this.#damageReduction;
     const healthDamage = Math.max(0, incoming - shieldCapacity);
@@ -156,6 +162,7 @@ export class Player {
     if (totalShieldAbsorbed > 0) this.#shieldAbsorbCallback?.(this.x, this.y, totalShieldAbsorbed);
     if (healthDamage > 0) this.health = Math.max(0, this.health - healthDamage);
     this.#damageCooldown = DAMAGE_COOLDOWN;
+    this.onHurt?.(incoming, hadShield && this.#emergencyShield + this.shield <= 0.01);
     // Anjo da Guarda: volta com metade da vida e fica invulnerável por 2 s.
     if (this.health <= 0 && this.extraLives > 0) {
       this.extraLives -= 1;

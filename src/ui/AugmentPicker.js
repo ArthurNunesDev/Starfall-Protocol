@@ -60,7 +60,7 @@ class AugmentPicker {
 
   get isOpen() { return Boolean(this.#root && !this.#root.hidden); }
 
-  // data: { level, cards, rerolls, owned }  handlers: { onPick(index), onReroll() }
+  // data: { level, cards, rerolls, owned, synergies }  handlers: { onPick(index), onReroll() }
   open(data, handlers) {
     this.#mount();
     if (!this.#root) return;
@@ -105,31 +105,56 @@ class AugmentPicker {
     this.#handlers.onReroll?.();
   }
 
-  #render({ level, cards, rerolls, owned }, rerolled) {
+  #render({ level, cards, rerolls, owned, synergies = [] }, rerolled) {
     const panel = element("div", "augment-panel");
     const header = element("div", "augment-header");
     header.append(element("p", "augment-eyebrow", `NÍVEL ${level} ALCANÇADO`), element("h3", "augment-title", "ESCOLHA UM APRIMORAMENTO"));
     const list = element("div", "augment-cards");
     cards.forEach((card, index) => {
       const rarity = RARITIES[card.rarity] ?? RARITIES.silver;
-      const button = element("button", `augment-card augment-card--${card.rarity}${rerolled ? " is-rerolled" : ""}`);
+      const button = element("button", `augment-card augment-card--${card.rarity}${card.evolve ? " augment-card--evolve" : ""}${rerolled ? " is-rerolled" : ""}`);
       button.type = "button";
       button.style.setProperty("--rarity", rarity.rgb);
       button.style.animationDelay = `${index * 70}ms`;
       const art = element("span", "augment-card__icon");
       art.append(icon(card.icon));
-      const rank = card.max > 1
-        ? (card.nextRank === 1 ? `NOVO · ATÉ ${card.max}×` : `NÍVEL ${card.nextRank} DE ${card.max}`)
-        : "ÚNICO";
+      const rank = card.id === "evolucao"
+        ? `NÍVEL ${card.nextRank} DE ${card.max}`
+        : card.max > 1
+          ? (card.nextRank === 1 ? `NOVO · ATÉ ${card.max}×` : `NÍVEL ${card.nextRank} DE ${card.max}`)
+          : "ÚNICO";
+      const tags = element("span", "augment-card__tags");
+      tags.append(element("span", `augment-card__tag${card.tag === "COMBO" ? " augment-card__tag--combo" : ""}`, card.tag));
+      if (card.combo && card.tag !== "COMBO") tags.append(element("span", "augment-card__tag augment-card__tag--combo", "COMBO"));
       button.append(
         element("span", "augment-card__key", String(index + 1)),
-        element("span", "augment-card__rarity", rarity.label),
+        element("span", "augment-card__rarity", card.evolve ? "EVOLUÇÃO!" : rarity.label),
         art,
         element("strong", "augment-card__name", card.name),
-        element("span", "augment-card__tag", card.tag),
+        tags,
         element("p", "augment-card__text", card.text),
+      );
+      if (card.combo && card.requiresText) button.append(element("span", "augment-card__requires", `✓ Combina com ${card.requiresText}`));
+      // Sinergias que esta carta ajuda a completar.
+      if (card.traitChips?.length) {
+        const chips = element("span", "augment-card__traits");
+        for (const chip of card.traitChips) {
+          const node = element("span", `augment-trait${chip.unlocks ? " augment-trait--unlock" : ""}`, `${chip.name} ${chip.count}/${chip.goal}`);
+          node.style.setProperty("--trait", chip.rgb);
+          if (chip.unlocks) node.title = `Ativa: ${chip.unlocks}`;
+          chips.append(node);
+        }
+        button.append(chips);
+        const unlock = card.traitChips.find((chip) => chip.unlocks);
+        if (unlock) {
+          const note = element("span", "augment-card__unlock", `Ativa ${unlock.name}: ${unlock.unlocks}`);
+          note.style.setProperty("--trait", unlock.rgb);
+          button.append(note);
+        }
+      }
+      button.append(
         element("span", "augment-card__rank", rank),
-        element("span", "augment-card__total", card.nextRank > 1 ? `Total: ${card.totalText}` : card.totalText),
+        element("span", "augment-card__total", card.nextRank > 1 && card.id !== "evolucao" ? `Total: ${card.totalText}` : card.totalText),
       );
       button.addEventListener("click", () => this.#pick(index));
       list.append(button);
@@ -142,6 +167,20 @@ class AugmentPicker {
     reroll.addEventListener("click", () => this.#reroll());
     footer.append(reroll, element("span", "augment-hint", "1 · 2 · 3 escolhem  /  R rerrola"));
     panel.append(header, list, footer);
+    if (synergies.length) {
+      const strip = element("div", "augment-synergies");
+      strip.append(element("span", "augment-owned__label", "SINERGIAS"));
+      for (const synergy of synergies) {
+        const active = synergy.tiers.filter((tier) => tier.active).length;
+        const next = synergy.tiers.find((tier) => !tier.active);
+        const node = element("span", `augment-synergy${active ? " is-active" : ""}`);
+        node.style.setProperty("--trait", synergy.rgb);
+        node.append(element("b", "", synergy.name), element("span", "", next ? `${synergy.count}/${next.count}` : "MÁX"));
+        node.title = synergy.tiers.map((tier) => `${tier.active ? "✔" : "○"} ${tier.count}: ${tier.text}`).join("\n");
+        strip.append(node);
+      }
+      panel.append(strip);
+    }
     if (owned.length) {
       const strip = element("div", "augment-owned");
       strip.append(element("span", "augment-owned__label", "SEUS APRIMORAMENTOS"));

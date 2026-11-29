@@ -9,6 +9,7 @@ import { loadSoldierAssets } from "./SoldierSprite.js";
 import { loadEnemyAssets } from "./EnemySprite.js";
 import { EnemyManager } from "./EnemyManager.js";
 import { AugmentLoadout } from "./Augments.js";
+import { Enemy } from "./Enemy.js";
 import { augmentPicker } from "../ui/AugmentPicker.js";
 import { WeaponSystem } from "./WeaponSystem.js";
 import { AbilitySystem } from "./AbilitySystem.js";
@@ -78,6 +79,12 @@ export class Game {
       update: (deltaTime) => this.update(deltaTime),
       render: () => this.render(),
     });
+    // Roubo de vida: todo dano causado volta como cura para quem acertou.
+    Enemy.onDamaged = (enemy, amount, owner) => {
+      if (!this.#running || !(amount > 0)) return;
+      if (owner === "guest") this.#remote?.augments.onDamageDealt(amount);
+      else this.#augments.onDamageDealt(amount);
+    };
     window.addEventListener("pagehide", this.#handlePageHide);
     document.addEventListener("visibilitychange", this.#handleVisibilityChange);
   }
@@ -130,7 +137,7 @@ export class Game {
     }
     this.#obstacles?.resolveCircle(this.#player, this.#player.radius);
     this.#configureCharacter(this.#characterId);
-    this.#augments = new AugmentLoadout("host");
+    this.#augments = new AugmentLoadout("host", this.#characterId);
     if (this.#pendingAugments) this.#augments.restore(this.#pendingAugments, this.#player);
     this.#pendingAugments = null;
     this.#paused = false;
@@ -325,7 +332,7 @@ export class Game {
       player: new Player(0, 0, this.#spriteAssets, operator),
       input: new RemoteInput(),
       abilities: operator.id === "operator-01" ? new AbilitySystem({ owner: "guest" }) : new SpecialistAbilitySystem(operator.id, { owner: "guest" }),
-      augments: new AugmentLoadout("guest"),
+      augments: new AugmentLoadout("guest", operator.id),
       weapons: null,
       epoch: 0,
       moving: false,
@@ -446,7 +453,7 @@ export class Game {
   #showLocalPicker() {
     const loadout = this.#augments;
     augmentPicker.open({
-      level: loadout.offerLevel, cards: loadout.offerCards(), rerolls: loadout.rerolls, owned: loadout.summary,
+      level: loadout.offerLevel, cards: loadout.offerCards(), rerolls: loadout.rerolls, owned: loadout.summary, synergies: loadout.synergies,
     }, {
       onPick: (index) => {
         if (loadout !== this.#augments || !loadout.offer) return;

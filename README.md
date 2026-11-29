@@ -160,18 +160,58 @@ Os controles apertam "teclas virtuais" na mesma entrada do teclado, então funci
 
 A cada nível a partida pausa e aparecem **3 cartas de aprimoramento** para escolher (clique, toque ou teclas **1**, **2** e **3**). A ideia vem dos aumentos do modo Arena e de jogos de sobrevivência por ondas (`src/core/Augments.js`, `src/ui/AugmentPicker.js`).
 
-- **Raridades:** Prata (comum), Ouro (raro) e Prismático (lendário). Quanto maior o nível, maior a chance de cartas raras, e a cada 5 níveis uma das cartas é sempre Prismática.
-- **Rerrolar:** troca as 3 cartas (tecla **R**). Começa com 2 rerrolagens e cada chefe derrotado dá mais uma (até 5).
-- **Acúmulo:** a maioria pode ser escolhida mais de uma vez; a carta mostra o nível que vai ganhar e o total somado. Os aprimoramentos escolhidos aparecem como ícones abaixo da barra de XP.
-- **Combinações:** crítico + eco, combustão + lâminas orbitais, berserker + blindagem e assim por diante.
+- **Raridades:** Prata, Ouro, Prismático e a carta especial de **Evolução da Arma**. Quanto maior o nível, maior a chance de cartas raras; a cada 5 níveis uma carta é sempre Prismática.
+- **Rerrolar:** troca as 3 cartas (tecla **R**). Começa com 2 rerrolagens; cada chefe derrotado e o Trevo Quântico dão mais (até 5).
+- **Acúmulo:** a maioria pode ser escolhida mais de uma vez; a carta mostra o nível que vai ganhar e o total somado.
+- **Sinergias:** cada carta pertence a um ou mais elementos. Juntar cartas diferentes do mesmo elemento ativa bônus extras, mostrados na própria carta ("FOGO 2/2 — ativa…") e na faixa de sinergias:
+
+| Sinergia | Bônus |
+| --- | --- |
+| Fogo | 2: +25% de dano de fogo e explosões · 4: +35% de raio e queimaduras 50% mais fortes |
+| Gelo | 2: lentidão 15% mais forte · 4: inimigos lentos recebem +25% de dano |
+| Elétrico | 2: raios atingem +1 alvo · 4: raios +50% de dano e atordoam |
+| Sangue | 2: +5% de roubo de vida · 4: roubo de vida dobra com menos de 50% de vida |
+| Precisão | 2: +10% de crítico · 4: críticos causam +75% de dano |
+| Matilha | 2: pets +30% de dano · 3: pets atacam 30% mais rápido · 5: todos os pets +1 nível |
+| Bastião | 2: −10% de dano recebido · 4: +25 de escudo por wave |
+| Agilidade | 2: +8% de velocidade · 4: +20% de cadência enquanto se move |
+
+- **Combos:** cartas que só aparecem quando você já tem outra, e têm prioridade de aparecer quando liberadas: Tempestade Elétrica (Bobina de Tesla), Chão em Chamas (Combustão), Eco Crítico (Disparo Eco + Ponto Fraco), Carapaça Reativa (Gerador de Escudo), Ímã Total (Ímã de Dados), Lâminas Sanguinárias (Lâminas Orbitais), Chuva Torrencial (Chuva de Meteoros), Alfa da Matilha (2 pets) e Treinador de Campo (qualquer pet).
 
 | Raridade | Aprimoramentos |
 | --- | --- |
-| Prata | Calibre Pesado (+15% dano da arma), Gatilho Sensível (+12% cadência), Botas Propulsoras (+8% velocidade), Placas Reforçadas (+2 vida máxima), Ímã de Dados (+50% alcance do ímã de XP), Resfriador Criogênico (recarga 10% mais rápida), Mira Telemétrica (+15% alcance), Nanorreparo (regeneração), Análise de Campo (+15% XP), Amplificador (+12% dano de habilidade) |
-| Ouro | Ponto Fraco (crítico), Sifão Vital (cura por abate), Disparo Eco (tiro extra), Blindagem Titânica (−12% dano recebido), Executor (dano contra feridos), Caçador de Gigantes (dano contra chefes e inimigos grandes), Combustão (inimigos explodem ao morrer), Bobina de Tesla (raios automáticos), Gerador de Escudo (escudo a cada wave), Munição Perfurante (atravessa inimigos) |
-| Prismático | Anjo da Guarda (volta uma vez ao cair), Lâminas Orbitais (lâminas giram ao redor), Sobrecarga Infinita (cadência e recarga), Fúria Berserker (mais dano com menos vida), Núcleo Colossal (+8 vida e regeneração), Chuva de Meteoros (meteoro no inimigo mais forte) |
+| Prata | Calibre Pesado, Gatilho Sensível, Botas Propulsoras, Placas Reforçadas, Ímã de Dados, Resfriador Criogênico, Mira Telemétrica, Nanorreparo, Análise de Campo, Amplificador, Olho de Águia, Adrenalina, Coletor Vital, Trevo Quântico, Treinador de Campo*, Ímã Total* |
+| Ouro | Ponto Fraco, Sifão Vital, **Vampirismo** (roubo de vida), Disparo Eco, Blindagem Titânica, Executor, Caçador de Gigantes, Combustão, Bobina de Tesla, Gerador de Escudo, Munição Perfurante, Munição Incendiária, Munição Criogênica, Arco Condutor, Carapaça de Espinhos, Tempestade Elétrica*, Chão em Chamas*, Eco Crítico*, Carapaça Reativa* e os pets Drone Sentinela, Faro, Drone Médico, Espírito Gélido e Enxame de Nanobots |
+| Prismático | Anjo da Guarda, Lâminas Orbitais, Sobrecarga Infinita, Fúria Berserker, Núcleo Colossal, Chuva de Meteoros, **Pacto de Sangue** (roubo de vida + escudo), Nevasca, Alfa da Matilha*, Lâminas Sanguinárias*, Chuva Torrencial* e os pets Dragãozinho de Plasma e Golias |
 
-No co-op cada operador escolhe os próprios aprimoramentos ao mesmo tempo, e a partida fica pausada até os dois escolherem. Na partida salva, os aprimoramentos voltam junto.
+\* combo (exige outra carta).
+
+### Pets
+
+Cartas de pet dão um companheiro que luta ao seu lado (`src/core/Pets.js`). Escolher o mesmo pet de novo sobe o nível dele (até 3; até 4 com Alfa da Matilha ou a sinergia Matilha completa), e no nível 3 ele ganha um extra.
+
+| Pet | O que faz |
+| --- | --- |
+| Drone Sentinela | Voa com você e atira laser no inimigo mais próximo; no nível 3, em dois |
+| Faro, o Cão Robô | Corre até os inimigos e morde; no nível 3 a mordida atordoa |
+| Drone Médico | Cura 1 de vida a cada poucos segundos; a partir do nível 2 também dá escudo |
+| Espírito Gélido | Deixa lentos os inimigos perto de você e atira estilhaços de gelo |
+| Enxame de Nanobots | Gruda no inimigo mais próximo e o desmonta aos poucos |
+| Dragãozinho de Plasma | Cospe fogo em cone e deixa os inimigos queimando |
+| Golias, o Mini-Mech | Provoca os inimigos para atacarem ele e esmaga quem chega perto |
+
+### Evolução da arma
+
+A carta **Evolução da Arma** melhora a arma do seu operador em até **10 níveis** (aparece com frequência e é garantida se passar duas escolhas sem aparecer). Cada operador ganha bônus diferentes, e nos níveis 5 e 10 a arma evolui: muda o nome, o visual dos disparos e o jeito de atirar (`src/core/WeaponEvolution.js`).
+
+| Operador | Nível 5 | Nível 10 | Outros níveis |
+| --- | --- | --- | --- |
+| Fuzil de Pulso | **Fuzil de Pulso Duplo**: 2 projéteis em leque | **Canhão Estelar**: 3 projéteis e uma estrela que explode a cada 4 disparos | dano, cadência, projéteis maiores e perfurantes, alcance, ricochete |
+| Canhão de Choque | **Canhão Sísmico**: cone de 90° | **Martelo Tectônico**: também solta uma onda ao redor | dano, alcance, cadência, empurrão com atordoamento, lentidão |
+| Rifle Gauss | **Rifle de Trilho**: atravessa todos os inimigos | **Lança do Vazio**: 2 trilhos paralelos que marcam os alvos (+30% de dano recebido) | dano, perfuração, cadência, crítico, abates reduzem a recarga, críticos 3× |
+| Emissor de Arco | **Arco Bifurcado**: começa em 2 alvos | **Tempestade de Arco**: começa em 3 alvos e salta sem perder dano | dano, saltos, cadência, menos perda por salto, inimigos eletrizados |
+
+No co-op cada operador escolhe os próprios aprimoramentos ao mesmo tempo, e a partida fica pausada até os dois escolherem. Na partida salva, os aprimoramentos (inclusive pets e evolução) voltam junto.
 
 ## Configurações
 

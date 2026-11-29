@@ -66,6 +66,8 @@ jobs:
           test -f src/core/WaveDirector.js
           test -f src/core/Augments.js
           test -f src/core/augmentIcons.js
+          test -f src/core/WeaponEvolution.js
+          test -f src/core/Pets.js
           test -f src/ui/AugmentPicker.js
           test -f styles/augments.css
           test -f src/ui/TouchControls.js

@@ -79,3 +79,27 @@ body.reduce-motion .augment-card { animation: none; transition: none; }
   .augment-card__key { top: 6px; left: auto; right: 6px; }
 }
 body.touch-mode .augment-hint { display: none; }
+
+/* Evolução da arma, combos e sinergias. */
+.augment-card--evolution { background: linear-gradient(170deg, rgba(105, 229, 245, .2), rgba(5, 12, 24, .96) 50%); }
+.augment-card--evolve { box-shadow: 0 0 28px rgba(105, 229, 245, .35), inset 0 0 30px rgba(105, 229, 245, .12); }
+.augment-card--evolve .augment-card__rarity { color: #fff; text-shadow: 0 0 10px rgba(105, 229, 245, .9); }
+.augment-card__tags { display: flex; gap: 5px; justify-content: center; }
+.augment-card__tag--combo { border-color: rgba(255, 207, 122, .6); color: #ffcf7a; }
+.augment-card__requires { color: #ffcf7a; font-size: .62rem; font-weight: 700; }
+.augment-card__traits { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
+.augment-trait { --trait: 255, 255, 255; padding: 1px 6px; border: 1px solid rgba(var(--trait), .55); background: rgba(var(--trait), .1); color: rgb(var(--trait)); font-size: .56rem; font-weight: 700; letter-spacing: .1em; }
+.augment-trait--unlock { background: rgba(var(--trait), .3); color: #fff; box-shadow: 0 0 10px rgba(var(--trait), .5); }
+.augment-card__unlock { --trait: 255, 255, 255; color: rgb(var(--trait)); font-size: .64rem; font-weight: 700; line-height: 1.25; }
+.augment-synergies { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; }
+.augment-synergy { --trait: 255, 255, 255; display: inline-flex; gap: 6px; align-items: center; padding: 3px 8px; border: 1px solid rgba(var(--trait), .3); color: rgba(var(--trait), .7); font-size: .58rem; letter-spacing: .1em; cursor: help; }
+.augment-synergy b { font-weight: 700; }
+.augment-synergy.is-active { border-color: rgba(var(--trait), .8); background: rgba(var(--trait), .14); color: rgb(var(--trait)); box-shadow: 0 0 10px rgba(var(--trait), .25); }
+@media (max-height: 520px) {
+  .augment-card__traits, .augment-card__requires, .augment-synergies { display: none; }
+  .augment-card__unlock { font-size: .56rem; }
+}
+@media (max-width: 560px) and (orientation: portrait) {
+  .augment-card__tags, .augment-card__traits, .augment-card__requires { display: none; }
+  .augment-card__unlock { grid-column: 2; font-size: .6rem; }
+}

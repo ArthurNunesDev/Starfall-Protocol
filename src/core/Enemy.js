@@ -60,6 +60,14 @@ export class Enemy {
     this.tauntTarget = null;
     this.tauntTimer = 0;
     this.damageTakenMultiplier = 1;
+    // Estados dos aprimoramentos: lentidão (gelo) e dano contínuo (fogo, choque).
+    this.chillTimer = 0;
+    this.chillAmount = 0;
+    this.burnTimer = 0;
+    this.burnDps = 0;
+    this.burnOwner = null;
+    this.burnKind = "fire";
+    this.burnPending = 0;
     this.rangedDisabledTimer = 0;
     this.isAlly = false;
     this.allyTimer = 0;
@@ -72,7 +80,8 @@ export class Enemy {
   // [id, tipo, x, y, vida, vidaMáx, animação, quadro, direção, flags, último dano, tempo do texto]
   get netState() {
     const flags = (this.dead ? 1 : 0) | (this.isAlly ? 2 : 0) | (this.hitFlash > 0 ? 4 : 0)
-      | (this.exploding ? 8 : 0) | (this.animator.finished ? 16 : 0) | (this.lastCrit ? 32 : 0);
+      | (this.exploding ? 8 : 0) | (this.animator.finished ? 16 : 0) | (this.lastCrit ? 32 : 0)
+      | (this.burnTimer > 0 ? (this.burnKind === "shock" ? 256 : 64) : 0) | (this.chillTimer > 0 ? 128 : 0);
     return [
       this.netId, NET_TYPES.indexOf(this.type), round(this.x), round(this.y),
       round(this.health), round(this.maxHealth), NET_ANIMATIONS.indexOf(this.animator.name),
@@ -102,6 +111,9 @@ export class Enemy {
     this.isAlly = (flags & 2) !== 0;
     this.hitFlash = (flags & 4) !== 0 ? 0.12 : 0;
     this.lastCrit = (flags & 32) !== 0;
+    this.burnTimer = (flags & (64 | 256)) !== 0 ? 0.3 : 0;
+    this.burnKind = (flags & 256) !== 0 ? "shock" : "fire";
+    this.chillTimer = (flags & 128) !== 0 ? 0.3 : 0;
     this.exploding = (flags & 8) !== 0;
     this.lastDamage = Number(data[10]) || 0;
     this.damageTextTimer = Number(data[11]) || 0;
@@ -121,6 +133,18 @@ export class Enemy {
   }
 
   applyStun(duration) { this.stunTimer = Math.max(this.stunTimer, duration); }
+  applyChill(amount, duration) {
+    if (!(amount > 0) || !(duration > 0)) return;
+    this.chillAmount = Math.min(0.7, Math.max(this.chillTimer > 0 ? this.chillAmount : 0, amount));
+    this.chillTimer = Math.max(this.chillTimer, duration);
+  }
+  applyBurn(dps, duration, owner = null, kind = "fire") {
+    if (!(dps > 0) || !(duration > 0) || this.dead) return;
+    this.burnDps = Math.max(this.burnTimer > 0 ? this.burnDps : 0, dps);
+    this.burnTimer = Math.max(this.burnTimer, duration);
+    this.burnOwner = owner ?? this.burnOwner;
+    this.burnKind = kind;
+  }
   setTrapped(duration) { this.trappedTimer = Math.max(this.trappedTimer, duration); }
   setTaunt(target, duration) { this.tauntTarget = target; this.tauntTimer = Math.max(this.tauntTimer, duration); }
   disableRanged(duration) { this.rangedDisabledTimer = Math.max(this.rangedDisabledTimer, duration); }
@@ -141,6 +165,17 @@ export class Enemy {
     this.stunTimer = Math.max(0, this.stunTimer - deltaTime);
     this.trappedTimer = Math.max(0, this.trappedTimer - deltaTime);
     this.tauntTimer = Math.max(0, this.tauntTimer - deltaTime);
+    this.chillTimer = Math.max(0, this.chillTimer - deltaTime);
+    // Dano contínuo aplicado em pulsos de 0,5 s (o número de dano não pisca a cada quadro).
+    if (this.burnTimer > 0 && !this.dead) {
+      this.burnTimer = Math.max(0, this.burnTimer - deltaTime);
+      this.burnPending += this.burnDps * deltaTime;
+      if (this.burnPending >= this.burnDps * 0.5 || this.burnTimer === 0) {
+        const amount = this.burnPending;
+        this.burnPending = 0;
+        this.takeDamage(amount, { owner: this.burnOwner });
+      }
+    }
     for (const [source, modifier] of this.#damageModifiers) {
       modifier.remaining -= deltaTime;
       if (modifier.remaining <= 0) this.#damageModifiers.delete(source);
@@ -215,7 +250,8 @@ export class Enemy {
       .map((name) => ({ name, enemy: this, targetX: target.x, targetY: target.y }));
   }
 
-  #move(nx, ny, deltaTime, world, speed = this.speed) {
+  #move(nx, ny, deltaTime, world, baseSpeed = this.speed) {
+    const speed = this.chillTimer > 0 ? baseSpeed * (1 - this.chillAmount) : baseSpeed;
     this.x = Math.max(this.radius, Math.min(world.width - this.radius, this.x + nx * speed * deltaTime));
     this.y = Math.max(this.radius, Math.min(world.height - this.radius, this.y + ny * speed * deltaTime));
     this.animator.play("run");
@@ -282,6 +318,8 @@ export class Enemy {
     this.lastCrit = crit === true;
     const previousHealth = this.health;
     const effectiveDamage = amount * this.damageTakenMultiplier;
+    // Avisa quem estiver ouvindo (roubo de vida dos aprimoramentos).
+    Enemy.onDamaged?.(this, Math.min(effectiveDamage, previousHealth), this.lastHitBy ?? owner);
     this.health = Math.max(0, this.health - effectiveDamage);
     this.lastDamage = Math.ceil(previousHealth - this.health);
     this.damageTextTimer = 0.75;
@@ -296,6 +334,32 @@ export class Enemy {
     return true;
   }
 
+  // Fogo (laranja), choque (ciano) e gelo (azul) sobre o inimigo.
+  #renderStatus(ctx) {
+    if (this.dead || (this.burnTimer <= 0 && this.chillTimer <= 0)) return;
+    const time = performance.now() / 1000;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    if (this.burnTimer > 0) {
+      const shock = this.burnKind === "shock";
+      for (let i = 0; i < 4; i += 1) {
+        const phase = (time * (shock ? 5 : 2.2) + i * 0.27 + this.x * 0.01) % 1;
+        const x = this.x + Math.sin(i * 2.1 + time * 3) * this.radius * 0.6;
+        const y = this.y - phase * this.radius * 1.6;
+        ctx.fillStyle = shock ? `rgba(120, 235, 255, ${0.8 * (1 - phase)})` : `rgba(255, ${140 + i * 20}, 60, ${0.85 * (1 - phase)})`;
+        ctx.beginPath(); ctx.arc(x, y, (shock ? 1.6 : 3) * (1 - phase * 0.6), 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    if (this.chillTimer > 0) {
+      ctx.strokeStyle = "rgba(150, 215, 255, .55)";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(this.x, this.y + this.radius * 0.5, this.radius * 0.9, this.radius * 0.35, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = "rgba(150, 215, 255, .12)";
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   render(ctx) {
     if (this.removed) return;
     ctx.save();
@@ -303,6 +367,7 @@ export class Enemy {
     if (this.hitFlash > 0) ctx.globalAlpha = 0.65;
     drawEnemyFrame(ctx, this.assets, this.animator, this.x, this.y, this.scale);
     ctx.restore();
+    this.#renderStatus(ctx);
 
     if (this.dead) return;
     const barMode = settings.get("enemyHealthBars");
