@@ -335,6 +335,41 @@ export class EnemyManager {
     this.#projectiles = this.#projectiles.filter((projectile) => projectile.life > 0);
   }
 
+  // Para mapas com cenário: o Renderer desenha cada parte numa etapa diferente
+  // (orbes no chão, inimigos ordenados com as estruturas, projéteis por cima).
+  get renderables() { return this.#enemies.filter((enemy) => !enemy.removed); }
+
+  renderGroundLayer(ctx) {
+    for (const orb of this.#xpOrbs) this.#renderOrb(ctx, orb);
+  }
+
+  renderAirLayer(ctx) {
+    for (const projectile of this.#projectiles) this.#renderProjectile(ctx, projectile);
+  }
+
+  #renderOrb(ctx, orb) {
+    const pulse = Math.sin(orb.phase) * 2;
+    ctx.save();
+    ctx.translate(orb.x, orb.y);
+    ctx.rotate(Math.PI / 4);
+    ctx.shadowColor = "#65e8ff";
+    ctx.shadowBlur = 16;
+    ctx.fillStyle = "#8cf3ff";
+    ctx.fillRect(-5 - pulse * 0.25, -5 - pulse * 0.25, 10 + pulse * 0.5, 10 + pulse * 0.5);
+    ctx.restore();
+  }
+
+  #renderProjectile(ctx, projectile) {
+    ctx.save();
+    ctx.shadowColor = "#ff7c82";
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = "#ff9a84";
+    ctx.beginPath();
+    ctx.arc(projectile.x, projectile.y, projectile.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   render(ctx) {
     for (const orb of this.#xpOrbs) {
       const pulse = Math.sin(orb.phase) * 2;

@@ -1,7 +1,7 @@
 import { WORLD } from "./World.js";
 import { createMapStructures, renderMapStructures } from "./MapStructures.js";
 import { MAX_HEALTH } from "./Player.js";
-import { containmentScenery } from "../maps/containment/ContainmentScenery.js";
+import { getScenery, loadSceneries } from "../maps/scenery.js";
 
 export class Renderer {
   #canvas;
@@ -25,7 +25,7 @@ export class Renderer {
       radius: i % 9 === 0 ? 1.7 : 0.8,
       alpha: 0.2 + ((i * 13) % 60) / 100,
     }));
-    containmentScenery.load();
+    loadSceneries();
     this.#observer = new ResizeObserver(() => this.resize());
     this.#observer.observe(canvas);
   }
@@ -54,36 +54,86 @@ export class Renderer {
     ctx.clearRect(0, 0, this.#width, this.#height);
     ctx.fillStyle = "#050b16";
     ctx.fillRect(0, 0, this.#width, this.#height);
-    // O Setor de Contenção tem cenário próprio em pixel art; os demais mapas seguem o desenho original.
-    const scenery = map?.id === "containment" && containmentScenery.ready ? containmentScenery : null;
+    // Mapas com cenário próprio em pixel art; os demais seguem o desenho original.
+    const candidate = getScenery(map?.id);
+    const scenery = candidate?.ready ? candidate : null;
     const viewport = { width: this.#width, height: this.#height };
     ctx.save();
     // Pixel art exige deslocamento inteiro para não "tremer"; os outros mapas ficam como estavam.
     ctx.translate(scenery ? -Math.round(camera.x) : -camera.x, scenery ? -Math.round(camera.y) : -camera.y);
-    if (scenery) scenery.renderGround(ctx, world, camera, viewport);
-    else this.#renderWorld(world, camera, map);
-    enemies?.render(ctx);
+    if (scenery) this.#renderSceneryWorld(ctx, { world, camera, viewport, scenery, player, enemies, weapons, abilities, allies, squad });
+    else {
+      this.#renderWorld(world, camera, map);
+      enemies?.render(ctx);
+      for (const ally of allies) {
+        ally.abilities?.render(ctx, ally.player);
+        ally.weapons?.render(ctx);
+      }
+      abilities?.render(ctx, player);
+      weapons?.render(ctx);
+      for (const ally of allies) {
+        if (ally.player.health <= 0) continue;
+        ally.player.render(ctx, ally.abilities?.weaponVisualState ?? null);
+        this.#renderNameTag(ctx, ally.player, ally.label ?? "ALIADO", "#ffcf7a");
+      }
+      // No co-op, um operador abatido some do mapa até reviver.
+      if (!squad || player.health > 0) {
+        player.render(ctx, abilities?.weaponVisualState ?? null);
+        if (squad) this.#renderNameTag(ctx, player, "VOCÊ", "#8ceeff");
+      }
+    }
+    scenery?.renderLights(ctx, world, camera, viewport, performance.now() / 1000);
+    ctx.restore();
+    scenery?.renderVignette(ctx, this.#width, this.#height, camera, performance.now() / 1000);
+    this.#renderHud({ elapsedTime, enemyCount, kills, wave, waveTimeRemaining, waveAnnouncementRemaining, player, experience, map, operatorId: player?.operatorId, weaponName: weapons?.weapon?.name, abilities: abilities?.hudState ?? null });
+    if (squad) this.#renderSquadHud(player, allies, camera);
+  }
+
+  // Mapas com cenário: estruturas, inimigos e operadores ordenados pela posição
+  // no chão, para que quem está atrás de uma estrutura alta fique escondido por ela.
+  #renderSceneryWorld(ctx, { world, camera, viewport, scenery, player, enemies, weapons, abilities, allies, squad }) {
+    scenery.renderGround(ctx, world, camera, viewport);
+    enemies?.renderGroundLayer(ctx);
+    const props = scenery.visibleProps(world, camera, viewport);
+    const drawables = props.map((prop) => ({ y: prop.y, draw: () => scenery.drawProp(ctx, prop) }));
+    for (const enemy of enemies?.renderables ?? []) drawables.push({ y: enemy.y + enemy.radius * 0.6, draw: () => enemy.render(ctx) });
+    for (const ally of allies) {
+      if (ally.player.health <= 0) continue;
+      drawables.push({ y: ally.player.y + 14, draw: () => {
+        ally.player.render(ctx, ally.abilities?.weaponVisualState ?? null);
+        this.#renderNameTag(ctx, ally.player, ally.label ?? "ALIADO", "#ffcf7a");
+      } });
+    }
+    if (!squad || player.health > 0) {
+      drawables.push({ y: player.y + 14, draw: () => {
+        player.render(ctx, abilities?.weaponVisualState ?? null);
+        if (squad) this.#renderNameTag(ctx, player, "VOCÊ", "#8ceeff");
+      } });
+    }
+    drawables.sort((a, b) => a.y - b.y);
+    for (const item of drawables) item.draw();
+    // Operador atrás de uma estrutura: aparece por cima como silhueta translúcida.
+    const hidden = (body) => props.some((prop) => {
+      if (prop.y <= body.y + 14) return false;
+      const box = scenery.propBounds(prop);
+      return box && body.x + 12 > box.x0 && body.x - 12 < box.x1 && body.y + 10 > box.y0 && body.y - 30 < box.y1;
+    });
+    const ghosts = [...allies.map((ally) => ({ body: ally.player, visual: ally.abilities?.weaponVisualState })),
+      ...(!squad || player.health > 0 ? [{ body: player, visual: abilities?.weaponVisualState }] : [])];
+    for (const { body, visual } of ghosts) {
+      if (body.health <= 0 || !hidden(body)) continue;
+      ctx.save();
+      ctx.globalAlpha = 0.45;
+      body.render(ctx, visual ?? null);
+      ctx.restore();
+    }
     for (const ally of allies) {
       ally.abilities?.render(ctx, ally.player);
       ally.weapons?.render(ctx);
     }
     abilities?.render(ctx, player);
     weapons?.render(ctx);
-    for (const ally of allies) {
-      if (ally.player.health <= 0) continue;
-      ally.player.render(ctx, ally.abilities?.weaponVisualState ?? null);
-      this.#renderNameTag(ctx, ally.player, ally.label ?? "ALIADO", "#ffcf7a");
-    }
-    // No co-op, um operador abatido some do mapa até reviver.
-    if (!squad || player.health > 0) {
-      player.render(ctx, abilities?.weaponVisualState ?? null);
-      if (squad) this.#renderNameTag(ctx, player, "VOCÊ", "#8ceeff");
-    }
-    scenery?.renderLights(ctx, world, camera, viewport, performance.now() / 1000);
-    ctx.restore();
-    scenery?.renderVignette(ctx, this.#width, this.#height);
-    this.#renderHud({ elapsedTime, enemyCount, kills, wave, waveTimeRemaining, waveAnnouncementRemaining, player, experience, map, operatorId: player?.operatorId, weaponName: weapons?.weapon?.name, abilities: abilities?.hudState ?? null });
-    if (squad) this.#renderSquadHud(player, allies, camera);
+    enemies?.renderAirLayer(ctx);
   }
 
   #renderNameTag(ctx, player, label, color) {
