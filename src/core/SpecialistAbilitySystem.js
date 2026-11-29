@@ -1,4 +1,5 @@
 import { toWire } from "../net/wire.js";
+import { additive, beam, bolt, brackets, easeIn, easeOut, glow, hexPath, rgba, ring, rng, seedFrom, sparks, TAU } from "./fx.js";
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const segmentDistance = (point, start, end) => {
@@ -466,60 +467,499 @@ export class SpecialistAbilitySystem {
     };
   }
 
-  render(ctx) {
+  render(ctx, owner = null) {
+    const time = performance.now() / 1000;
+    const rgb = this.#operatorId === "operator-02" ? "255,177,77" : this.#operatorId === "operator-03" ? "167,139,250" : "101,234,216";
+    ctx.save();
     for (const item of this.#structures) {
-      ctx.save();
-      ctx.strokeStyle = item.color ?? "#65ead8";
-      ctx.fillStyle = "rgba(10, 35, 48, .2)";
-      ctx.shadowColor = ctx.strokeStyle;
-      ctx.shadowBlur = 14;
-      if (item.type === "wall") {
-        ctx.translate(item.x, item.y); ctx.rotate(item.angle);
-        ctx.beginPath();
-        ctx.moveTo(-item.width / 2 + 12, -7);
-        ctx.lineTo(item.width / 2 - 12, -7);
-        ctx.lineTo(item.width / 2, 0);
-        ctx.lineTo(item.width / 2 - 12, 7);
-        ctx.lineTo(-item.width / 2 + 12, 7);
-        ctx.lineTo(-item.width / 2, 0);
-        ctx.closePath();
-        ctx.fill(); ctx.stroke();
-      } else if (item.type === "turret") {
-        ctx.fillRect(item.x - 12, item.y - 12, 24, 24); ctx.strokeRect(item.x - 12, item.y - 12, 24, 24);
-        ctx.beginPath(); ctx.arc(item.x, item.y, 220, 0, Math.PI * 2); ctx.globalAlpha = 0.08; ctx.stroke();
-      } else if (item.type === "decoy") {
-        ctx.globalAlpha = 0.6; ctx.beginPath(); ctx.arc(item.x, item.y, 18, 0, Math.PI * 2); ctx.stroke();
-      }
-      ctx.restore();
+      const life = Math.min(1, (item.duration - item.age) / 0.6, item.age / 0.25 + 0.2);
+      if (item.type === "wall") this.#renderWall(ctx, item, life, time);
+      else if (item.type === "turret") this.#renderTurret(ctx, item, life, time);
+      else if (item.type === "decoy") this.#renderDecoy(ctx, item, life, time);
     }
+    if (this.#beacon) this.#renderBeacon(ctx, this.#beacon, time);
     for (const effect of this.#effects) {
-      const progress = effect.age / effect.duration;
+      const progress = Math.min(1, effect.age / effect.duration);
+      const draw = {
+        ram: () => this.#renderRam(ctx, effect, progress),
+        blink: () => this.#renderBlink(ctx, effect, progress, effect.color === "#9a83ff" ? "167,139,250" : "101,234,216"),
+        mark: () => this.#renderMark(ctx, effect, progress, time),
+        emp: () => this.#renderEmp(ctx, effect, progress, time),
+        gravity: () => this.#renderGravity(ctx, effect, progress, time, owner),
+        focus: () => this.#renderFocus(ctx, effect, progress, time, owner),
+        anchor: () => this.#renderAnchor(ctx, effect, progress, time),
+        reservoir: () => this.#renderReservoir(ctx, effect, progress, time, owner),
+        "reservoir-blast": () => this.#renderBlast(ctx, effect, progress),
+        repulsion: () => this.#renderRepulsion(ctx, effect, progress),
+        rewind: () => this.#renderRewind(ctx, effect, progress, time),
+        "turret-shot": () => this.#renderTurretShot(ctx, effect, progress),
+        "network-arc": () => this.#renderNetwork(ctx, effect, progress, time),
+        hack: () => this.#renderHack(ctx, effect, progress, time),
+        scrap: () => this.#renderScrap(ctx, effect, progress),
+      }[effect.type];
+      if (draw) draw();
+    }
+    void rgb;
+    ctx.restore();
+  }
+
+  // ---------- Vanguarda (âmbar) ----------
+
+  #renderRam(ctx, effect, progress) {
+    const rgb = "255,177,77";
+    const { start, end } = effect;
+    if (!start || !end) return;
+    const fade = 1 - easeIn(progress);
+    const angle = Math.atan2(end.y - start.y, end.x - start.x);
+    const length = Math.hypot(end.x - start.x, end.y - start.y);
+    additive(ctx, () => {
+      // Rastro do aríete: faixa larga que afina na origem.
       ctx.save();
-      ctx.globalAlpha = Math.max(0, 1 - progress);
-      ctx.strokeStyle = effect.color ?? "#65ead8";
-      ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 20; ctx.lineWidth = 4;
-      if (effect.start && effect.end) {
-        ctx.beginPath(); ctx.moveTo(effect.start.x, effect.start.y); ctx.lineTo(effect.end.x, effect.end.y); ctx.stroke();
-      } else if (effect.path) {
-        ctx.beginPath(); effect.path.forEach((point, index) => index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y)); ctx.stroke();
-      } else if (effect.segments) {
-        for (const segment of effect.segments) {
-          ctx.beginPath(); ctx.moveTo(segment.x1, segment.y1); ctx.lineTo(segment.x2, segment.y2); ctx.stroke();
-        }
-      } else if (Number.isFinite(effect.x) && Number.isFinite(effect.y)) {
-        ctx.beginPath(); ctx.arc(effect.x, effect.y, (effect.radius ?? 80) * progress, 0, Math.PI * 2); ctx.stroke();
-      }
-      if (effect.target && !effect.target.dead) {
-        ctx.beginPath(); ctx.arc(effect.target.x, effect.target.y, effect.target.radius + 12, 0, Math.PI * 2); ctx.stroke();
-      }
-      if (Number.isFinite(effect.x) && Number.isFinite(effect.targetX)) {
-        ctx.beginPath(); ctx.moveTo(effect.x, effect.y); ctx.lineTo(effect.targetX, effect.targetY); ctx.stroke();
+      ctx.translate(start.x, start.y);
+      ctx.rotate(angle);
+      const gradient = ctx.createLinearGradient(0, 0, length, 0);
+      gradient.addColorStop(0, rgba(rgb, 0));
+      gradient.addColorStop(1, rgba(rgb, 0.55 * fade));
+      ctx.fillStyle = gradient;
+      ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(length, -22); ctx.lineTo(length, 22); ctx.lineTo(0, 4); ctx.closePath(); ctx.fill();
+      // Divisas ">>" ao longo do caminho.
+      ctx.lineWidth = 3;
+      ctx.lineJoin = "miter";
+      for (let d = 24; d < length; d += 30) {
+        const a = fade * (d / length);
+        ctx.strokeStyle = rgba("255,230,190", a);
+        ctx.beginPath(); ctx.moveTo(d - 8, -10); ctx.lineTo(d, 0); ctx.lineTo(d - 8, 10); ctx.stroke();
       }
       ctx.restore();
+      glow(ctx, end.x, end.y, 46, rgb, 0.7 * fade);
+      ring(ctx, end.x, end.y, 18 + easeOut(progress) * 40, 4 * fade + 1, rgb, fade);
+      sparks(ctx, end.x, end.y, seedFrom(end.x, end.y), 14, progress, 70, "255,210,150", 2.5);
+    });
+  }
+
+  #renderWall(ctx, item, life, time) {
+    const rgb = "255,177,77";
+    const half = item.width / 2;
+    ctx.save();
+    ctx.translate(item.x, item.y);
+    ctx.rotate(item.angle);
+    // Base física e postes emissores nas pontas.
+    ctx.fillStyle = `rgba(30, 22, 12, ${0.55 * life})`;
+    ctx.fillRect(-half, 4, item.width, 6);
+    additive(ctx, () => {
+      // Barreira: duas fileiras de células hexagonais que tremulam.
+      const gradient = ctx.createLinearGradient(0, -34, 0, 6);
+      gradient.addColorStop(0, rgba(rgb, 0));
+      gradient.addColorStop(1, rgba(rgb, 0.28 * life));
+      ctx.fillStyle = gradient;
+      ctx.fillRect(-half, -34, item.width, 40);
+      for (let row = 0; row < 2; row += 1) {
+        for (let x = -half + 11 + row * 9, i = 0; x <= half - 8; x += 18, i += 1) {
+          const flicker = 0.6 + Math.sin(time * 6 + i * 1.7 + row) * 0.3;
+          hexPath(ctx, x, -6 - row * 15, 10, Math.PI / 6);
+          ctx.fillStyle = rgba(rgb, 0.22 * life * flicker);
+          ctx.fill();
+          ctx.lineWidth = 1.8;
+          ctx.strokeStyle = rgba("255,214,150", 0.9 * life * flicker);
+          ctx.stroke();
+        }
+      }
+      const scan = ((time * 0.8) % 1) * item.width - half;
+      glow(ctx, scan, -12, 24, "255,230,190", 0.6 * life);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = rgba(rgb, life);
+      ctx.beginPath(); ctx.moveTo(-half, 4); ctx.lineTo(half, 4); ctx.stroke();
+    });
+    for (const x of [-half, half]) {
+      ctx.fillStyle = "#3a2a16";
+      ctx.fillRect(x - 6, -30, 12, 40);
+      ctx.fillStyle = "#5a4224";
+      ctx.fillRect(x - 6, -30, 12, 4);
+      ctx.fillStyle = rgba(rgb, life);
+      ctx.fillRect(x - 3, -24, 6, 6);
+      ctx.fillRect(x - 3, -10, 6, 6);
     }
-    if (this.#beacon) {
-      ctx.save(); ctx.strokeStyle = "#9a83ff"; ctx.globalAlpha = 0.6;
-      ctx.beginPath(); ctx.arc(this.#beacon.x, this.#beacon.y, 150, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    ctx.restore();
+  }
+
+  #renderGravity(ctx, effect, progress, time, owner) {
+    const rgb = "255,177,77";
+    const x = owner?.x ?? effect.x; const y = owner?.y ?? effect.y;
+    const fade = Math.min(1, (1 - progress) * 4, progress * 8 + 0.2);
+    additive(ctx, () => {
+      ring(ctx, x, y, effect.radius * (1 - progress * 0.25), 2, rgb, 0.45 * fade);
+      // Braços em espiral girando para o centro.
+      for (let arm = 0; arm < 5; arm += 1) {
+        ctx.beginPath();
+        for (let r = effect.radius; r > 10; r -= 6) {
+          const angle = arm * (TAU / 5) + time * 3.2 + r * 0.025;
+          const px = x + Math.cos(angle) * r; const py = y + Math.sin(angle) * r * 0.85;
+          if (r === effect.radius) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = rgba(rgb, 0.5 * fade);
+        ctx.stroke();
+      }
+      glow(ctx, x, y, 60, rgb, 0.35 * fade);
+    });
+    ctx.fillStyle = `rgba(10, 6, 2, ${0.45 * fade})`;
+    ctx.beginPath(); ctx.arc(x, y, 14 + Math.sin(time * 10) * 2, 0, TAU); ctx.fill();
+  }
+
+  #renderAnchor(ctx, effect, progress, time) {
+    const rgb = "255,177,77";
+    const fade = Math.min(1, (1 - progress) * 6);
+    const { x, y } = effect;
+    // Placa de ancoragem no chão.
+    ctx.save();
+    ctx.translate(x, y + 14);
+    ctx.scale(1, 0.5);
+    ctx.fillStyle = `rgba(40, 26, 10, ${0.45 * fade})`;
+    hexPath(ctx, 0, 0, 40, time * 0.4);
+    ctx.fill();
+    additive(ctx, () => {
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = rgba(rgb, 0.85 * fade);
+      hexPath(ctx, 0, 0, 40, time * 0.4); ctx.stroke();
+      brackets(ctx, 0, 0, 50, -time * 1.4, rgb, 0.8 * fade, 3);
+    });
+    ctx.restore();
+    // Cúpula de proteção.
+    additive(ctx, () => {
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = rgba(rgb, (0.35 + Math.sin(time * 5) * 0.12) * fade);
+      ctx.beginPath(); ctx.arc(x, y, 38, Math.PI, 0); ctx.stroke();
+      glow(ctx, x, y - 6, 44, rgb, 0.16 * fade);
+    });
+  }
+
+  #renderReservoir(ctx, effect, progress, time, owner) {
+    const rgb = "255,177,77";
+    const x = owner?.x ?? effect.x; const y = owner?.y ?? effect.y;
+    const fill = clamp(this.#reservoirDamage / 100, 0, 1);
+    const fade = Math.min(1, (1 - progress) * 6);
+    additive(ctx, () => {
+      // Anel segmentado que enche conforme o dano armazenado.
+      const segments = 16;
+      for (let i = 0; i < segments; i += 1) {
+        const a0 = -Math.PI / 2 + (i / segments) * TAU + 0.04;
+        const a1 = a0 + TAU / segments - 0.08;
+        const lit = i / segments < fill;
+        ctx.lineWidth = lit ? 5 : 3;
+        ctx.strokeStyle = rgba(lit ? "255,214,140" : rgb, (lit ? 0.95 : 0.28) * fade);
+        ctx.beginPath(); ctx.arc(x, y, 40, a0, a1); ctx.stroke();
+      }
+      glow(ctx, x, y, 30 + fill * 40, rgb, (0.15 + fill * 0.35) * fade);
+      // Energia sendo absorvida.
+      const random = rng(777);
+      for (let i = 0; i < 10; i += 1) {
+        const angle = random() * TAU + time;
+        const phase = (time * 1.4 + random()) % 1;
+        const distance = 70 * (1 - phase) + 12;
+        glow(ctx, x + Math.cos(angle) * distance, y + Math.sin(angle) * distance, 5, rgb, phase * fade);
+      }
+    });
+  }
+
+  #renderBlast(ctx, effect, progress) {
+    const rgb = "255,177,77";
+    const fade = 1 - progress;
+    const radius = effect.radius * easeOut(progress);
+    additive(ctx, () => {
+      glow(ctx, effect.x, effect.y, effect.radius * 0.8, "255,220,160", fade * fade);
+      ring(ctx, effect.x, effect.y, radius, 9 * fade + 1, rgb, fade);
+      ring(ctx, effect.x, effect.y, radius * 0.62, 4 * fade + 1, "255,120,60", 0.8 * fade);
+      sparks(ctx, effect.x, effect.y, seedFrom(effect.x, effect.y, effect.radius), 28, progress, effect.radius, "255,210,150", 3);
+    });
+  }
+
+  #renderRepulsion(ctx, effect, progress) {
+    const rgb = "255,177,77";
+    const fade = 1 - progress;
+    additive(ctx, () => {
+      ctx.lineWidth = 3 * fade + 1;
+      ctx.strokeStyle = rgba(rgb, fade);
+      hexPath(ctx, effect.x, effect.y, effect.radius * easeOut(progress), progress * 0.8);
+      ctx.stroke();
+      glow(ctx, effect.x, effect.y, 40, rgb, 0.5 * fade);
+    });
+  }
+
+  // ---------- Espectro (violeta) ----------
+
+  #renderBlink(ctx, effect, progress, rgb) {
+    const fade = 1 - progress;
+    additive(ctx, () => {
+      // Pilar de luz e anel no ponto de chegada.
+      const gradient = ctx.createLinearGradient(effect.x, effect.y - 90, effect.x, effect.y + 10);
+      gradient.addColorStop(0, rgba(rgb, 0));
+      gradient.addColorStop(1, rgba(rgb, 0.55 * fade));
+      ctx.fillStyle = gradient;
+      const width = 26 * (1 - progress * 0.7);
+      ctx.fillRect(effect.x - width / 2, effect.y - 90, width, 100);
+      ctx.save();
+      ctx.translate(effect.x, effect.y + 8);
+      ctx.scale(1, 0.45);
+      ring(ctx, 0, 0, 12 + easeOut(progress) * 46, 3 * fade + 1, rgb, fade);
+      ctx.restore();
+      sparks(ctx, effect.x, effect.y - 10, seedFrom(effect.x, effect.y), 12, progress, 48, rgb, 2);
+    });
+  }
+
+  #renderDecoy(ctx, item, life, time) {
+    const rgb = "167,139,250";
+    const flicker = Math.sin(time * 40 + item.x) > 0.85 ? 0.4 : 1;
+    const alpha = 0.85 * life * flicker;
+    const { x, y } = item;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(1.5, 1.5);
+    // Holograma do operador: blocos simples com linhas de varredura.
+    ctx.fillStyle = rgba(rgb, alpha * 0.55);
+    ctx.fillRect(-6, -32, 12, 10);
+    ctx.fillRect(-10, -21, 20, 16);
+    ctx.fillRect(-9, -5, 7, 14);
+    ctx.fillRect(2, -5, 7, 14);
+    ctx.fillStyle = rgba("230,220,255", alpha * 0.7);
+    for (let line = -32; line < 10; line += 3) ctx.fillRect(-11, line + ((time * 30) % 3), 22, 1);
+    ctx.restore();
+    additive(ctx, () => {
+      ctx.save();
+      ctx.translate(x, y + 12);
+      ctx.scale(1, 0.4);
+      ring(ctx, 0, 0, 24, 2.4, rgb, 0.9 * life);
+      ctx.restore();
+      glow(ctx, x, y - 18, 46, rgb, 0.4 * life);
+    });
+  }
+
+  #renderMark(ctx, effect, progress, time) {
+    const rgb = "167,139,250";
+    const target = effect.target;
+    if (!target || target.dead) return;
+    const radius = (target.radius ?? 20) + 14;
+    const fade = Math.min(1, (1 - progress) * 8);
+    additive(ctx, () => {
+      glow(ctx, target.x, target.y, radius + 20, rgb, 0.3 * fade);
+      brackets(ctx, target.x, target.y, radius, time * 1.6, "230,220,255", fade, 4);
+      brackets(ctx, target.x, target.y, radius, time * 1.6, rgb, 0.8 * fade, 7);
+      brackets(ctx, target.x, target.y, radius + 11, -time * 0.9 + 0.4, rgb, 0.7 * fade, 2);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = rgba(rgb, 0.8 * fade);
+      const pulse = 5 + Math.sin(time * 6) * 1.5;
+      ctx.beginPath();
+      ctx.moveTo(target.x, target.y - pulse - 4); ctx.lineTo(target.x + pulse, target.y - 4);
+      ctx.lineTo(target.x, target.y + pulse - 4); ctx.lineTo(target.x - pulse, target.y - 4); ctx.closePath();
+      ctx.stroke();
+      glow(ctx, target.x, target.y, radius, rgb, 0.18 * fade);
+    });
+  }
+
+  #renderFocus(ctx, effect, progress, time, owner) {
+    const rgb = "167,139,250";
+    const x = owner?.x ?? effect.x; const y = owner?.y ?? effect.y;
+    const fade = Math.min(1, (1 - progress) * 5, progress * 10);
+    additive(ctx, () => {
+      // Luneta: anel com marcações girando devagar.
+      ring(ctx, x, y, 44, 1.5, rgb, 0.6 * fade);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = rgba(rgb, 0.85 * fade);
+      for (let i = 0; i < 12; i += 1) {
+        const angle = time * 0.5 + (i / 12) * TAU;
+        const inner = i % 3 === 0 ? 34 : 39;
+        ctx.beginPath();
+        ctx.moveTo(x + Math.cos(angle) * inner, y + Math.sin(angle) * inner);
+        ctx.lineTo(x + Math.cos(angle) * 44, y + Math.sin(angle) * 44);
+        ctx.stroke();
+      }
+      glow(ctx, x, y, 50, rgb, 0.14 * fade);
+    });
+  }
+
+  #renderBeacon(ctx, beacon, time) {
+    const rgb = "167,139,250";
+    const life = Math.min(1, (beacon.duration - beacon.age) / 0.6, beacon.age / 0.2 + 0.2);
+    const { x, y } = beacon;
+    additive(ctx, () => {
+      ring(ctx, x, y, 150, 1.5, rgb, 0.5 * life);
+      // Varredura de radar.
+      const sweep = time * 2.4;
+      const gradient = ctx.createRadialGradient(x, y, 0, x, y, 150);
+      gradient.addColorStop(0, rgba(rgb, 0.3 * life));
+      gradient.addColorStop(1, rgba(rgb, 0.04 * life));
+      ctx.fillStyle = gradient;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, 150, sweep - 0.7, sweep); ctx.closePath(); ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = rgba("230,220,255", 0.7 * life);
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(sweep) * 150, y + Math.sin(sweep) * 150); ctx.stroke();
+      const pulse = (time * 0.8) % 1;
+      ring(ctx, x, y, 150 * pulse, 1.2, rgb, 0.5 * (1 - pulse) * life);
+      glow(ctx, x, y - 14, 22, rgb, 0.8 * life);
+    });
+    ctx.fillStyle = "#2a2240";
+    ctx.fillRect(x - 2, y - 14, 4, 14);
+    ctx.fillStyle = "#e6dcff";
+    ctx.beginPath(); ctx.arc(x, y - 16, 4, 0, TAU); ctx.fill();
+  }
+
+  #renderRewind(ctx, effect, progress, time) {
+    const rgb = "167,139,250";
+    const path = effect.path;
+    if (!Array.isArray(path) || path.length < 2) return;
+    const fade = 1 - progress;
+    additive(ctx, () => {
+      ctx.lineCap = "round"; ctx.lineJoin = "round";
+      for (const [width, alpha] of [[16, 0.15], [6, 0.5], [2, 0.9]]) {
+        ctx.lineWidth = width;
+        ctx.strokeStyle = rgba(width === 2 ? "235,228,255" : rgb, alpha * fade);
+        ctx.beginPath();
+        path.forEach((point, index) => (index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y)));
+        ctx.stroke();
+      }
+      // Marcas de relógio e partículas voltando pelo caminho.
+      for (let i = 0; i < path.length; i += 6) ring(ctx, path[i].x, path[i].y, 7, 1.2, rgb, 0.6 * fade);
+      for (let k = 0; k < 8; k += 1) {
+        const t = 1 - (((time * 1.8) + k / 8) % 1);
+        const index = Math.min(path.length - 1, Math.floor(t * (path.length - 1)));
+        glow(ctx, path[index].x, path[index].y, 10, rgb, 0.9 * fade);
+      }
+    });
+  }
+
+  // ---------- Arquiteto (verde-água) ----------
+
+  #renderTurret(ctx, item, life, time) {
+    const rgb = "101,234,216";
+    const { x, y } = item;
+    const networked = this.#timers.network > 0;
+    additive(ctx, () => {
+      ctx.setLineDash([6, 10]);
+      ctx.lineDashOffset = -time * 12;
+      ring(ctx, x, y, 220, 1, rgb, 0.18 * life);
+      ctx.setLineDash([]);
+      glow(ctx, x, y, networked ? 56 : 38, rgb, (networked ? 0.5 : 0.3) * life);
+    });
+    ctx.save();
+    ctx.globalAlpha = life;
+    ctx.translate(x, y);
+    ctx.scale(1.45, 1.45);
+    ctx.translate(-x, -y);
+    // Base octogonal, cabeça giratória e cano.
+    ctx.fillStyle = "rgba(0,0,0,0.3)";
+    ctx.beginPath(); ctx.ellipse(x + 3, y + 10, 16, 6, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = "#17303a";
+    ctx.beginPath();
+    for (let i = 0; i < 8; i += 1) {
+      const angle = Math.PI / 8 + (i / 8) * TAU;
+      const px = x + Math.cos(angle) * 15; const py = y + Math.sin(angle) * 12;
+      if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = rgba(rgb, 0.9); ctx.stroke();
+    const aim = time * 1.3 + item.x * 0.01;
+    ctx.translate(x, y - 3);
+    ctx.rotate(aim);
+    ctx.fillStyle = "#0d1d24";
+    ctx.fillRect(2, -2.5, 16, 5);
+    ctx.fillStyle = rgba(rgb, 1);
+    ctx.fillRect(14, -1.5, 4, 3);
+    ctx.fillStyle = "#24505c";
+    ctx.beginPath(); ctx.arc(0, 0, 7, 0, TAU); ctx.fill();
+    ctx.fillStyle = "#e6fffb";
+    ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+
+  #renderTurretShot(ctx, effect, progress) {
+    const rgb = "101,234,216";
+    const fade = 1 - progress;
+    additive(ctx, () => {
+      beam(ctx, effect.x, effect.y - 3, effect.targetX, effect.targetY, 2.2, rgb, fade);
+      glow(ctx, effect.x, effect.y - 3, 16, rgb, fade);
+      glow(ctx, effect.targetX, effect.targetY, 14, rgb, fade);
+    });
+  }
+
+  #renderEmp(ctx, effect, progress, time) {
+    const rgb = "101,234,216";
+    const fade = 1 - progress;
+    const radius = effect.radius * easeOut(Math.min(1, progress * 1.6));
+    additive(ctx, () => {
+      const gradient = ctx.createRadialGradient(effect.x, effect.y, 0, effect.x, effect.y, radius);
+      gradient.addColorStop(0, rgba(rgb, 0.05 * fade));
+      gradient.addColorStop(0.85, rgba(rgb, 0.22 * fade));
+      gradient.addColorStop(1, rgba(rgb, 0));
+      ctx.fillStyle = gradient;
+      ctx.beginPath(); ctx.arc(effect.x, effect.y, radius, 0, TAU); ctx.fill();
+      ring(ctx, effect.x, effect.y, radius, 3 * fade + 1, rgb, fade);
+      // Raios elétricos do centro até a borda, mudando a cada instante.
+      const flicker = Math.floor(time * 18);
+      const random = rng(seedFrom(effect.x, effect.y) + flicker);
+      for (let i = 0; i < 9; i += 1) {
+        const angle = random() * TAU;
+        const reach = radius * (0.6 + random() * 0.4);
+        bolt(ctx, effect.x, effect.y, effect.x + Math.cos(angle) * reach, effect.y + Math.sin(angle) * reach,
+          flicker * 13 + i, rgb, 0.8 * fade, 1.8, 12);
+      }
+      glow(ctx, effect.x, effect.y, 40, "230,255,250", fade);
+    });
+  }
+
+  #renderNetwork(ctx, effect, progress, time) {
+    const rgb = "101,234,216";
+    const flicker = Math.floor(time * 20);
+    additive(ctx, () => {
+      for (const [index, segment] of (effect.segments ?? []).entries()) {
+        bolt(ctx, segment.x1, segment.y1 - 3, segment.x2, segment.y2 - 3, flicker * 17 + index, rgb, 0.9, 2.2, 14);
+        bolt(ctx, segment.x1, segment.y1 - 3, segment.x2, segment.y2 - 3, flicker * 29 + index, rgb, 0.4, 1.2, 22);
+      }
+    });
+    void progress;
+  }
+
+  #renderHack(ctx, effect, progress, time) {
+    const rgb = "101,234,216";
+    const fade = 1 - easeIn(progress);
+    const { x, y } = effect;
+    additive(ctx, () => {
+      // Quadrados concêntricos girando e "pixels" subindo: invasão digital.
+      for (let i = 0; i < 3; i += 1) {
+        const size = 16 + i * 12 + easeOut(progress) * 14;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(Math.PI / 4 + time * (i % 2 ? -1.5 : 1.5));
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = rgba(rgb, (0.9 - i * 0.25) * fade);
+        ctx.strokeRect(-size / 2, -size / 2, size, size);
+        ctx.restore();
+      }
+      const random = rng(seedFrom(x, y));
+      for (let i = 0; i < 16; i += 1) {
+        const px = x + (random() - 0.5) * 70;
+        const rise = ((progress * 1.6 + random()) % 1) * 60;
+        ctx.fillStyle = rgba(random() < 0.5 ? rgb : "230,255,250", fade * (1 - rise / 60));
+        ctx.fillRect(Math.round(px), Math.round(y - rise), 3 + Math.floor(random() * 3), 3);
+      }
+      glow(ctx, x, y, 34, rgb, 0.5 * fade);
+    });
+  }
+
+  #renderScrap(ctx, effect, progress) {
+    const random = rng(seedFrom(effect.x, effect.y));
+    const fade = 1 - progress;
+    for (let i = 0; i < 8; i += 1) {
+      const angle = random() * TAU;
+      const distance = 30 * easeOut(progress) * (0.5 + random());
+      const px = effect.x + Math.cos(angle) * distance;
+      const py = effect.y + Math.sin(angle) * distance - 18 * Math.sin(progress * Math.PI) + progress * progress * 20;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(progress * 8 * (random() - 0.5));
+      ctx.fillStyle = `rgba(150, 170, 180, ${fade})`;
+      ctx.fillRect(-2.5, -2.5, 5, 5);
+      ctx.fillStyle = `rgba(101, 234, 216, ${fade})`;
+      ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
     }
   }
 
