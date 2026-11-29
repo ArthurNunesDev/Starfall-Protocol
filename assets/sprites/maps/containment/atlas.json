@@ -1,0 +1,559 @@
+{
+  "image": "atlas.png",
+  "scale": 2,
+  "frames": {
+    "hangar": {
+      "x": 2,
+      "y": 2,
+      "w": 136,
+      "h": 100,
+      "kind": "prop",
+      "ax": 68,
+      "ay": 98,
+      "footprint": 64
+    },
+    "decal-helipad": {
+      "x": 140,
+      "y": 2,
+      "w": 96,
+      "h": 96,
+      "kind": "decal"
+    },
+    "research-lab": {
+      "x": 238,
+      "y": 2,
+      "w": 112,
+      "h": 84,
+      "kind": "prop",
+      "ax": 56,
+      "ay": 82,
+      "footprint": 52
+    },
+    "quarantine-block": {
+      "x": 352,
+      "y": 2,
+      "w": 96,
+      "h": 84,
+      "kind": "prop",
+      "ax": 48,
+      "ay": 82,
+      "footprint": 46
+    },
+    "truck-v": {
+      "x": 450,
+      "y": 2,
+      "w": 40,
+      "h": 80,
+      "kind": "prop",
+      "ax": 20,
+      "ay": 78,
+      "footprint": 18
+    },
+    "command-bunker": {
+      "x": 492,
+      "y": 2,
+      "w": 104,
+      "h": 76,
+      "kind": "prop",
+      "ax": 52,
+      "ay": 74,
+      "footprint": 50
+    },
+    "watchtower": {
+      "x": 598,
+      "y": 2,
+      "w": 40,
+      "h": 72,
+      "kind": "prop",
+      "ax": 20,
+      "ay": 70,
+      "footprint": 14
+    },
+    "apc-v": {
+      "x": 640,
+      "y": 2,
+      "w": 44,
+      "h": 72,
+      "kind": "prop",
+      "ax": 22,
+      "ay": 70,
+      "footprint": 20
+    },
+    "fence-v": {
+      "x": 686,
+      "y": 2,
+      "w": 10,
+      "h": 72,
+      "kind": "prop",
+      "ax": 5,
+      "ay": 70,
+      "footprint": 6
+    },
+    "antenna": {
+      "x": 698,
+      "y": 2,
+      "w": 16,
+      "h": 56,
+      "kind": "prop",
+      "ax": 8,
+      "ay": 54,
+      "footprint": 6
+    },
+    "radar-dish": {
+      "x": 716,
+      "y": 2,
+      "w": 48,
+      "h": 52,
+      "kind": "prop",
+      "ax": 24,
+      "ay": 50,
+      "footprint": 16
+    },
+    "pod": {
+      "x": 766,
+      "y": 2,
+      "w": 28,
+      "h": 50,
+      "kind": "prop",
+      "ax": 14,
+      "ay": 48,
+      "footprint": 12
+    },
+    "pod-broken": {
+      "x": 796,
+      "y": 2,
+      "w": 28,
+      "h": 50,
+      "kind": "prop",
+      "ax": 14,
+      "ay": 48,
+      "footprint": 12
+    },
+    "apc": {
+      "x": 826,
+      "y": 2,
+      "w": 72,
+      "h": 44,
+      "kind": "prop",
+      "ax": 36,
+      "ay": 42,
+      "footprint": 30
+    },
+    "fuel-tank": {
+      "x": 900,
+      "y": 2,
+      "w": 52,
+      "h": 40,
+      "kind": "prop",
+      "ax": 26,
+      "ay": 38,
+      "footprint": 22
+    },
+    "truck": {
+      "x": 2,
+      "y": 104,
+      "w": 80,
+      "h": 40,
+      "kind": "prop",
+      "ax": 40,
+      "ay": 38,
+      "footprint": 34
+    },
+    "floodlight": {
+      "x": 84,
+      "y": 104,
+      "w": 16,
+      "h": 38,
+      "kind": "prop",
+      "ax": 8,
+      "ay": 36,
+      "footprint": 4
+    },
+    "generator": {
+      "x": 102,
+      "y": 104,
+      "w": 44,
+      "h": 34,
+      "kind": "prop",
+      "ax": 22,
+      "ay": 32,
+      "footprint": 20
+    },
+    "server-rack": {
+      "x": 148,
+      "y": 104,
+      "w": 22,
+      "h": 34,
+      "kind": "prop",
+      "ax": 11,
+      "ay": 32,
+      "footprint": 10
+    },
+    "tile-deck-a": {
+      "x": 172,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-deck-b": {
+      "x": 206,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-deck-worn": {
+      "x": 240,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-grate": {
+      "x": 274,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-grate-toxic": {
+      "x": 308,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-concrete": {
+      "x": 342,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-concrete-crack": {
+      "x": 376,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-concrete-light": {
+      "x": 410,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-concrete-light-crack": {
+      "x": 444,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-asphalt": {
+      "x": 478,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-asphalt-b": {
+      "x": 512,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-asphalt-line-h": {
+      "x": 546,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-asphalt-line-v": {
+      "x": 580,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-asphalt-edge-n": {
+      "x": 614,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-asphalt-edge-s": {
+      "x": 648,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-asphalt-edge-w": {
+      "x": 682,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-asphalt-edge-e": {
+      "x": 716,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-hazard-h": {
+      "x": 750,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-hazard-v": {
+      "x": 784,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-vent": {
+      "x": 818,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "decal-arrow": {
+      "x": 852,
+      "y": 104,
+      "w": 24,
+      "h": 32,
+      "kind": "decal"
+    },
+    "decal-scorch": {
+      "x": 878,
+      "y": 104,
+      "w": 40,
+      "h": 30,
+      "kind": "decal"
+    },
+    "crate-stack": {
+      "x": 920,
+      "y": 104,
+      "w": 36,
+      "h": 30,
+      "kind": "prop",
+      "ax": 18,
+      "ay": 28,
+      "footprint": 16
+    },
+    "decal-crack-a": {
+      "x": 958,
+      "y": 104,
+      "w": 40,
+      "h": 28,
+      "kind": "decal"
+    },
+    "decal-crack-b": {
+      "x": 2,
+      "y": 146,
+      "w": 40,
+      "h": 28,
+      "kind": "decal"
+    },
+    "jeep": {
+      "x": 44,
+      "y": 146,
+      "w": 46,
+      "h": 28,
+      "kind": "prop",
+      "ax": 23,
+      "ay": 26,
+      "footprint": 20
+    },
+    "decal-oil": {
+      "x": 92,
+      "y": 146,
+      "w": 36,
+      "h": 26,
+      "kind": "decal"
+    },
+    "decal-acid": {
+      "x": 130,
+      "y": 146,
+      "w": 36,
+      "h": 26,
+      "kind": "decal"
+    },
+    "fence-h": {
+      "x": 168,
+      "y": 146,
+      "w": 64,
+      "h": 24,
+      "kind": "prop",
+      "ax": 32,
+      "ay": 22,
+      "footprint": 30
+    },
+    "sign-bio": {
+      "x": 234,
+      "y": 146,
+      "w": 16,
+      "h": 24,
+      "kind": "prop",
+      "ax": 8,
+      "ay": 22,
+      "footprint": 4
+    },
+    "sign-warning": {
+      "x": 252,
+      "y": 146,
+      "w": 16,
+      "h": 24,
+      "kind": "prop",
+      "ax": 8,
+      "ay": 22,
+      "footprint": 4
+    },
+    "console": {
+      "x": 270,
+      "y": 146,
+      "w": 30,
+      "h": 22,
+      "kind": "prop",
+      "ax": 15,
+      "ay": 20,
+      "footprint": 14
+    },
+    "crate": {
+      "x": 302,
+      "y": 146,
+      "w": 18,
+      "h": 18,
+      "kind": "prop",
+      "ax": 9,
+      "ay": 16,
+      "footprint": 8
+    },
+    "crate-metal": {
+      "x": 322,
+      "y": 146,
+      "w": 18,
+      "h": 18,
+      "kind": "prop",
+      "ax": 9,
+      "ay": 16,
+      "footprint": 8
+    },
+    "barrel": {
+      "x": 342,
+      "y": 146,
+      "w": 14,
+      "h": 18,
+      "kind": "prop",
+      "ax": 7,
+      "ay": 16,
+      "footprint": 6
+    },
+    "barrel-toxic": {
+      "x": 358,
+      "y": 146,
+      "w": 14,
+      "h": 18,
+      "kind": "prop",
+      "ax": 7,
+      "ay": 16,
+      "footprint": 6
+    },
+    "barrel-red": {
+      "x": 374,
+      "y": 146,
+      "w": 14,
+      "h": 18,
+      "kind": "prop",
+      "ax": 7,
+      "ay": 16,
+      "footprint": 6
+    },
+    "debris-a": {
+      "x": 390,
+      "y": 146,
+      "w": 28,
+      "h": 18,
+      "kind": "prop",
+      "ax": 14,
+      "ay": 16,
+      "footprint": 10
+    },
+    "debris-b": {
+      "x": 420,
+      "y": 146,
+      "w": 28,
+      "h": 18,
+      "kind": "prop",
+      "ax": 14,
+      "ay": 16,
+      "footprint": 10
+    },
+    "cable-spool": {
+      "x": 450,
+      "y": 146,
+      "w": 18,
+      "h": 18,
+      "kind": "prop",
+      "ax": 9,
+      "ay": 16,
+      "footprint": 8
+    },
+    "decal-tires": {
+      "x": 470,
+      "y": 146,
+      "w": 56,
+      "h": 16,
+      "kind": "decal"
+    },
+    "sandbags": {
+      "x": 528,
+      "y": 146,
+      "w": 36,
+      "h": 16,
+      "kind": "prop",
+      "ax": 18,
+      "ay": 14,
+      "footprint": 16
+    },
+    "barrier": {
+      "x": 566,
+      "y": 146,
+      "w": 36,
+      "h": 16,
+      "kind": "prop",
+      "ax": 18,
+      "ay": 14,
+      "footprint": 16
+    },
+    "cone": {
+      "x": 604,
+      "y": 146,
+      "w": 12,
+      "h": 14,
+      "kind": "prop",
+      "ax": 6,
+      "ay": 12,
+      "footprint": 4
+    },
+    "decal-cable": {
+      "x": 618,
+      "y": 146,
+      "w": 64,
+      "h": 10,
+      "kind": "decal"
+    }
+  }
+}
