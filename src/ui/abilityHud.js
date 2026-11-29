@@ -131,6 +131,82 @@ export function bufferAbilityPresses(input, slots, buffers, deltaTime, onDeny = 
   }
 }
 
+const KIND_LABELS = Object.freeze({
+  ofensiva: "OFENSIVA", defensiva: "DEFENSIVA", mobilidade: "MOBILIDADE", controle: "CONTROLE", passiva: "PASSIVA", ultimate: "ULTIMATE",
+});
+
+function formatNumber(value) {
+  return (Math.round(value * 10) / 10).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+}
+
+function wrapText(ctx, text, maxWidth) {
+  const words = String(text ?? "").split(/\s+/).filter(Boolean);
+  const lines = [];
+  let line = "";
+  for (const word of words) {
+    const candidate = line ? `${line} ${word}` : word;
+    if (ctx.measureText(candidate).width > maxWidth && line) { lines.push(line); line = word; }
+    else line = candidate;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+// Linhas de números da ficha do operador. Valores de dano que começam com um
+// número ganham o valor com o bônus dos aprimoramentos ao lado.
+function statRows(stats, damageMultiplier) {
+  return (stats ?? []).map((stat) => {
+    const damage = /dano/i.test(stat.label);
+    let value = String(stat.value);
+    const match = value.match(/^(\d+(?:[.,]\d+)?)(.*)$/);
+    if (damage && match && Math.abs(damageMultiplier - 1) > 0.01) {
+      const base = Number(match[1].replace(",", "."));
+      value = `${formatNumber(base * damageMultiplier)}${match[2]} (base ${match[1]})`;
+    }
+    return { label: stat.label, value, damage };
+  });
+}
+
+// Dados do tooltip de uma habilidade (da ficha em src/data/operators.js).
+export function abilityTooltip(slot, damageMultiplier = 1) {
+  const operator = OPERATORS.find((entry) => entry.id === slot.operatorId) ?? OPERATORS[0];
+  const data = slot.key === "V" ? operator.ultimate : operator.abilities.find((entry) => entry.key === slot.key);
+  if (!data) return null;
+  const category = slot.key === "V" ? "ultimate" : data.category ?? slot.category;
+  let status = "PRONTA";
+  let statusColor = "#7df0b0";
+  if (slot.active) { status = "EM USO"; statusColor = "#9af3ff"; }
+  else if (!slot.ready) {
+    status = slot.cooldown > 0 ? `RECARGA ${formatNumber(slot.cooldown)} s` : "INDISPONÍVEL";
+    statusColor = "#f2b45c";
+  }
+  if (slot.maxCharges > 1) status += `  ·  CARGAS ${slot.charges ?? 0}/${slot.maxCharges}`;
+  return {
+    key: slot.key, name: data.name, kind: KIND_LABELS[category] ?? String(category).toUpperCase(),
+    color: COLORS[category] ?? COLORS.ofensiva, description: data.description,
+    rows: statRows(data.stats, damageMultiplier),
+    note: damageMultiplier > 1.01 ? `Aprimoramentos: +${Math.round((damageMultiplier - 1) * 100)}% de dano das habilidades` : "",
+    status, statusColor,
+  };
+}
+
+export function weaponTooltip(operatorId, weaponName) {
+  const operator = OPERATORS.find((entry) => entry.id === operatorId) ?? OPERATORS[0];
+  const weapon = operator.weapon;
+  if (!weapon) return null;
+  const evolution = String(weaponName ?? "").match(/\+(\d+)/)?.[1];
+  return {
+    key: "", name: weaponName || weapon.name, kind: "ARMA", color: "#8ceeff", description: weapon.description,
+    rows: [
+      { label: "Dano por disparo", value: formatNumber(weapon.damage), damage: true },
+      { label: "Intervalo", value: `${formatNumber(weapon.interval)} s` },
+      { label: "Alcance de mira", value: formatNumber(weapon.targetRange) },
+    ],
+    note: evolution ? `Evolução da arma: nível ${evolution}` : "",
+    status: "", statusColor: "",
+  };
+}
+
 function pixelBorder(ctx, x, y, w, h, color, thickness = 2) {
   ctx.fillStyle = color;
   ctx.fillRect(x + thickness, y - thickness, w - thickness * 2, thickness);
@@ -247,7 +323,9 @@ export class AbilityHud {
   }
 
   // Desenha a barra. Retorna a altura ocupada (para outros elementos do HUD).
-  render(ctx, { width, height, slots, player, weaponName, time = performance.now() / 1000 }) {
+  // mouse: posição do cursor no canvas (ou null) · damageMultiplier: bônus de
+  // dano das habilidades vindo dos aprimoramentos (para o tooltip).
+  render(ctx, { width, height, slots, player, weaponName, mouse = null, damageMultiplier = 1, time = performance.now() / 1000 }) {
     const now = time;
     const deltaTime = this.#last ? Math.min(0.1, now - this.#last) : 0;
     this.#last = now;
@@ -266,12 +344,101 @@ export class AbilityHud {
     ctx.shadowBlur = 0;
     if (!compact && player) this.#renderVitals(ctx, left, bottom, vitalsWidth, player, weaponName);
     let x = left + vitalsWidth + vitalsGap;
+    let hovered = null;
     for (const slot of slots) {
       const isUlt = slot.key === "V";
       if (isUlt) x += ultGap - gap;
       const s = isUlt ? ultSize : size;
       this.#renderSlot(ctx, slot, x, bottom - s, s, now, compact);
+      if (mouse && mouse.x >= x && mouse.x <= x + s && mouse.y >= bottom - s - 4 && mouse.y <= bottom + 16) hovered = { slot, x, y: bottom - s, size: s };
       x += s + gap;
+    }
+    // Cursor sobre o nome da arma: tooltip da arma.
+    const weaponHover = !hovered && !compact && mouse && weaponName
+      && mouse.x >= left && mouse.x <= left + vitalsWidth && mouse.y >= bottom - 30 - 36 && mouse.y <= bottom - 30 - 16;
+    if (hovered) this.#renderTooltip(ctx, abilityTooltip(hovered.slot, damageMultiplier), hovered.x + hovered.size / 2, hovered.y - 10, width);
+    else if (weaponHover) this.#renderTooltip(ctx, weaponTooltip(slots[0]?.operatorId, weaponName), left + 60, bottom - 30 - 34, width);
+    ctx.restore();
+  }
+
+  // Caixa de descrição: nome, tecla, tipo, texto, números e estado atual.
+  #renderTooltip(ctx, tip, anchorX, anchorY, screenWidth) {
+    if (!tip) return;
+    const width = 286; const pad = 12;
+    ctx.save();
+    ctx.textBaseline = "alphabetic";
+    ctx.font = "500 12px Rajdhani, sans-serif";
+    const lines = wrapText(ctx, tip.description, width - pad * 2);
+    const rowHeight = 16;
+    const height = pad + 18 + 6 + lines.length * 15 + 8 + tip.rows.length * rowHeight + (tip.note ? 18 : 0) + (tip.status ? 22 : 0) + pad - 4;
+    const x = Math.round(Math.max(8, Math.min(screenWidth - width - 8, anchorX - width / 2)));
+    const y = Math.round(Math.max(8, anchorY - height));
+    const color = tip.color;
+    // Fundo, borda em pixel e a setinha apontando para o bloco.
+    ctx.fillStyle = "rgba(4, 10, 20, .96)";
+    ctx.fillRect(x, y, width, height);
+    pixelBorder(ctx, x, y, width, height, color);
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, width, 2);
+    const arrowX = Math.max(x + 12, Math.min(x + width - 12, anchorX));
+    ctx.fillStyle = "rgba(4, 10, 20, .96)";
+    ctx.beginPath(); ctx.moveTo(arrowX - 7, y + height); ctx.lineTo(arrowX + 7, y + height); ctx.lineTo(arrowX, y + height + 7); ctx.closePath(); ctx.fill();
+    let cursor = y + pad + 13;
+    // Título: tecla, nome e tipo.
+    let titleX = x + pad;
+    if (tip.key) {
+      ctx.fillStyle = color;
+      ctx.fillRect(titleX, cursor - 12, 16, 16);
+      ctx.fillStyle = "#06101c";
+      ctx.font = "700 11px Rajdhani, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(tip.key, titleX + 8, cursor);
+      titleX += 22;
+    }
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#f2f9ff";
+    ctx.font = "700 15px Rajdhani, sans-serif";
+    ctx.fillText(tip.name, titleX, cursor + 1);
+    ctx.textAlign = "right";
+    ctx.fillStyle = color;
+    ctx.font = "700 10px Rajdhani, sans-serif";
+    ctx.fillText(tip.kind, x + width - pad, cursor);
+    cursor += 20;
+    // Descrição.
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#c4d3e0";
+    ctx.font = "500 12px Rajdhani, sans-serif";
+    for (const line of lines) { ctx.fillText(line, x + pad, cursor); cursor += 15; }
+    cursor += 4;
+    ctx.fillStyle = "rgba(160, 190, 215, .18)";
+    ctx.fillRect(x + pad, cursor - 8, width - pad * 2, 1);
+    // Números (o dano fica na cor da habilidade).
+    for (const row of tip.rows) {
+      cursor += 2;
+      ctx.textAlign = "left";
+      ctx.font = "600 11px Rajdhani, sans-serif";
+      ctx.fillStyle = row.damage ? color : "#8ea3b6";
+      ctx.fillText(row.label, x + pad, cursor + 4);
+      ctx.textAlign = "right";
+      ctx.font = row.damage ? "700 12px Rajdhani, sans-serif" : "600 11px Rajdhani, sans-serif";
+      ctx.fillStyle = row.damage ? "#ffffff" : "#e6f0f8";
+      ctx.fillText(row.value, x + width - pad, cursor + 4);
+      cursor += rowHeight - 2;
+    }
+    if (tip.note) {
+      cursor += 6;
+      ctx.textAlign = "left";
+      ctx.font = "600 11px Rajdhani, sans-serif";
+      ctx.fillStyle = "#7df0b0";
+      ctx.fillText(tip.note, x + pad, cursor + 4);
+      cursor += 12;
+    }
+    if (tip.status) {
+      cursor += 10;
+      ctx.textAlign = "left";
+      ctx.font = "700 11px Rajdhani, sans-serif";
+      ctx.fillStyle = tip.statusColor ?? "#9af3ff";
+      ctx.fillText(tip.status, x + pad, cursor + 4);
     }
     ctx.restore();
   }

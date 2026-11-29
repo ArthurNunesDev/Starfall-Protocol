@@ -102,6 +102,10 @@ export class AbilitySystem {
     if (input.consumePressed("KeyV") && this.#cooldowns.ultimate <= 0) {
       this.#ultimateCharging = true;
       this.#ultimateCharge = 0;
+      // Soltar o V é o que dispara o laser. Um "soltou" antigo (de quando o V foi
+      // apertado na recarga) disparava a ultimate na hora, sem carregar. Se a
+      // tecla ainda está apertada, esse "soltou" é velho e é descartado.
+      if (input.isPressed("KeyV")) input.consumeReleased("KeyV");
     }
 
     if (this.#ultimateCharging && input.isPressed("KeyV")) {
@@ -114,6 +118,8 @@ export class AbilitySystem {
     if (this.#ultimateCharging && input.consumeReleased("KeyV")) {
       this.#fireUltimate(player, enemyManager, mouseWorldPosition);
     }
+    // Fora da carga, nenhum "soltou" do V fica guardado para a próxima vez.
+    if (!this.#ultimateCharging) input.consumeReleased("KeyV");
 
     this.#updateDrones(player, enemyManager, dt);
     this.#updateRiftTrails(enemyManager, dt);

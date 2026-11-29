@@ -1,4 +1,5 @@
 import { touchHud } from "../ui/touchHud.js";
+import { Input } from "./Input.js";
 import { AbilityHud, abilityIconUrl, normalizeSlots, slotStatus } from "../ui/abilityHud.js";
 import { observeGameFrame } from "../audio/gameSounds.js";
 import { AUGMENT_ICONS } from "./augmentIcons.js";
@@ -63,6 +64,7 @@ export class Renderer {
   #lastMap = null;
   #lastEnemies = null;
   #lastAllies = [];
+  #lastAbilities = null;
 
   render({ world, map, player, enemies, weapons, abilities, camera, experience = null, elapsedTime = 0, enemyCount = 0, kills = 0, wave = 1, waveInfo = null, waveAnnouncementRemaining = 0, allies = [], squad = false, augments = null }) {
     this.#lastCamera = camera;
@@ -70,6 +72,7 @@ export class Renderer {
     this.#lastMap = map;
     this.#lastEnemies = enemies;
     this.#lastAllies = allies;
+    this.#lastAbilities = abilities;
     // Sons da partida (anfitrião e convidado desenham pelo mesmo caminho).
     observeGameFrame({ map, player, enemies, weapons, allies, waveInfo, experience, kills, augments });
     const ctx = this.#context;
@@ -825,7 +828,11 @@ export class Renderer {
       return;
     }
     const ctx = this.#context;
-    this.#abilityHud.render(ctx, { width: this.#width, height: this.#height, slots, player, weaponName });
+    // Cursor sobre um bloco de habilidade (ou o nome da arma): mostra a descrição.
+    this.#abilityHud.render(ctx, {
+      width: this.#width, height: this.#height, slots, player, weaponName,
+      mouse: Input.active?.mousePosition ?? null, damageMultiplier: this.#lastAbilities?.damageMultiplier ?? 1,
+    });
     if (state.focusRemaining > 0) {
       ctx.save();
       ctx.textAlign = "center"; ctx.font = "700 12px Rajdhani, sans-serif";
