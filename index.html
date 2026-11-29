@@ -172,12 +172,6 @@
         <h2 class="screen-title" id="multiplayer-title">MULTIJOGADOR ONLINE</h2>
         <p class="screen-description">Dois operadores, cada um no seu computador. Um jogador cria a sala e passa o código de cinco letras; o outro digita o código e a missão está pronta.</p>
 
-        <div class="multiplayer-setup">
-          <label class="multiplayer-field">SEU OPERADOR<select id="mp-operator"></select></label>
-          <label class="multiplayer-field" data-mp-host-field>MAPA<select id="mp-map"></select></label>
-          <label class="multiplayer-field" data-mp-host-field>TAMANHO<select id="mp-size"></select></label>
-        </div>
-
         <div class="multiplayer-step" data-mp-step="choose">
           <div class="multiplayer-roles">
             <button class="menu-button menu-button--primary" type="button" data-mp-action="host"><span class="menu-button__index">A</span><span>CRIAR SALA</span><span class="menu-button__arrow" aria-hidden="true">＋</span></button>
@@ -241,13 +235,28 @@
           </details>
         </div>
 
-        <div class="multiplayer-step" data-mp-step="ready" hidden>
-          <div class="data-panel multiplayer-squad">
-            <span class="data-panel__icon" aria-hidden="true">⇄</span>
-            <div><strong>ESQUADRÃO CONECTADO</strong><p id="mp-squad">—</p></div>
+        <div class="multiplayer-step mp-room" data-mp-step="ready" hidden>
+          <div class="mp-slots">
+            <div class="mp-slot" data-mp-slot="host">
+              <span class="mp-slot__sprite character-card__sprite" aria-hidden="true"></span>
+              <div><small>ANFITRIÃO</small><strong data-mp-slot-name>ESCOLHENDO…</strong><span class="mp-slot__class" data-mp-slot-class></span></div>
+            </div>
+            <span class="mp-slots__link" aria-hidden="true">⇄</span>
+            <div class="mp-slot" data-mp-slot="guest">
+              <span class="mp-slot__sprite character-card__sprite" aria-hidden="true"></span>
+              <div><small>CONVIDADO</small><strong data-mp-slot-name>ESCOLHENDO…</strong><span class="mp-slot__class" data-mp-slot-class></span></div>
+            </div>
           </div>
-          <button class="menu-button menu-button--primary multiplayer-launch" type="button" data-mp-action="launch" data-mp-host-only><span class="menu-button__index">GO</span><span>INICIAR MISSÃO</span><span class="menu-button__arrow" aria-hidden="true">↗</span></button>
-          <p class="multiplayer-waiting" data-mp-guest-only>Aguardando o anfitrião iniciar a missão…</p>
+
+          <h3 class="mp-section-title">ESCOLHA SEU PERSONAGEM</h3>
+          <div class="mp-roster" id="mp-roster"></div>
+
+          <h3 class="mp-section-title">ZONA DE OPERAÇÃO <small data-mp-guest-only>DEFINIDA PELO ANFITRIÃO</small></h3>
+          <div class="mp-maps" id="mp-maps"></div>
+          <div class="mp-sizes" id="mp-sizes"></div>
+
+          <button class="menu-button menu-button--primary multiplayer-launch" type="button" data-mp-action="launch" data-mp-host-only disabled><span class="menu-button__index">GO</span><span>INICIAR MISSÃO</span><span class="menu-button__arrow" aria-hidden="true">↗</span></button>
+          <p class="multiplayer-waiting" id="mp-waiting"></p>
         </div>
 
         <p class="multiplayer-status" id="mp-status" role="status" aria-live="polite"></p>

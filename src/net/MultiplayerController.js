@@ -1,4 +1,5 @@
-import { OPERATORS } from "../data/operators.js";
+import { MULTIPLAYER_ROSTER, findRosterEntry } from "../data/roster.js";
+import { openOperatorDialog } from "../ui/OperatorSheet.js";
 import { MAPS, MAP_SIZES, resolveMap, resolveMapSize } from "../data/maps.js";
 import { PeerLink } from "./PeerLink.js";
 import { createRoomCode, normalizeRoomCode, RoomSignal, ROOM_CODE_LENGTH } from "./RoomSignal.js";
@@ -22,8 +23,11 @@ export class MultiplayerController {
   #link = null;
   #role = null;
   #connected = false;
-  #guestCharacterId = null;
-  #hostLobby = null;
+  // Sala: personagem de cada jogador e zona escolhida pelo anfitrião.
+  #myPick = null;
+  #allyPick = null;
+  #mapId = "containment";
+  #sizeId = "medium";
   #inMatch = false;
   #elements;
   #defaultDeathText;
@@ -44,9 +48,11 @@ export class MultiplayerController {
     this.#profile = profile;
     const query = (selector) => document.querySelector(selector);
     this.#elements = {
-      operator: query("#mp-operator"),
-      map: query("#mp-map"),
-      size: query("#mp-size"),
+      roster: query("#mp-roster"),
+      maps: query("#mp-maps"),
+      sizes: query("#mp-sizes"),
+      waiting: query("#mp-waiting"),
+      launch: query('[data-mp-action="launch"]'),
       invite: query("#mp-invite"),
       roomCode: query("#mp-room-code"),
       roomInput: query("#mp-room-input"),
@@ -55,7 +61,7 @@ export class MultiplayerController {
       answerInput: query("#mp-answer-input"),
       inviteInput: query("#mp-invite-input"),
       answer: query("#mp-answer"),
-      squad: query("#mp-squad"),
+
       status: query("#mp-status"),
       deathTitle: query("#death-title"),
       deathDescription: query(".death-description"),
@@ -64,13 +70,8 @@ export class MultiplayerController {
       title: this.#elements.deathTitle?.textContent ?? "",
       description: this.#elements.deathDescription?.textContent ?? "",
     };
-    this.#fillSelect(this.#elements.map, MAPS.map((map) => [map.id, map.name]));
-    this.#fillSelect(this.#elements.size, MAP_SIZES.map((size) => [size.id, `${size.name} · ${size.width} × ${size.height}`]));
-    this.#elements.size.value = "medium";
+    this.#buildRoom();
     document.addEventListener("click", this.#handleClick);
-    this.#elements.operator?.addEventListener("change", this.#handleSetupChange);
-    this.#elements.map?.addEventListener("change", this.#handleSetupChange);
-    this.#elements.size?.addEventListener("change", this.#handleSetupChange);
     // Colar um código já dispara a próxima etapa, sem precisar clicar.
     this.#elements.answerInput?.addEventListener("input", () => this.#autoRun(this.#elements.answerInput, () => this.#connectToGuest()));
     this.#elements.inviteInput?.addEventListener("input", () => this.#autoRun(this.#elements.inviteInput, () => this.#answerInvite()));
@@ -110,7 +111,7 @@ export class MultiplayerController {
 
   open() {
     if (!this.#link) this.#reset();
-    this.#refreshOperators();
+    this.#renderRoom();
   }
 
   requestRestart() {
@@ -128,6 +129,18 @@ export class MultiplayerController {
   }
 
   #handleClick = (event) => {
+    const pick = event.target.closest("[data-mp-pick]");
+    if (pick) { this.#pick(pick.dataset.mpPick); return; }
+    const sheet = event.target.closest("[data-mp-sheet]");
+    if (sheet) {
+      const entry = findRosterEntry(sheet.dataset.mpSheet);
+      if (entry) openOperatorDialog(entry.operator);
+      return;
+    }
+    const mapButton = event.target.closest("[data-mp-map]");
+    if (mapButton) { this.#chooseZone(mapButton.dataset.mpMap, this.#sizeId); return; }
+    const sizeButton = event.target.closest("[data-mp-size]");
+    if (sizeButton) { this.#chooseZone(this.#mapId, sizeButton.dataset.mpSize); return; }
     const button = event.target.closest("[data-mp-action]");
     if (!button) return;
     const action = button.dataset.mpAction;
@@ -171,16 +184,6 @@ export class MultiplayerController {
     const code = normalizeRoomCode(field.value);
     if (field.value !== code) field.value = code;
     if (code.length === ROOM_CODE_LENGTH && this.#roomCode !== code) this.#run(() => this.#joinRoom(code));
-  };
-
-  #handleSetupChange = () => {
-    if (!this.#connected) return;
-    if (this.#role === "guest") {
-      this.#link.send({ t: "op", op: this.#elements.operator.value });
-    } else {
-      this.#sendLobby();
-    }
-    this.#renderSquad();
   };
 
   async #createRoom() {
@@ -333,9 +336,9 @@ export class MultiplayerController {
     this.#closeSignal();
     this.#showStep("ready");
     this.#setStatus("Conexão estabelecida.");
-    if (this.#role === "guest") this.#link.send({ t: "hello", v: PROTOCOL_VERSION, op: this.#elements.operator.value });
+    if (this.#role === "guest") this.#link.send({ t: "hello", v: PROTOCOL_VERSION, op: this.#myPick });
     else this.#sendLobby();
-    this.#renderSquad();
+    this.#renderRoom();
   };
 
   #handleClose = () => {
@@ -363,8 +366,8 @@ export class MultiplayerController {
       if (message.t === "hello" && message.v !== PROTOCOL_VERSION) {
         this.#setStatus("O aliado está usando outra versão do jogo.", true);
       }
-      this.#guestCharacterId = OPERATORS.some((operator) => operator.id === message.op) ? message.op : OPERATORS[0].id;
-      this.#renderSquad();
+      this.#allyPick = findRosterEntry(message.op) ? message.op : null;
+      this.#renderRoom();
     } else if (message.t === "restart") {
       this.#launch();
     } else if (message.t === "leave") {
@@ -376,10 +379,11 @@ export class MultiplayerController {
     if (message.t === "s") {
       if (this.#inMatch) this.#guestGame.receiveSnapshot(message);
     } else if (message.t === "lobby") {
-      this.#hostLobby = message;
-      this.#renderSquad();
+      this.#allyPick = findRosterEntry(message.op) ? message.op : null;
+      if (MAPS.some((map) => map.id === message.map)) this.#mapId = message.map;
+      if (MAP_SIZES.some((size) => size.id === message.size)) this.#sizeId = message.size;
+      this.#renderRoom();
     } else if (message.t === "start") {
-      this.#hostLobby = message;
       this.#startGuestMatch(message);
     } else if (message.t === "over") {
       this.#guestGame.stop();
@@ -392,13 +396,13 @@ export class MultiplayerController {
   }
 
   #launch() {
-    if (this.#role !== "host" || !this.#connected) return;
+    if (this.#role !== "host" || !this.#connected || !this.#myPick || !this.#allyPick) return;
     const settings = {
       t: "start",
-      hostOp: this.#elements.operator.value,
-      guestOp: this.#guestCharacterId ?? OPERATORS[0].id,
-      map: this.#elements.map.value,
-      size: this.#elements.size.value,
+      hostOp: this.#myPick,
+      guestOp: this.#allyPick,
+      map: this.#mapId,
+      size: this.#sizeId,
     };
     this.#link.send(settings);
     this.#inMatch = true;
@@ -434,7 +438,7 @@ export class MultiplayerController {
   }
 
   #sendLobby() {
-    this.#link?.send({ t: "lobby", op: this.#elements.operator.value, map: this.#elements.map.value, size: this.#elements.size.value });
+    this.#link?.send({ t: "lobby", op: this.#myPick, map: this.#mapId, size: this.#sizeId });
   }
 
   #closeSignal() {
@@ -460,8 +464,8 @@ export class MultiplayerController {
     this.#inMatch = false;
     this.#connected = false;
     this.#role = null;
-    this.#guestCharacterId = null;
-    this.#hostLobby = null;
+    this.#myPick = null;
+    this.#allyPick = null;
     this.#restoreDeathText();
     this.#reset({ keepStatus, keepInputs });
   }
@@ -490,29 +494,109 @@ export class MultiplayerController {
     for (const element of document.querySelectorAll("[data-mp-step]")) element.hidden = element.dataset.mpStep !== step;
   }
 
-  // No multijogador todos os operadores ficam liberados por padrão. A escolha
-  // feita aqui não é salva no perfil, então a seleção e os desbloqueios do solo
-  // continuam como estão.
-  #refreshOperators() {
-    const current = this.#elements.operator.value || this.#profile.getProfile().selectedCharacter;
-    this.#fillSelect(this.#elements.operator, OPERATORS.map((operator) => [operator.id, `${operator.name} · ${operator.className}`]));
-    this.#elements.operator.value = OPERATORS.some((operator) => operator.id === current) ? current : OPERATORS[0].id;
+  // ---------- Sala: personagens e zona de operação ----------
+
+  #buildRoom() {
+    const { roster, maps, sizes } = this.#elements;
+    if (roster) {
+      roster.replaceChildren(...MULTIPLAYER_ROSTER.map((entry) => {
+        const card = document.createElement("article");
+        card.className = "mp-card" + (entry.exclusive ? " mp-card--exclusive" : "");
+        card.dataset.mpCard = entry.id;
+        card.innerHTML = `
+          <span class="mp-card__tag">${entry.exclusive ? "EXCLUSIVO ONLINE" : "OPERADOR"}</span>
+          <span class="mp-card__badges"><i class="mp-badge mp-badge--you">VOCÊ</i><i class="mp-badge mp-badge--ally">ALIADO</i></span>
+          <span class="character-card__sprite ${entry.sprite ? `character-card__sprite--${entry.sprite}` : ""}" aria-hidden="true"></span>
+          <strong></strong><small></small>
+          <span class="mp-card__actions">
+            <button class="small-action mp-card__pick" type="button" data-mp-pick="${entry.id}">SELECIONAR</button>
+            <button class="small-action" type="button" data-mp-sheet="${entry.id}">VER FICHA</button>
+          </span>`;
+        card.querySelector("strong").textContent = entry.operator.name.toLocaleUpperCase("pt-BR");
+        card.querySelector("small").textContent = entry.operator.className.toLocaleUpperCase("pt-BR");
+        return card;
+      }));
+    }
+    const visual = { station: "station", lunar: "lunar", forest: "forest", magma: "magma", cryo: "cryo", wreck: "wreck" };
+    if (maps) {
+      maps.replaceChildren(...MAPS.map((map) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "mp-map";
+        button.dataset.mpMap = map.id;
+        button.innerHTML = `<span class="map-card__visual map-card__visual--${visual[map.theme] ?? "station"}"></span><strong></strong>`;
+        button.querySelector("strong").textContent = map.name.toLocaleUpperCase("pt-BR");
+        return button;
+      }));
+    }
+    if (sizes) {
+      sizes.replaceChildren(...MAP_SIZES.map((size) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "mp-size";
+        button.dataset.mpSize = size.id;
+        button.innerHTML = "<strong></strong><small></small>";
+        button.querySelector("strong").textContent = size.name.toLocaleUpperCase("pt-BR");
+        button.querySelector("small").textContent = `${size.width} × ${size.height} · ${String(size.multiplier).replace(".", ",")}×`;
+        return button;
+      }));
+    }
   }
 
-  #renderSquad() {
-    const nameOf = (id) => OPERATORS.find((operator) => operator.id === id)?.name ?? "—";
-    const lobby = this.#role === "host"
-      ? { op: this.#elements.operator.value, map: this.#elements.map.value, size: this.#elements.size.value }
-      : this.#hostLobby;
-    const guestOp = this.#role === "host" ? this.#guestCharacterId : this.#elements.operator.value;
-    if (!this.#elements.squad) return;
-    if (!lobby) {
-      this.#elements.squad.textContent = "Recebendo dados da sala…";
-      return;
+  #pick(id) {
+    if (!findRosterEntry(id)) return;
+    this.#myPick = id;
+    if (this.#connected) {
+      if (this.#role === "guest") this.#link.send({ t: "op", op: id });
+      else this.#sendLobby();
     }
-    const size = resolveMapSize(lobby.size);
-    this.#elements.squad.textContent = `Anfitrião: ${nameOf(lobby.op)} · Convidado: ${guestOp ? nameOf(guestOp) : "aguardando…"} · `
-      + `Mapa: ${resolveMap(lobby.map).name} (${size.name})`;
+    this.#renderRoom();
+  }
+
+  #chooseZone(mapId, sizeId) {
+    if (this.#role !== "host") return;
+    this.#mapId = mapId;
+    this.#sizeId = sizeId;
+    this.#sendLobby();
+    this.#renderRoom();
+  }
+
+  #renderRoom() {
+    const hostPick = this.#role === "guest" ? this.#allyPick : this.#myPick;
+    const guestPick = this.#role === "guest" ? this.#myPick : this.#allyPick;
+    for (const [slotName, pick] of [["host", hostPick], ["guest", guestPick]]) {
+      const slot = document.querySelector(`[data-mp-slot="${slotName}"]`);
+      if (!slot) continue;
+      const entry = findRosterEntry(pick);
+      const sprite = slot.querySelector(".mp-slot__sprite");
+      sprite.className = "mp-slot__sprite character-card__sprite" + (entry?.sprite ? ` character-card__sprite--${entry.sprite}` : "");
+      sprite.classList.toggle("is-empty", !entry);
+      slot.querySelector("[data-mp-slot-name]").textContent = entry ? entry.operator.name.toLocaleUpperCase("pt-BR") : "ESCOLHENDO…";
+      slot.querySelector("[data-mp-slot-class]").textContent = entry ? entry.operator.className : "";
+      slot.classList.toggle("is-you", (slotName === "host") === (this.#role !== "guest"));
+    }
+    for (const card of document.querySelectorAll("[data-mp-card]")) {
+      const id = card.dataset.mpCard;
+      card.classList.toggle("is-mine", id === this.#myPick);
+      card.classList.toggle("is-ally", id === this.#allyPick);
+      const button = card.querySelector("[data-mp-pick]");
+      if (button) button.textContent = id === this.#myPick ? "SELECIONADO" : "SELECIONAR";
+    }
+    const isHost = this.#role !== "guest";
+    for (const button of document.querySelectorAll("[data-mp-map]")) {
+      button.classList.toggle("is-selected", button.dataset.mpMap === this.#mapId);
+      button.disabled = !isHost;
+    }
+    for (const button of document.querySelectorAll("[data-mp-size]")) {
+      button.classList.toggle("is-selected", button.dataset.mpSize === this.#sizeId);
+      button.disabled = !isHost;
+    }
+    if (this.#elements.launch) this.#elements.launch.disabled = !(this.#connected && this.#myPick && this.#allyPick);
+    if (this.#elements.waiting) {
+      this.#elements.waiting.textContent = !this.#myPick ? "Escolha seu personagem para continuar."
+        : !this.#allyPick ? "Aguardando o aliado escolher o personagem…"
+          : isHost ? "Esquadrão pronto. Inicie a missão quando quiser." : "Esquadrão pronto. Aguardando o anfitrião iniciar a missão…";
+    }
   }
 
   #showSquadDeath(summary) {
@@ -567,13 +651,4 @@ export class MultiplayerController {
     this.#toastTimer = setTimeout(() => { toast.hidden = true; }, TOAST_DURATION);
   }
 
-  #fillSelect(select, options) {
-    if (!select) return;
-    select.replaceChildren(...options.map(([value, label]) => {
-      const option = document.createElement("option");
-      option.value = value;
-      option.textContent = label;
-      return option;
-    }));
-  }
 }
