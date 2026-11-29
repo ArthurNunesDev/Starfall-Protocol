@@ -18,6 +18,7 @@ import { OPERATORS } from "../data/operators.js";
 import { RemoteInput } from "../net/RemoteInput.js";
 import { createObstacles } from "../maps/obstacles.js";
 import { showMapInfo } from "../ui/mapInfo.js";
+import { bufferAbilityPresses, normalizeSlots } from "../ui/abilityHud.js";
 
 // No toque, a mira fica à frente do operador, na direção do joystick.
 const TOUCH_AIM_DISTANCE = 240;
@@ -32,6 +33,9 @@ function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
 export class Game {
   #input = new Input();
   #renderer;
+  // Apertos de habilidade guardados perto do fim da recarga (por tecla).
+  #abilityBuffers = {};
+  #ultimateWasReady = null;
   #canvas;
   #spriteAssets = null;
   #enemyAssets = null;
@@ -263,13 +267,18 @@ export class Game {
     const mouseWorldPosition = mouse
       ? { x: mouse.x + this.#camera.x, y: mouse.y + this.#camera.y }
       : aim ? { x: this.#player.x + aim.x * TOUCH_AIM_DISTANCE, y: this.#player.y + aim.y * TOUCH_AIM_DISTANCE } : null;
-    if (mouseWorldPosition && localAlive) {
-      this.#player.setFacingAngle(
-        Math.atan2(mouseWorldPosition.y - this.#player.y, mouseWorldPosition.x - this.#player.x),
-        deltaTime,
-      );
-    }
+    // A mira (arma) é definida uma única vez por quadro, pelo WeaponSystem:
+    // alvo travado ou, sem alvo, o cursor. Antes o cursor e o alvo disputavam
+    // a direção a cada quadro e o operador "tremia" entre os dois.
     if (localAlive) {
+      const slots = normalizeSlots(this.#abilities.hudState, this.#player.operatorId);
+      bufferAbilityPresses(this.#input, slots, this.#abilityBuffers, deltaTime, (key) => this.#renderer.abilityHud.deny(key));
+      // Ultimate disparada no quadro anterior: tremor forte e curto.
+      const ultimate = slots.find((slot) => slot.key === "V");
+      if (ultimate) {
+        if (this.#ultimateWasReady === true && !ultimate.ready) this.#camera.shake(6, 0.35);
+        this.#ultimateWasReady = ultimate.ready;
+      }
       this.#abilities.update(this.#input, this.#player, this.#enemies, deltaTime, this.#world, mouseWorldPosition);
       // Habilidades de deslocamento (fenda, investida) não podem terminar dentro de um prédio.
       this.#obstacles?.resolveCircle(this.#player, this.#player.radius);
@@ -300,6 +309,7 @@ export class Game {
       if (Math.hypot(remote.player.x - remote.anchorX, remote.player.y - remote.anchorY) > 0.5) remote.epoch += 1;
     }
     const cameraTarget = !localAlive && remote?.player.health > 0 ? remote.player : this.#player;
+    if (this.#player.consumeHurt()) this.#camera.shake(4.5, 0.22);
     this.#camera.follow(cameraTarget, this.#renderer.width, this.#renderer.height, this.#world, deltaTime);
     this.#saveAccumulator += deltaTime;
 
@@ -381,7 +391,8 @@ export class Game {
     remote.anchorY = player.y;
     player.updateRemote(deltaTime, remote.moving);
     const mouse = remote.input.mouseWorldPosition;
-    if (mouse) player.setFacingAngle(Math.atan2(mouse.y - player.y, mouse.x - player.x), deltaTime);
+    remote.buffers ??= {};
+    bufferAbilityPresses(remote.input, normalizeSlots(remote.abilities.hudState, player.operatorId), remote.buffers, deltaTime);
     remote.abilities.update(remote.input, player, this.#enemies, deltaTime, this.#world, mouse);
     this.#obstacles?.resolveCircle(player, player.radius);
   }
@@ -492,6 +503,8 @@ export class Game {
     const operator = OPERATORS.find((entry) => entry.id === characterId) ?? OPERATORS[0];
     this.#characterId = operator.id;
     this.#player.setOperator(operator);
+    this.#abilityBuffers = {};
+    this.#ultimateWasReady = null;
     const onEnemyDefeated = (enemy) => this.#progressProfile?.recordEnemyDefeat(enemy);
     this.#abilities = operator.id === "operator-01"
       ? new AbilitySystem({ onEnemyDefeated })

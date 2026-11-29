@@ -1,14 +1,50 @@
-import { directionAngle, directionFromAngle, drawSoldierFrame, SpriteAnimator } from "./SoldierSprite.js";
+import { directionFromAngle, drawSoldierFrame, SpriteAnimator } from "./SoldierSprite.js";
+import { settings } from "./Settings.js";
 
 const SPEED = 250;
 const RADIUS = 15;
 const SPRITE_SCALE = 1.5;
 const MAX_HEALTH = 10;
 const DAMAGE_COOLDOWN = 0.55;
-const TURN_RESPONSE = 16;
-const SIXTEEN_WAY_STEP = Math.PI / 8;
+// Mira (arma) gira suave; o corpo usa as 8 direções da folha de sprites.
+const AIM_RESPONSE = 18;
+// Aceleração curta: chega à velocidade máxima em ~0,08 s e para em ~0,06 s.
+// Dá peso ao movimento sem deixar o controle "escorregadio".
+const ACCELERATION_TIME = 0.08;
+const BRAKING_TIME = 0.06;
+// Margem para o corpo não ficar trocando de direção na fronteira entre duas.
+const DIRECTION_HYSTERESIS = 0.14;
+const OCTANT = Math.PI / 4;
+// Saltos maiores que isso num quadro são teleportes (fenda, retrocesso).
+const TELEPORT_DISTANCE = 60;
 
 function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
+
+// Cor de cada operador sobre a mesma folha de sprites. O filtro é aplicado UMA
+// vez numa cópia da folha (ctx.filter a cada quadro derrubava o jogo para ~10
+// FPS em máquinas sem aceleração). Também guarda a versão "clarão" do golpe.
+const OPERATOR_TINTS = Object.freeze({
+  "operator-02": "sepia(.65) saturate(1.5) hue-rotate(350deg)",
+  "operator-03": "hue-rotate(55deg) saturate(1.2)",
+  "operator-04": "hue-rotate(125deg) saturate(1.25)",
+});
+const tintedSheets = new Map();
+function tintedSheet(image, operatorId, flash = false) {
+  const key = `${operatorId}:${flash ? 1 : 0}`;
+  const cached = tintedSheets.get(key);
+  if (cached?.source === image) return cached.canvas;
+  const tint = (OPERATOR_TINTS[operatorId] ?? "") + (flash ? " brightness(2.6) saturate(.3)" : "");
+  if (!tint.trim()) return image;
+  if (typeof document === "undefined") return image;
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth || image.width;
+  canvas.height = image.naturalHeight || image.height;
+  const context = canvas.getContext("2d");
+  context.filter = tint.trim();
+  context.drawImage(image, 0, 0);
+  tintedSheets.set(key, { source: image, canvas });
+  return canvas;
+}
 
 function normalizeAngle(angle) {
   return Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -31,6 +67,19 @@ export class Player {
   #shieldAbsorbCallback = null;
   operatorId = "operator-01";
   #facingAngle = Math.PI / 2;
+  // Direção do corpo (sprite): para onde anda; parado, para onde mira.
+  #bodyAngle = Math.PI / 2;
+  #bodyOctant = 2;
+  // Velocidade pretendida (controle) e velocidade real medida (depois das colisões).
+  vx = 0;
+  vy = 0;
+  #measuredVx = 0;
+  #measuredVy = 0;
+  #lastX = null;
+  #lastY = null;
+  #dust = [];
+  #dustTimer = 0;
+  #hurtPulse = false;
   #emergencyShield = 0;
   #emergencyShieldTimer = 0;
   health = MAX_HEALTH;
@@ -90,6 +139,10 @@ export class Player {
     this.orbHeal = 0;
     this.onHurt = null;
     this.health = MAX_HEALTH;
+    this.vx = 0; this.vy = 0;
+    this.#measuredVx = 0; this.#measuredVy = 0;
+    this.#lastX = null; this.#lastY = null;
+    this.#dust = [];
   }
   setMovementModifier(value) { this.#movementModifier = Number.isFinite(value) ? Math.max(0, value) : 1; }
   setMovementLocked(value) { this.#movementLocked = value === true; }
@@ -125,19 +178,65 @@ export class Player {
     this.#emergencyShieldTimer = Math.max(this.#emergencyShieldTimer, duration);
   }
 
+  // Ângulo da mira (arma). O corpo segue o movimento; ver #updateBody.
   setFacingAngle(angle, deltaTime) {
     if (!Number.isFinite(angle)) return;
-    const targetAngle = Math.round(angle / SIXTEEN_WAY_STEP) * SIXTEEN_WAY_STEP;
-    const difference = normalizeAngle(targetAngle - this.#facingAngle);
-    const response = 1 - Math.exp(-TURN_RESPONSE * Math.max(0, deltaTime));
+    const difference = normalizeAngle(angle - this.#facingAngle);
+    const response = 1 - Math.exp(-AIM_RESPONSE * Math.max(0, deltaTime));
     this.#facingAngle = normalizeAngle(this.#facingAngle + difference * response);
+  }
+
+  get bodyAngle() { return this.#bodyAngle; }
+  get speed() { return Math.hypot(this.#measuredVx, this.#measuredVy); }
+  // Deslocamento da câmera na direção do movimento (até ~64 px).
+  get cameraLead() {
+    const lead = 0.22;
+    const x = this.#measuredVx * lead; const y = this.#measuredVy * lead;
+    const length = Math.hypot(x, y);
+    return length > 64 ? { x: (x / length) * 64, y: (y / length) * 64 } : { x, y };
+  }
+
+  // Avisa uma vez cada golpe que tirou vida ou escudo (tremor da câmera).
+  consumeHurt() {
+    const hurt = this.#hurtPulse;
+    this.#hurtPulse = false;
+    return hurt;
+  }
+
+  // Mede a velocidade real pelo deslocamento entre quadros (já com colisões e
+  // posições vindas da rede). Teleportes não contam como velocidade.
+  #trackMotion(deltaTime) {
+    if (!(deltaTime > 0)) return;
+    if (this.#lastX === null) { this.#lastX = this.x; this.#lastY = this.y; }
+    const dx = this.x - this.#lastX; const dy = this.y - this.#lastY;
+    this.#lastX = this.x; this.#lastY = this.y;
+    if (Math.hypot(dx, dy) > TELEPORT_DISTANCE) return;
+    const blend = 1 - Math.exp(-14 * deltaTime);
+    this.#measuredVx += (dx / deltaTime - this.#measuredVx) * blend;
+    this.#measuredVy += (dy / deltaTime - this.#measuredVy) * blend;
+  }
+
+  // Corpo: anda → olha para onde anda (sem "andar de costas"); parado → olha para a mira.
+  #updateBody(moving) {
+    const speed = Math.hypot(this.#measuredVx, this.#measuredVy);
+    const intentSpeed = Math.hypot(this.vx, this.vy);
+    let target = this.#facingAngle;
+    if (moving && intentSpeed > 20) target = Math.atan2(this.vy, this.vx);
+    else if (moving && speed > 30) target = Math.atan2(this.#measuredVy, this.#measuredVx);
+    this.#bodyAngle = target;
+    const current = this.#bodyOctant * OCTANT - Math.PI / 2;
+    // Só troca de direção quando passa da fronteira com folga.
+    if (Math.abs(normalizeAngle(target - current)) > OCTANT / 2 + DIRECTION_HYSTERESIS) {
+      this.#bodyOctant = ((Math.round((target + Math.PI / 2) / OCTANT) % 8) + 8) % 8;
+    }
     this.#syncSpriteDirection();
   }
 
   #syncSpriteDirection() {
     if (!this.#animator) return;
-    this.#animator.direction = directionFromAngle(this.#facingAngle);
-    this.#animator.rotation = normalizeAngle(this.#facingAngle - directionAngle(this.#animator.direction));
+    this.#animator.direction = directionFromAngle(this.#bodyOctant * OCTANT - Math.PI / 2);
+    // Pixel art não gira: o corpo usa só as 8 direções desenhadas.
+    this.#animator.rotation = 0;
   }
 
   takeDamage(amount) {
@@ -162,6 +261,7 @@ export class Player {
     if (totalShieldAbsorbed > 0) this.#shieldAbsorbCallback?.(this.x, this.y, totalShieldAbsorbed);
     if (healthDamage > 0) this.health = Math.max(0, this.health - healthDamage);
     this.#damageCooldown = DAMAGE_COOLDOWN;
+    this.#hurtPulse = true;
     this.onHurt?.(incoming, hadShield && this.#emergencyShield + this.shield <= 0.01);
     // Anjo da Guarda: volta com metade da vida e fica invulnerável por 2 s.
     if (this.health <= 0 && this.extraLives > 0) {
@@ -183,11 +283,47 @@ export class Player {
   }
 
   #animate(deltaTime) {
+    this.#updateBody(this.#moving);
     if (this.#animator) {
-      this.#animator.speed = this.#moving ? 1.15 : this.#animator.speed;
+      // Passos no ritmo da velocidade real: sem "patinar" quando lento ou acelerado.
+      const speed = Math.max(Math.hypot(this.#measuredVx, this.#measuredVy), this.#moving ? Math.hypot(this.vx, this.vy) * 0.6 : 0);
+      this.#animator.speed = this.#moving ? clamp(speed / 215, 0.6, 1.8) : 1;
       this.#animator.request(this.#moving ? "run" : "idle");
     }
     this.#animator?.update(deltaTime);
+    this.#updateDust(deltaTime);
+  }
+
+  // Poeira nos pés ao correr (só visual; desligada na qualidade baixa).
+  #updateDust(deltaTime) {
+    for (const puff of this.#dust) puff.age += deltaTime;
+    this.#dust = this.#dust.filter((puff) => puff.age < puff.life);
+    const speed = Math.hypot(this.#measuredVx, this.#measuredVy);
+    if (!this.#moving || speed < 60) { this.#dustTimer = 0; return; }
+    this.#dustTimer -= deltaTime;
+    if (this.#dustTimer > 0 || this.#dust.length > 10 || settings.get("quality") === "low") return;
+    this.#dustTimer = clamp(46 / speed, 0.12, 0.3);
+    const side = this.#dust.length % 2 ? 1 : -1;
+    const nx = -this.#measuredVy / speed; const ny = this.#measuredVx / speed;
+    this.#dust.push({
+      x: this.x - (this.#measuredVx / speed) * 6 + nx * side * 5,
+      y: this.y + 12 - (this.#measuredVy / speed) * 4 + ny * side * 3,
+      age: 0, life: 0.42, drift: side,
+    });
+  }
+
+  #renderDust(ctx) {
+    if (!this.#dust.length) return;
+    ctx.save();
+    for (const puff of this.#dust) {
+      const t = puff.age / puff.life;
+      const size = Math.round(2 + t * 4);
+      ctx.fillStyle = `rgba(222, 228, 240, ${0.5 * (1 - t)})`;
+      const px = Math.round(puff.x + puff.drift * t * 4); const py = Math.round(puff.y - t * 6);
+      ctx.fillRect(px - size / 2, py - size / 2, size, size);
+      ctx.fillRect(px - size / 2 + 3, py - size / 2 + 1, Math.max(1, size - 2), Math.max(1, size - 2));
+    }
+    ctx.restore();
   }
 
   get moving() { return this.#moving; }
@@ -196,6 +332,8 @@ export class Player {
   // correm os temporizadores e a animação.
   updateRemote(deltaTime, moving) {
     this.#tickTimers(deltaTime);
+    this.#trackMotion(deltaTime);
+    this.vx = this.#measuredVx; this.vy = this.#measuredVy;
     this.#moving = moving === true && !this.#movementLocked;
     this.#animate(deltaTime);
   }
@@ -204,6 +342,8 @@ export class Player {
   animateRemote(deltaTime) {
     this.damageFlash = Math.max(0, this.damageFlash - deltaTime);
     this.reviveFlash = Math.max(0, this.reviveFlash - deltaTime);
+    this.#trackMotion(deltaTime);
+    this.vx = this.#measuredVx; this.vy = this.#measuredVy;
     this.#animate(deltaTime);
   }
 
@@ -221,10 +361,7 @@ export class Player {
   applyNetState(state, { position = true, motion = position } = {}) {
     if (!state) return;
     if (position && Number.isFinite(state.x) && Number.isFinite(state.y)) { this.x = state.x; this.y = state.y; }
-    if (Number.isFinite(state.f)) {
-      this.#facingAngle = state.f;
-      this.#syncSpriteDirection();
-    }
+    if (Number.isFinite(state.f)) this.#facingAngle = state.f;
     if (Number.isFinite(state.mh) && state.mh > 0) this.maxHealth = state.mh;
     if (Number.isFinite(state.sp) && state.sp > 0) this.speedMultiplier = state.sp;
     this.reviveFlash = Math.max(this.reviveFlash, Number(state.rf) || 0);
@@ -239,35 +376,46 @@ export class Player {
 
   update(input, deltaTime, world) {
     this.#tickTimers(deltaTime);
+    this.#trackMotion(deltaTime);
 
     let dx = Number(input.isPressed("KeyD") || input.isPressed("ArrowRight"))
       - Number(input.isPressed("KeyA") || input.isPressed("ArrowLeft"));
     let dy = Number(input.isPressed("KeyS") || input.isPressed("ArrowDown"))
       - Number(input.isPressed("KeyW") || input.isPressed("ArrowUp"));
+    if (this.#movementLocked) { dx = 0; dy = 0; this.vx = 0; this.vy = 0; }
 
-    if (this.#movementLocked) { dx = 0; dy = 0; }
-    if (dx !== 0 || dy !== 0) {
-      const length = Math.hypot(dx, dy);
-      dx /= length;
-      dy /= length;
-      const speed = this.#speed * this.#movementModifier * this.speedMultiplier;
-      this.x = Math.max(RADIUS, Math.min(world.width - RADIUS, this.x + dx * speed * deltaTime));
-      this.y = Math.max(RADIUS, Math.min(world.height - RADIUS, this.y + dy * speed * deltaTime));
-      this.#moving = true;
-    } else {
-      this.#moving = false;
+    const maxSpeed = this.#speed * this.#movementModifier * this.speedMultiplier;
+    const length = Math.hypot(dx, dy);
+    const targetVx = length > 0 ? (dx / length) * maxSpeed : 0;
+    const targetVy = length > 0 ? (dy / length) * maxSpeed : 0;
+    // Aproxima a velocidade da desejada em passo constante (acelera/freia rápido).
+    // Virar para o lado oposto usa o freio, então a troca de direção é imediata.
+    const turningBack = length > 0 && this.vx * targetVx + this.vy * targetVy < 0;
+    const time = length > 0 && !turningBack ? ACCELERATION_TIME : BRAKING_TIME;
+    const step = (Math.max(maxSpeed, 1) / time) * deltaTime;
+    const ex = targetVx - this.vx; const ey = targetVy - this.vy;
+    const error = Math.hypot(ex, ey);
+    if (error <= step) { this.vx = targetVx; this.vy = targetVy; }
+    else { this.vx += (ex / error) * step; this.vy += (ey / error) * step; }
+
+    if (Math.abs(this.vx) > 0.01 || Math.abs(this.vy) > 0.01) {
+      this.x = Math.max(RADIUS, Math.min(world.width - RADIUS, this.x + this.vx * deltaTime));
+      this.y = Math.max(RADIUS, Math.min(world.height - RADIUS, this.y + this.vy * deltaTime));
     }
+    this.#moving = length > 0 || Math.hypot(this.vx, this.vy) > maxSpeed * 0.35;
     this.#animate(deltaTime);
   }
 
   render(ctx, weaponVisualState = null) {
+    this.#renderDust(ctx);
     ctx.save();
-    if (this.damageFlash > 0) ctx.globalAlpha = 0.55;
     if (this.#spriteAssets && this.#animator) {
-      ctx.filter = this.operatorId === "operator-02" ? "sepia(.65) saturate(1.5) hue-rotate(350deg)"
-        : this.operatorId === "operator-03" ? "hue-rotate(55deg) saturate(1.2)"
-          : this.operatorId === "operator-04" ? "hue-rotate(125deg) saturate(1.25)" : "none";
-      drawSoldierFrame(ctx, this.#spriteAssets, this.#animator, this.x, this.y, SPRITE_SCALE);
+      // Golpe recebido: clarão branco curto e depois pisca, em vez de ficar translúcido.
+      const flash = this.damageFlash > 0.1;
+      if (this.damageFlash > 0 && !flash && Math.floor(this.damageFlash * 40) % 2) ctx.globalAlpha = 0.6;
+      const image = tintedSheet(this.#spriteAssets.image, this.operatorId, flash);
+      const assets = image === this.#spriteAssets.image ? this.#spriteAssets : { atlas: this.#spriteAssets.atlas, image };
+      drawSoldierFrame(ctx, assets, this.#animator, this.x, this.y, SPRITE_SCALE);
     } else {
       ctx.save();
       ctx.translate(Math.round(this.x), Math.round(this.y));

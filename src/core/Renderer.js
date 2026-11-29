@@ -1,4 +1,5 @@
 import { touchHud } from "../ui/touchHud.js";
+import { AbilityHud, normalizeSlots, slotStatus } from "../ui/abilityHud.js";
 import { AUGMENT_ICONS } from "./augmentIcons.js";
 import { RARITIES } from "./Augments.js";
 import { settings } from "./Settings.js";
@@ -15,6 +16,7 @@ export class Renderer {
   #pixelRatio = 1;
   #stars;
   #structureCache = new Map();
+  #abilityHud = new AbilityHud();
 
   constructor(canvas) {
     if (!(canvas instanceof HTMLCanvasElement)) throw new TypeError("Renderer exige um Canvas válido.");
@@ -50,6 +52,9 @@ export class Renderer {
     }
     this.#context.setTransform(this.#pixelRatio, 0, 0, this.#pixelRatio, 0, 0);
   }
+
+  // Avisos do HUD de habilidades (ex.: tecla apertada sem a habilidade pronta).
+  get abilityHud() { return this.#abilityHud; }
 
   render({ world, map, player, enemies, weapons, abilities, camera, experience = null, elapsedTime = 0, enemyCount = 0, kills = 0, wave = 1, waveInfo = null, waveAnnouncementRemaining = 0, allies = [], squad = false, augments = null }) {
     const ctx = this.#context;
@@ -90,7 +95,7 @@ export class Renderer {
     scenery?.renderLights(ctx, world, camera, viewport, performance.now() / 1000);
     ctx.restore();
     scenery?.renderVignette(ctx, this.#width, this.#height, camera, performance.now() / 1000);
-    this.#renderHud({ augments, elapsedTime, enemyCount, kills, wave, waveInfo, waveAnnouncementRemaining, player, experience, map, operatorId: player?.operatorId, weaponName: weapons?.weapon?.name, abilities: abilities?.hudState ?? null });
+    this.#renderHud({ augments, elapsedTime, enemyCount, kills, wave, waveInfo, waveAnnouncementRemaining, player, experience, map, operatorId: player?.operatorId, weaponName: weapons?.weapon?.name, abilities: abilities?.hudState ?? null, operatorId: player?.operatorId });
     if (squad) this.#renderSquadHud(player, allies, camera);
     this.#renderFps();
   }
@@ -283,7 +288,7 @@ export class Renderer {
     }
   }
 
-  #renderHud({ augments, elapsedTime, enemyCount, kills, wave, waveInfo, waveAnnouncementRemaining, player, experience, weaponName, abilities }) {
+  #renderHud({ augments, elapsedTime, enemyCount, kills, wave, waveInfo, waveAnnouncementRemaining, player, experience, weaponName, abilities, operatorId }) {
     const ctx = this.#context;
     const info = waveInfo ?? { wave, phase: "combat", timeLeft: 0, remaining: enemyCount, quota: Math.max(1, enemyCount), bossWave: false, boss: null, maxWaves: 100 };
     ctx.save();
@@ -291,12 +296,10 @@ export class Renderer {
     ctx.shadowColor = "rgba(3, 8, 16, .95)";
     ctx.shadowBlur = 4;
     ctx.textAlign = "left";
-    ctx.font = "600 11px Rajdhani, sans-serif";
-    ctx.fillStyle = "rgba(121, 234, 255, 0.82)";
-    ctx.fillText("ARMAMENTO  ·  " + (weaponName ?? "DESCONHECIDO").toLocaleUpperCase("pt-BR"), 20, this.#height - 18);
     if (experience) this.#renderExperience(experience);
     if (augments?.picks.size) this.#renderAugmentIcons(augments.summary);
-    if (player?.totalShield > 0) {
+    // No computador, vida, escudo e arma ficam junto da barra de habilidades.
+    if (touchHud.active && player?.totalShield > 0) {
       ctx.font = "700 11px Rajdhani, sans-serif";
       ctx.fillStyle = player.emergencyShield > 0 ? "#ffd170" : "#75eaff";
       ctx.fillText("ESCUDO  " + Math.ceil(player.totalShield), 20, 30);
@@ -314,7 +317,7 @@ export class Renderer {
     if (info.boss) this.#renderBossBar(info);
     if (waveAnnouncementRemaining > 0) this.#renderWaveAnnouncement(info, waveAnnouncementRemaining);
     if (experience?.levelUpTimer > 0) this.#renderLevelUp(experience);
-    this.#renderAbilityHud(abilities);
+    this.#renderAbilityHud(abilities, operatorId, player, weaponName);
     ctx.restore();
   }
 
@@ -499,64 +502,36 @@ export class Renderer {
     ctx.restore();
   }
 
-  #renderAbilityHud(state) {
+  #renderAbilityHud(state, operatorId, player, weaponName) {
     if (!state) return;
-    const ctx = this.#context;
-    if (Array.isArray(state.slots)) {
-      if (touchHud.active) {
-        touchHud.slots = state.slots.map((slot) => ({ key: slot.key, label: slot.label, ready: slot.ready, status: slot.key === "V" && state.ultimateActive
-          ? "ARMAZ. " + Math.ceil(state.ultimateStoredDamage)
-          : slot.status ?? (slot.cooldown > 0 ? slot.cooldown.toFixed(1) + "s" : "PRONTO") }));
-        return;
-      }
-      const width = 78; const height = 32; const gap = 4;
-      const totalWidth = state.slots.length * width + (state.slots.length - 1) * gap;
-      const startX = Math.max(6, (this.#width - totalWidth) / 2);
-      const y = this.#height - 50;
-      state.slots.forEach((slot, index) => {
-        const x = startX + index * (width + gap);
-        const status = slot.key === "V" && state.ultimateActive
-          ? "ARMAZ. " + Math.ceil(state.ultimateStoredDamage) + " · " + state.ultimateCharge.toFixed(1) + "s"
-          : slot.status ?? (slot.cooldown > 0 ? slot.cooldown.toFixed(1) + "s" : "PRONTO");
-        ctx.fillStyle = "rgba(4, 13, 25, 0.88)"; ctx.fillRect(x, y, width, height);
-        ctx.strokeStyle = slot.ready ? "rgba(86,210,235,.6)" : "rgba(122,143,164,.3)";
-        ctx.strokeRect(x, y, width, height);
-        ctx.textAlign = "left"; ctx.font = "700 9px Rajdhani, sans-serif";
-        ctx.fillStyle = slot.ready ? "#8ceeff" : "#91a2b2"; ctx.fillText(slot.key, x + 5, y + 11);
-        ctx.font = "600 8px Rajdhani, sans-serif"; ctx.fillStyle = "#d8e8f4";
-        ctx.fillText(slot.label, x + 18, y + 11);
-        ctx.textAlign = "center"; ctx.font = "600 9px Rajdhani, sans-serif";
-        ctx.fillStyle = slot.ready ? "#79e8c5" : "#b0bac5"; ctx.fillText(status, x + width / 2, y + 25);
-      });
-      if (state.focusRemaining > 0) {
-        ctx.textAlign = "center"; ctx.font = "700 10px Rajdhani, sans-serif";
-        ctx.fillStyle = "#bba8ff";
-        ctx.fillText("FOCO ABSOLUTO  " + state.focusRemaining.toFixed(1) + "s", this.#width / 2, y - 9);
-      }
+    const slots = normalizeSlots(state, state.operatorId ?? operatorId);
+    if (!touchHud.active) {
+      // Faixa escura sutil embaixo: o HUD continua legível em chão claro (neve, concreto).
+      const ctx = this.#context;
+      const band = ctx.createLinearGradient(0, this.#height - 120, 0, this.#height);
+      band.addColorStop(0, "rgba(4, 8, 18, 0)");
+      band.addColorStop(1, "rgba(4, 8, 18, .6)");
+      ctx.save(); ctx.shadowBlur = 0; ctx.fillStyle = band; ctx.fillRect(0, this.#height - 120, this.#width, 120); ctx.restore();
+    }
+    if (touchHud.active) {
+      // No toque os botões da tela mostram o estado; o HUD só repassa os dados.
+      this.#abilityHud.observe(slots, 0);
+      touchHud.slots = slots.map((slot) => ({
+        key: slot.key, label: slot.label.toLocaleUpperCase("pt-BR"), ready: slot.ready, status: slotStatus(slot),
+        // Fração da recarga que falta (0 a 1) para a varredura dos botões de toque.
+        cooldown: slot.cooldown > 0 && slot.maxCooldown > 0 ? Math.min(1, slot.cooldown / slot.maxCooldown) : 0,
+      }));
       return;
     }
-    const slots = [
-      { key: "Q", label: "FENDA", status: state.riftCharges + "/2", ready: state.riftCharges > 0 },
-      { key: "Z", label: "PULSO", status: state.pulseCooldown > 0 ? state.pulseCooldown.toFixed(1) + "s" : "PRONTO", ready: state.pulseCooldown <= 0 },
-      { key: "X", label: "SOBRECARGA", status: state.overloadRemaining > 0 ? state.overloadRemaining.toFixed(1) + "s" : state.overloadCooldown > 0 ? state.overloadCooldown.toFixed(1) + "s" : "PRONTO", ready: state.overloadCooldown <= 0 },
-      { key: "C", label: "DRONES", status: state.droneCount + "/3" + (state.droneCooldown > 0 ? " · " + state.droneCooldown.toFixed(1) + "s" : ""), ready: state.droneCooldown <= 0 && state.droneCount < 3 },
-      { key: "V", label: "LASER", status: state.ultimateCharging ? state.ultimateCharge.toFixed(1) + "/10s" : state.ultimateCooldown > 0 ? state.ultimateCooldown.toFixed(1) + "s" : state.ultimateBuffRemaining > 0 ? "BUFF " + state.ultimateBuffRemaining.toFixed(0) + "s" : "PRONTO", ready: state.ultimateCooldown <= 0 },
-    ];
-    if (touchHud.active) { touchHud.slots = slots; return; }
-    const width = 68; const height = 30; const gap = 4;
-    const totalWidth = slots.length * width + (slots.length - 1) * gap;
-    const startX = Math.max(6, (this.#width - totalWidth) / 2); const y = this.#height - 48;
-    slots.forEach((slot, index) => {
-      const x = startX + index * (width + gap);
-      ctx.fillStyle = "rgba(4, 13, 25, 0.86)"; ctx.fillRect(x, y, width, height);
-      ctx.strokeStyle = slot.ready ? "rgba(86, 210, 235, 0.55)" : "rgba(122, 143, 164, 0.3)";
-      ctx.strokeRect(x, y, width, height);
-      ctx.textAlign = "left"; ctx.font = "700 9px Rajdhani, sans-serif";
-      ctx.fillStyle = slot.ready ? "#8ceeff" : "#91a2b2"; ctx.fillText(slot.key, x + 5, y + 11);
-      ctx.font = "600 8px Rajdhani, sans-serif"; ctx.fillStyle = "#d8e8f4"; ctx.fillText(slot.label, x + 17, y + 11);
-      ctx.textAlign = "center"; ctx.font = "600 9px Rajdhani, sans-serif";
-      ctx.fillStyle = slot.ready ? "#79e8c5" : "#b0bac5"; ctx.fillText(slot.status, x + width / 2, y + 24);
-    });
+    const ctx = this.#context;
+    this.#abilityHud.render(ctx, { width: this.#width, height: this.#height, slots, player, weaponName });
+    if (state.focusRemaining > 0) {
+      ctx.save();
+      ctx.textAlign = "center"; ctx.font = "700 12px Rajdhani, sans-serif";
+      ctx.fillStyle = "#bba8ff"; ctx.shadowColor = "rgba(3, 8, 16, .95)"; ctx.shadowBlur = 4;
+      ctx.fillText("Foco absoluto " + state.focusRemaining.toFixed(1).replace(".", ",") + "s", this.#width / 2, this.#height - 104);
+      ctx.restore();
+    }
   }
 
   #renderWorld(world, camera, map) {

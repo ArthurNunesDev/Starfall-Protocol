@@ -45,6 +45,12 @@ export class RemoteInput {
     return pressed;
   }
 
+  // Sem consumir: só verifica se a tecla foi apertada (buffer de habilidades).
+  peekPressed(code) { return this.#justPressed.has(code); }
+
+  // Reinsere um aperto guardado no buffer, para a habilidade usar agora.
+  pushPressed(code) { this.#justPressed.add(code); }
+
   consumeReleased(code) {
     const released = this.#justReleased.has(code);
     this.#justReleased.delete(code);

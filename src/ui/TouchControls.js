@@ -162,7 +162,14 @@ export class TouchControls {
       if (last.label !== label) button.querySelector(".touch-ability__label").textContent = last.label = label;
       if (last.status !== status) button.querySelector(".touch-ability__status").textContent = last.status = status;
       const ready = slot ? slot.ready !== false : true;
-      if (last.ready !== ready) button.classList.toggle("is-cooling", !(last.ready = ready));
+      if (last.ready !== ready) {
+        button.classList.toggle("is-cooling", !(last.ready = ready));
+        // Ficou pronta: pulso curto no botão.
+        if (ready && last.seen) { button.classList.remove("is-ready-pulse"); void button.offsetWidth; button.classList.add("is-ready-pulse"); }
+      }
+      last.seen = true;
+      const cooldown = Math.round((slot?.cooldown ?? 0) * 100) / 100;
+      if (last.cooldown !== cooldown) button.style.setProperty("--cd", String(last.cooldown = cooldown));
     }
     this.#frame = requestAnimationFrame(() => this.#refresh());
   }

@@ -3,6 +3,7 @@ import { GameLoop } from "../core/GameLoop.js";
 import { Input } from "../core/Input.js";
 import { Player } from "../core/Player.js";
 import { Renderer } from "../core/Renderer.js";
+import { normalizeSlots } from "../ui/abilityHud.js";
 import { EnemyManager } from "../core/EnemyManager.js";
 import { WeaponSystem } from "../core/WeaponSystem.js";
 import { AbilitySystem } from "../core/AbilitySystem.js";
@@ -202,7 +203,9 @@ export class GuestGame {
       const forced = own.ep !== this.#epoch;
       const drifted = Math.hypot(own.pl.x - me.x, own.pl.y - me.y) > SELF_CORRECTION_DISTANCE;
       if (forced) this.#epoch = own.ep;
+      const healthBefore = me.health;
       me.applyNetState(own.pl, { position: forced || drifted || !this.#synced, motion: false });
+      if (this.#synced && me.health < healthBefore - 0.01) this.#camera.shake(4.5, 0.22);
       this.#self.weapons.applyNetState(own.w);
       this.#self.abilities.applyNetState(own.a);
       this.#self.augments.applyNetState(own.au);
@@ -249,6 +252,16 @@ export class GuestGame {
     for (const code of ABILITY_KEYS) {
       if (this.#input.consumePressed(code)) down.push(code);
       if (this.#input.consumeReleased(code)) up.push(code);
+    }
+    // Aviso local de "indisponível" (o buffer de verdade roda no anfitrião).
+    if (down.length && this.#self) {
+      const slots = normalizeSlots(this.#self.abilities.hudState, this.#self.player.operatorId);
+      for (const code of down) {
+        const slot = slots.find((item) => "Key" + item.key === code);
+        if (!slot || slot.ready || (slot.key === "V" && slot.charging)) continue;
+        if (slot.key !== "V" && slot.cooldown > 0 && slot.cooldown <= 0.35) continue;
+        this.#renderer.abilityHud.deny(slot.key);
+      }
     }
     const keys = [...MOVEMENT_KEYS, ...ABILITY_KEYS].filter((code) => this.#input.isPressed(code));
     const mouse = this.#input.mousePosition;

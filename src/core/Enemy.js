@@ -1,6 +1,23 @@
 import { settings } from "./Settings.js";
 import { directionToTarget, drawEnemyFrame, EnemyAnimator } from "./EnemySprite.js";
 
+const allySheets = new WeakMap();
+function allyAssets(assets) {
+  if (!assets?.image || typeof document === "undefined") return assets;
+  let tinted = allySheets.get(assets);
+  if (!tinted) {
+    const canvas = document.createElement("canvas");
+    canvas.width = assets.image.naturalWidth || assets.image.width;
+    canvas.height = assets.image.naturalHeight || assets.image.height;
+    const context = canvas.getContext("2d");
+    context.filter = "hue-rotate(125deg) saturate(1.5)";
+    context.drawImage(assets.image, 0, 0);
+    tinted = { ...assets, image: canvas };
+    allySheets.set(assets, tinted);
+  }
+  return tinted;
+}
+
 const ENEMY_CONFIG = Object.freeze({
   brute: { name: "Brute", health: 20, healthPerWave: 5, damage: 2.5, damagePerWave: 1, speed: 76, radius: 22, scale: 1.5, range: 54, cooldown: 1.45 },
   crawler: { name: "Crawler", health: 450, healthPerWave: 50, damage: 25, damagePerWave: 5, speed: 126, radius: 15, scale: 1.5, range: 39, cooldown: 0.9 },
@@ -363,9 +380,11 @@ export class Enemy {
   render(ctx) {
     if (this.removed) return;
     ctx.save();
-    if (this.isAlly) ctx.filter = "hue-rotate(125deg) saturate(1.5)";
     if (this.hitFlash > 0) ctx.globalAlpha = 0.65;
-    drawEnemyFrame(ctx, this.assets, this.animator, this.x, this.y, this.scale);
+    // Inimigo convertido (Protocolo Hackear): folha recolorida uma vez, sem
+    // ctx.filter a cada quadro (que é lento em máquinas sem aceleração).
+    const assets = this.isAlly ? allyAssets(this.assets) : this.assets;
+    drawEnemyFrame(ctx, assets, this.animator, this.x, this.y, this.scale);
     ctx.restore();
     this.#renderStatus(ctx);
 

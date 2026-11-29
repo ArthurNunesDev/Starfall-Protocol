@@ -76,6 +76,7 @@ Acesse `http://localhost:8000`.
 │   │   ├── signalCodec.js
 │   │   └── wire.js
 │   └── ui/
+│       ├── abilityHud.js
 │       ├── MainMenu.js
 │       ├── MenuBackdrop.js
 │       ├── PixelLogo.js
@@ -152,6 +153,15 @@ Se o servidor de salas estiver fora do ar, a tela abre a **conexão sem servidor
 - O convidado envia suas teclas, a mira e a própria posição num canal confiável. Ele prevê o próprio movimento para o controle responder na hora; quando uma habilidade move o operador no anfitrião (teleporte, investida), um contador de "época" faz o convidado adotar a posição do anfitrião.
 - Para atravessar redes diferentes é usado um servidor STUN público. Em redes muito restritivas (algumas redes corporativas ou móveis) a conexão direta pode falhar, porque não há servidor de retransmissão (TURN).
 - A simulação para quando a aba do anfitrião fica em segundo plano, porque o navegador pausa o `requestAnimationFrame`.
+
+## Movimento e habilidades
+
+- **Movimento:** aceleração e frenagem curtas (~0,08 s), sem deslizar. O corpo do operador vira para onde ele anda (nada de "andar de costas") e, parado, para onde mira; a arma sempre aponta para o alvo. A mira é definida num lugar só, então o operador não treme entre o cursor e o alvo travado.
+- **Animação:** os passos acompanham a velocidade real, há poeira nos pés ao correr e o golpe recebido dá um clarão branco curto.
+- **Câmera:** adianta-se um pouco na direção do movimento e treme de leve ao levar dano e ao soltar a ultimate (desligado com "reduzir movimento").
+- **Habilidades:** apertar a tecla até 0,35 s antes do fim da recarga guarda o comando, e a habilidade sai sozinha quando fica pronta. Os especialistas começam a partida com as habilidades prontas, como o Operador 01.
+- **HUD de habilidades:** um bloco por tecla com ícone do tipo (mobilidade, ofensiva, defensiva, controle e ultimate), varredura da recarga com os segundos, cargas, barra do efeito em andamento, brilho quando fica pronta, clarão ao usar e tremor vermelho quando a tecla é apertada sem a habilidade disponível. Ao lado ficam arma, vida (com marcas por ponto) e escudo. No celular, os botões de toque ganham a mesma varredura de recarga.
+- **Desempenho:** a cor de cada operador é aplicada uma vez numa cópia da folha de sprites, em vez de um filtro a cada quadro (que derrubava o jogo para ~10 FPS com Vanguarda, Espectro e Arquiteto em máquinas sem aceleração).
 
 ## Celular e tablet
 

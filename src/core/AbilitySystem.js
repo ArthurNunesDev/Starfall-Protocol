@@ -422,6 +422,12 @@ export class AbilitySystem {
       ultimateCharge: this.#ultimateCharge,
       ultimateBuffRemaining: this.#ultimateBuffTimer,
       ultimateBuffTier: this.#ultimateBuffTier,
+      // Recargas e durações máximas, para o HUD desenhar o progresso.
+      maxCooldowns: { rift: RIFT_RECHARGE, pulse: 8, overload: OVERLOAD_COOLDOWN, drone: DRONE_COOLDOWN, ultimate: ULTIMATE_COOLDOWN },
+      overloadDuration: OVERLOAD_DURATION,
+      droneMax: DRONE_MAX,
+      ultimateMaxCharge: ULTIMATE_MAX_CHARGE,
+      ultimateBuffDuration: ULTIMATE_BUFF_DURATION,
     };
   }
 

@@ -19,6 +19,9 @@ const sees = (enemyManager, from, to) => {
 
 const SHIELD_PER_WAVE = Object.freeze({ "operator-02": 40, "operator-03": 15, "operator-04": 25 });
 
+// Habilidades começam prontas (como no Operador 01); estes valores são as
+// recargas aplicadas depois de cada uso.
+const READY = Object.freeze({ q: 0, z: 0, x: 0, c: 0, v: 0 });
 const COOLDOWNS = Object.freeze({
   "operator-02": { q: 7, z: 10, x: 18, c: 16, v: 60 },
   "operator-03": { q: 6, z: 9, x: 18, c: 14, v: 75 },
@@ -56,7 +59,7 @@ export class SpecialistAbilitySystem {
     this.#operatorId = operatorId;
     this.#onEnemyDefeated = onEnemyDefeated;
     this.owner = owner;
-    this.#cooldowns = { ...COOLDOWNS[operatorId] };
+    this.#cooldowns = { ...READY };
   }
 
   update(input, player, enemyManager, deltaTime, world, mouseWorldPosition = null) {
@@ -464,6 +467,9 @@ export class SpecialistAbilitySystem {
             ? this.#structures.filter((item) => item.type === "turret").length + "/2" + (this.#cooldowns.c > 0 ? " · " + this.#cooldowns.c.toFixed(1) + "s" : "")
             : this.#cooldowns[key] <= 0 ? "PRONTO" : this.#cooldowns[key].toFixed(1) + "s",
         ready: key === "q" && this.#operatorId === "operator-03" ? this.#spectreCharges > 0 : this.#cooldowns[key] <= 0,
+        // Dados extras para o HUD: recarga máxima, cargas e efeito em andamento.
+        maxCooldown: COOLDOWNS[this.#operatorId][key],
+        ...this.#slotExtras(key),
       })),
       ultimateActive: this.#timers.reservoir > 0,
       ultimateCharge: this.#timers.reservoir,
@@ -471,6 +477,21 @@ export class SpecialistAbilitySystem {
       structureCount: this.#structures.filter((item) => item.type === "turret").length,
       focusRemaining: this.#timers.focus,
     };
+  }
+
+  #slotExtras(key) {
+    const id = this.#operatorId;
+    if (id === "operator-03" && key === "q") {
+      return { charges: this.#spectreCharges, maxCharges: 2, recharge: this.#spectreCharges < 2 ? Math.max(0, 6 - this.#spectreRechargeTimer) : 0, rechargeMax: 6 };
+    }
+    if (id === "operator-04" && key === "c") return { charges: this.#structures.filter((item) => item.type === "turret").length, maxCharges: 2, chargesAreActive: true };
+    const active = {
+      "operator-02": { x: ["gravity", 1.5], c: ["anchor", 6], v: ["reservoir", 6] },
+      "operator-03": { x: ["focus", 5] },
+      "operator-04": { x: ["network", 8] },
+    }[id]?.[key];
+    if (!active) return {};
+    return { active: this.#timers[active[0]], activeMax: active[1], stored: key === "v" && id === "operator-02" && this.#timers.reservoir > 0 ? this.#reservoirDamage : null };
   }
 
   render(ctx, owner = null) {
@@ -982,7 +1003,7 @@ export class SpecialistAbilitySystem {
 
   applyNetState(state) {
     if (!state) return;
-    this.#cooldowns = { ...COOLDOWNS[this.#operatorId], ...(state.cooldowns ?? {}) };
+    this.#cooldowns = { ...READY, ...(state.cooldowns ?? {}) };
     this.#timers = { ...this.#timers, ...(state.timers ?? {}) };
     this.#reservoirDamage = Number(state.reservoirDamage) || 0;
     this.#reservoirActive = state.reservoirActive === true;
@@ -999,7 +1020,7 @@ export class SpecialistAbilitySystem {
 
   cancelCharge() {}
   reset() {
-    this.#cooldowns = { ...COOLDOWNS[this.#operatorId] };
+    this.#cooldowns = { ...READY };
     this.#effects = []; this.#structures = []; this.#history = [];
     this.#historyTimer = 0; this.#markedEnemy = null; this.#markedTimer = 0;
     this.#beacon = null; this.#reservoirDamage = 0; this.#reservoirActive = false;
