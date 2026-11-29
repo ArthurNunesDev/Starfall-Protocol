@@ -30,6 +30,11 @@ body.touch-mode .touch-controls { display: block; position: absolute; inset: 0; 
 .touch-ability--z { right: 112px; bottom: 70px; }
 .touch-ability--x { right: 70px; bottom: 112px; }
 .touch-ability--c { right: 11px; bottom: 128px; }
+/* Bradley: entrar e sair do tanque. */
+.touch-vehicle { position: absolute; right: 0; bottom: 196px; padding: 8px 14px; border: 2px solid rgba(212, 187, 134, .85); border-radius: 4px; background: rgba(28, 22, 12, .82); color: #f1dfb4; font-family: Rajdhani, sans-serif; font-size: .78rem; font-weight: 700; letter-spacing: .06em; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.touch-vehicle[hidden] { display: none; }
+.touch-vehicle.is-exit { border-color: rgba(255, 138, 128, .8); color: #ffd0c9; }
+.touch-vehicle:active { transform: scale(.95); }
 
 .touch-rotate { display: none; }
 @media (orientation: portrait) {

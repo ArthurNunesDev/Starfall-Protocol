@@ -7,7 +7,7 @@ import { gameAudioState } from "./musicDirector.js";
 let previous = null;
 let lastFrame = 0;
 
-function snapshot({ player, enemies, weapons, allies = [], waveInfo, experience, kills, augments }) {
+function snapshot({ player, enemies, weapons, allies = [], waveInfo, experience, kills, augments, vehicle = null }) {
   const ally = allies[0] ?? null;
   return {
     operatorId: player?.operatorId,
@@ -27,6 +27,13 @@ function snapshot({ player, enemies, weapons, allies = [], waveInfo, experience,
     novas: augments?.novaCount ?? 0,
     potions: waveInfo?.potionsSpawned ?? 0,
     drinks: augments?.buffsCollected ?? 0,
+    tankShots: vehicle?.shots ?? 0,
+    tankLaunches: vehicle?.launches ?? 0,
+    tankBlasts: vehicle?.blasts ?? 0,
+    tankHits: vehicle?.hits ?? 0,
+    tankEntries: vehicle?.entries ?? 0,
+    tankDestroyed: vehicle?.destroyed ?? false,
+    driving: player?.inVehicle === true,
     boss: Boolean(waveInfo?.boss) || Boolean(enemies?.targets?.some?.((enemy) => enemy.type === "boss")),
   };
 }
@@ -64,6 +71,15 @@ export function observeGameFrame(frame) {
   if (current.novas > before.novas) sfx.play("supernova");
   if (current.potions > before.potions) sfx.play("potionSpawn");
   if (current.drinks > before.drinks) sfx.play("potion");
+
+  // Bradley: mais alto para quem está dirigindo.
+  const tank = current.driving ? 1 : 0.5;
+  if (current.tankShots > before.tankShots) sfx.play("tankShot", { volume: tank, pitch: 0.95 + Math.random() * 0.1 });
+  if (current.tankLaunches > before.tankLaunches) sfx.play("tow", { volume: tank });
+  if (current.tankDestroyed && !before.tankDestroyed) sfx.play("tankBoom", { volume: 1.8, pitch: 0.6 });
+  else if (current.tankBlasts > before.tankBlasts) sfx.play("tankBoom", { volume: tank });
+  if (current.tankHits > before.tankHits && current.driving) sfx.play("tankHit");
+  if (current.tankEntries > before.tankEntries) sfx.play("tankEnter", { volume: tank });
 
   if (current.phase !== before.phase || current.wave !== before.wave) {
     if (current.phase === "combat" && current.boss) sfx.play("bossAlarm");

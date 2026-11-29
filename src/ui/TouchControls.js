@@ -21,6 +21,8 @@ export class TouchControls {
   #heldKeys = new Set();
   #enabled = false;
   #frame = 0;
+  #vehicleButton = null;
+  #vehicleState = null;
 
   constructor(viewport) {
     if (!viewport) return;
@@ -32,12 +34,20 @@ export class TouchControls {
       <div class="touch-zone"><div class="touch-stick"><div class="touch-stick__knob"></div></div></div>
       <div class="touch-buttons">
         ${Object.keys(ABILITY_CODES).map((key) => `<button type="button" class="touch-ability touch-ability--${key.toLowerCase()}" data-touch-key="${key}"><b>${key}</b><span class="touch-ability__label"></span><span class="touch-ability__status"></span></button>`).join("")}
+        <button type="button" class="touch-vehicle" data-touch-vehicle hidden>DIRIGIR</button>
       </div>`;
     viewport.append(this.#root);
     this.#zone = this.#root.querySelector(".touch-zone");
     this.#base = this.#root.querySelector(".touch-stick");
     this.#knob = this.#root.querySelector(".touch-stick__knob");
     for (const button of this.#root.querySelectorAll("[data-touch-key]")) this.#bindButton(button);
+    // Botão do Bradley: só aparece perto do tanque (com o aprimoramento) ou dirigindo.
+    this.#vehicleButton = this.#root.querySelector("[data-touch-vehicle]");
+    this.#vehicleButton.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      Input.active?.setVirtualKey("KeyF", true);
+      Input.active?.setVirtualKey("KeyF", false);
+    });
     this.#bindStick();
 
     if (window.matchMedia?.("(pointer: coarse)").matches) this.#setEnabled(true);
@@ -178,6 +188,13 @@ export class TouchControls {
       last.seen = true;
       const cooldown = Math.round((slot?.cooldown ?? 0) * 100) / 100;
       if (last.cooldown !== cooldown) button.style.setProperty("--cd", String(last.cooldown = cooldown));
+    }
+    const vehicle = touchHud.vehicle ?? null;
+    if (vehicle !== this.#vehicleState) {
+      this.#vehicleState = vehicle;
+      this.#vehicleButton.hidden = !vehicle;
+      this.#vehicleButton.textContent = vehicle === "exit" ? "SAIR DO TANQUE" : "DIRIGIR";
+      this.#vehicleButton.classList.toggle("is-exit", vehicle === "exit");
     }
     this.#frame = requestAnimationFrame(() => this.#refresh());
   }

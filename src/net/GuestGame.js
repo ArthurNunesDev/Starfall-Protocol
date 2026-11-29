@@ -19,9 +19,10 @@ import { showMapInfo } from "../ui/mapInfo.js";
 import { AugmentLoadout } from "../core/Augments.js";
 import { pauseMenu } from "../ui/PauseMenu.js";
 import { augmentPicker } from "../ui/AugmentPicker.js";
+import { Vehicle, vehicleSpot } from "../core/Vehicle.js";
 
 const MOVEMENT_KEYS = Object.freeze(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"]);
-const ABILITY_KEYS = Object.freeze(["KeyQ", "KeyZ", "KeyX", "KeyC", "KeyV"]);
+const ABILITY_KEYS = Object.freeze(["KeyQ", "KeyZ", "KeyX", "KeyC", "KeyV", "KeyF"]);
 const ALLY_SNAP_DISTANCE = 160;
 const SELF_CORRECTION_DISTANCE = 220;
 
@@ -59,6 +60,8 @@ export class GuestGame {
   #lastSequence = 0;
   #running = false;
   #obstacles = null;
+  // Cópia do Bradley do anfitrião (só desenha).
+  #vehicle = null;
   // Aprimoramentos: oferta vinda do anfitrião e pausa do esquadrão.
   #offer = null;
   #paused = false;
@@ -91,6 +94,7 @@ export class GuestGame {
     this.#world = createWorld(mapSize);
     // Mesmas estruturas do anfitrião: a previsão do movimento já respeita as paredes.
     this.#obstacles = createObstacles(this.#map.id, this.#world);
+    this.#vehicle = new Vehicle(vehicleSpot(this.#world, this.#obstacles));
     showMapInfo(this.#map, mapSize);
     this.#network = network;
     this.#self = createSlot(guestCharacterId, this.#spriteAssets);
@@ -153,6 +157,7 @@ export class GuestGame {
     this.#allyTarget = null;
     this.#enemies = null;
     this.#obstacles = null;
+    this.#vehicle = null;
     this.#epoch = 0;
     this.#synced = false;
     this.#pendingSnapshot = null;
@@ -178,9 +183,25 @@ export class GuestGame {
       this.#sendInput();
       return;
     }
-    if (this.#synced && alive) {
+    const vehicle = this.#vehicle;
+    if (vehicle) vehicle.advanceNet(deltaTime);
+    if (vehicle?.consumeHurt() && me.inVehicle) this.#camera.shake(2.5, 0.12);
+    if (me.inVehicle && vehicle) {
+      // Dirigindo: o tanque é simulado no anfitrião; a câmera segue a cópia dele.
+      me.x = vehicle.x; me.y = vehicle.y;
+    } else if (this.#synced && alive) {
       me.update(this.#input, deltaTime, this.#world);
       this.#obstacles?.resolveCircle(me, me.radius);
+      // Tanque parado é sólido (o anfitrião faz o mesmo; assim não há correção).
+      if (vehicle && !vehicle.destroyed) {
+        const dx = me.x - vehicle.x; const dy = me.y - vehicle.y;
+        const minimum = vehicle.radius + me.radius; const distance = Math.hypot(dx, dy);
+        if (distance < minimum) {
+          me.x = vehicle.x + (distance > 0.01 ? dx / distance : 1) * minimum;
+          me.y = vehicle.y + (distance > 0.01 ? dy / distance : 0) * minimum;
+          this.#obstacles?.resolveCircle(me, me.radius);
+        }
+      }
       // Mira pelo cursor aplicada na hora, sem esperar a volta do anfitrião:
       // arma e corpo do convidado acompanham o mouse sem atraso de rede.
       if (settings.get("weaponAim") === "mouse") {
@@ -230,6 +251,8 @@ export class GuestGame {
       allies: [{ player: this.#ally.player, weapons: this.#ally.weapons, abilities: this.#ally.abilities, augments: this.#ally.augments, label: "ALIADO" }],
       squad: true,
       augments: this.#self.augments,
+      vehicle: this.#vehicle,
+      canDrive: this.#self.augments.canDriveTank,
     });
   }
 
@@ -269,6 +292,15 @@ export class GuestGame {
       this.#network?.onPauseChange?.(menuPaused);
     }
     this.#enemies?.applyNetState(snapshot.en);
+    const vehicle = this.#vehicle;
+    if (vehicle && snapshot.vh) {
+      vehicle.applyNetState(snapshot.vh);
+      for (const [player, who] of [[me, "guest"], [ally, "host"]]) {
+        const driving = vehicle.driver === who;
+        if (driving && !player.inVehicle) player.enterVehicle(vehicle);
+        else if (!driving && player.inVehicle) player.exitVehicle();
+      }
+    }
   }
 
   // Mostra as cartas que o anfitrião sorteou para este operador; a escolha

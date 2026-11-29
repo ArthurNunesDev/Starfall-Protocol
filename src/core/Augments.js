@@ -116,6 +116,9 @@ export const AUGMENTS = Object.freeze([
   { id: "trevo", name: "Trevo Quântico", rarity: "silver", tag: "SORTE", traits: [], icon: "clover", max: 3,
     text: "+1 rerrolagem agora e cartas raras aparecem mais.", total: (r) => `+${5 * r}% de sorte`, stats: (s, r) => { s.luck += 0.05 * r; },
     onPick: (player, rank, loadout) => loadout.grantReroll() },
+  { id: "motorista", name: "Motorista de Tanque", rarity: "silver", tag: "VEÍCULO", traits: [], icon: "tank", max: 1,
+    text: "Libera o M3A3 Bradley estacionado no mapa: chegue perto e aperte F para dirigir (F de novo para sair).",
+    total: () => "Pode dirigir o Bradley (F)", stats: () => {} },
   { id: "imatotal", name: "Ímã Total", rarity: "silver", tag: "COMBO", traits: [], icon: "vortex", max: 1, combo: true,
     requires: (l) => l.rank("ima") > 0, requiresText: "Ímã de Dados",
     text: "A cada 12 s, todas as bolinhas de XP do mapa vêm até você.", total: () => "Puxa tudo a cada 12 s", stats: (s) => { s.magnetPulse = 12; } },
@@ -448,6 +451,10 @@ export class AugmentLoadout {
   #buffed(id) { return (this.#buffs.get(id) ?? 0) > 0; }
   // Multiplicador de dano das poções (Fúria).
   get #buffDamage() { return this.#buffed("furia") ? 2 : 1; }
+  // Bradley: só dirige quem pegou "Motorista de Tanque"; o dano do tanque segue
+  // os bônus gerais (Fúria, aprimoramentos de "todo o dano").
+  get canDriveTank() { return this.rank("motorista") > 0; }
+  get vehicleDamageMultiplier() { return this.stats.allDamage * this.#buffDamage; }
 
   #ageBuffs(deltaTime) {
     for (const [id, remaining] of this.#buffs) {

@@ -5,6 +5,7 @@
 // de habilidade (Operador 01 e especialistas) para um formato único.
 import { OPERATORS } from "../data/operators.js";
 import { ABILITY_ICONS } from "./abilityIcons.js";
+import { BRADLEY_INFO } from "../core/Vehicle.js";
 import { sfx } from "../audio/sfx.js";
 
 const TAU = Math.PI * 2;
@@ -35,8 +36,14 @@ function titleCase(label) {
   return label.charAt(0) + label.slice(1).toLocaleLowerCase("pt-BR");
 }
 
+// Ficha de quem está no HUD: um operador ou o Bradley (quando dirigindo).
+function operatorFor(operatorId) {
+  if (operatorId === BRADLEY_INFO.id) return BRADLEY_INFO;
+  return OPERATORS.find((item) => item.id === operatorId) ?? OPERATORS[0];
+}
+
 function categoriesFor(operatorId) {
-  const operator = OPERATORS.find((item) => item.id === operatorId) ?? OPERATORS[0];
+  const operator = operatorFor(operatorId);
   const map = {};
   ["Q", "Z", "X", "C"].forEach((key, index) => { map[key] = operator.abilities[index]?.category ?? "ofensiva"; });
   map.V = "ultimate";
@@ -169,7 +176,7 @@ function statRows(stats, damageMultiplier) {
 
 // Dados do tooltip de uma habilidade (da ficha em src/data/operators.js).
 export function abilityTooltip(slot, damageMultiplier = 1) {
-  const operator = OPERATORS.find((entry) => entry.id === slot.operatorId) ?? OPERATORS[0];
+  const operator = operatorFor(slot.operatorId);
   const data = slot.key === "V" ? operator.ultimate : operator.abilities.find((entry) => entry.key === slot.key);
   if (!data) return null;
   const category = slot.key === "V" ? "ultimate" : data.category ?? slot.category;
@@ -181,24 +188,28 @@ export function abilityTooltip(slot, damageMultiplier = 1) {
     statusColor = "#f2b45c";
   }
   if (slot.maxCharges > 1) status += `  ·  CARGAS ${slot.charges ?? 0}/${slot.maxCharges}`;
+  const rows = statRows(data.stats, damageMultiplier);
   return {
     key: slot.key, name: data.name, kind: KIND_LABELS[category] ?? String(category).toUpperCase(),
     color: COLORS[category] ?? COLORS.ofensiva, description: data.description,
-    rows: statRows(data.stats, damageMultiplier),
-    note: damageMultiplier > 1.01 ? `Aprimoramentos: +${Math.round((damageMultiplier - 1) * 100)}% de dano das habilidades` : "",
+    rows,
+    note: damageMultiplier <= 1.01 || (operator === BRADLEY_INFO && !rows.some((row) => row.damage)) ? ""
+      : operator === BRADLEY_INFO ? `Dano atual (wave e bônus): ×${formatNumber(damageMultiplier)}`
+      : `Aprimoramentos: +${Math.round((damageMultiplier - 1) * 100)}% de dano das habilidades`,
     status, statusColor,
   };
 }
 
-export function weaponTooltip(operatorId, weaponName) {
-  const operator = OPERATORS.find((entry) => entry.id === operatorId) ?? OPERATORS[0];
+export function weaponTooltip(operatorId, weaponName, damageMultiplier = 1) {
+  const operator = operatorFor(operatorId);
   const weapon = operator.weapon;
   if (!weapon) return null;
   const evolution = String(weaponName ?? "").match(/\+(\d+)/)?.[1];
   return {
     key: "", name: weaponName || weapon.name, kind: "ARMA", color: "#8ceeff", description: weapon.description,
     rows: [
-      { label: "Dano por disparo", value: formatNumber(weapon.damage), damage: true },
+      // O canhão do Bradley cresce com a wave; as armas dos operadores mostram a base.
+      { label: "Dano por disparo", value: formatNumber(weapon.damage * (operator === BRADLEY_INFO ? damageMultiplier : 1)), damage: true },
       { label: "Intervalo", value: `${formatNumber(weapon.interval)} s` },
       { label: "Alcance de mira", value: formatNumber(weapon.targetRange) },
     ],
@@ -357,7 +368,7 @@ export class AbilityHud {
     const weaponHover = !hovered && !compact && mouse && weaponName
       && mouse.x >= left && mouse.x <= left + vitalsWidth && mouse.y >= bottom - 30 - 36 && mouse.y <= bottom - 30 - 16;
     if (hovered) this.#renderTooltip(ctx, abilityTooltip(hovered.slot, damageMultiplier), hovered.x + hovered.size / 2, hovered.y - 10, width);
-    else if (weaponHover) this.#renderTooltip(ctx, weaponTooltip(slots[0]?.operatorId, weaponName), left + 60, bottom - 30 - 34, width);
+    else if (weaponHover) this.#renderTooltip(ctx, weaponTooltip(slots[0]?.operatorId, weaponName, damageMultiplier), left + 60, bottom - 30 - 34, width);
     ctx.restore();
   }
 
@@ -458,16 +469,16 @@ export class AbilityHud {
     // Vida
     ctx.font = "700 12px Rajdhani, sans-serif";
     ctx.fillStyle = "#e8f7ff";
-    ctx.fillText("Vida", x, barY - 6);
+    ctx.fillText(player.vitalsLabel ?? "Vida", x, barY - 6);
     ctx.textAlign = "right";
     ctx.fillText(`${Math.ceil(health)}/${Math.round(maxHealth)}`, x + width, barY - 6);
     ctx.shadowBlur = 0;
     ctx.fillStyle = "rgba(6, 10, 22, .92)"; ctx.fillRect(x, barY, width, 12);
-    const color = ratio > 0.35 ? "#5fe0b6" : ratio > 0.2 ? "#f2b45c" : "#f2626e";
+    const color = ratio > 0.35 ? (player.vitalsColor ?? "#5fe0b6") : ratio > 0.2 ? "#f2b45c" : "#f2626e";
     ctx.fillStyle = color; ctx.fillRect(x + 2, barY + 2, Math.round((width - 4) * ratio), 8);
     ctx.fillStyle = "rgba(255, 255, 255, .35)"; ctx.fillRect(x + 2, barY + 2, Math.round((width - 4) * ratio), 2);
     // Marcas na barra: uma por ponto de vida até 20; depois, uma a cada 10.
-    const step = maxHealth <= 20 ? 1 : maxHealth <= 400 ? 10 : 50;
+    const step = maxHealth <= 20 ? 1 : maxHealth <= 400 ? 10 : maxHealth <= 2000 ? 50 : 250;
     ctx.fillStyle = "rgba(6, 10, 22, .9)";
     for (let i = step; i < maxHealth; i += step) ctx.fillRect(Math.round(x + 2 + ((width - 4) * i) / maxHealth), barY + 2, 1, 8);
     pixelBorder(ctx, x, barY, width, 12, "rgba(232, 247, 255, .28)");

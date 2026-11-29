@@ -304,9 +304,11 @@ export class Enemy {
     this.attackTimer = Math.max(0, this.attackTimer - deltaTime);
     const dx = target.x - this.x;
     const dy = target.y - this.y;
-    const distance = Math.max(0.001, Math.hypot(dx, dy));
-    const nx = dx / distance;
-    const ny = dy / distance;
+    const centerDistance = Math.max(0.001, Math.hypot(dx, dy));
+    const nx = dx / centerDistance;
+    const ny = dy / centerDistance;
+    // Alvo maior que um operador (dirigindo o Bradley): conta até a borda dele.
+    const distance = Math.max(0.001, centerDistance - (target.reachBonus ?? 0));
     this.animator.direction = directionToTarget(nx, ny);
 
     if (this.type === "bloater" && distance <= this.range && !this.exploding) {

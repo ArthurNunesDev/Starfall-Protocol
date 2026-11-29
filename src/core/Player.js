@@ -99,6 +99,8 @@ export class Player {
   // Aviso de dano recebido (espinhos, carapaça reativa): (dano, escudoQuebrou).
   onHurt = null;
   radius = RADIUS;
+  // Veículo que o operador está dirigindo (o Bradley) ou null.
+  vehicle = null;
   damageFlash = 0;
   #moving = false;
 
@@ -156,6 +158,23 @@ export class Player {
   setDamageInterceptor(callback) { this.#damageInterceptor = typeof callback === "function" ? callback : null; }
   setShieldAbsorbCallback(callback) { this.#shieldAbsorbCallback = typeof callback === "function" ? callback : null; }
   get movementLocked() { return this.#movementLocked; }
+  // Dirigindo: o corpo do operador vira o do tanque (inimigos miram na borda dele).
+  get inVehicle() { return this.vehicle !== null; }
+  get reachBonus() { return this.vehicle ? Math.max(0, this.vehicle.radius - RADIUS) : 0; }
+  enterVehicle(vehicle) {
+    this.vehicle = vehicle;
+    this.radius = vehicle.radius;
+    this.x = vehicle.x; this.y = vehicle.y;
+    this.vx = 0; this.vy = 0;
+    this.#moving = false;
+  }
+  exitVehicle() {
+    this.vehicle = null;
+    this.radius = RADIUS;
+    this.vx = 0; this.vy = 0;
+  }
+  // Alguns segundos sem levar dano (ejetado do tanque destruído).
+  protect(seconds) { this.#damageCooldown = Math.max(this.#damageCooldown, seconds); this.reviveFlash = Math.max(this.reviveFlash, 1.6); }
   get reflectProjectiles() { return this.#reflectProjectiles; }
   get knockbackImmune() { return this.#knockbackImmune; }
   restoreVitals(health, shield) {
@@ -252,6 +271,8 @@ export class Player {
   }
 
   takeDamage(amount) {
+    // Dentro do Bradley quem apanha é a blindagem do tanque.
+    if (this.vehicle) return this.health > 0 && Number.isFinite(amount) && this.vehicle.takeHit(amount);
     if (!Number.isFinite(amount) || amount <= 0 || this.health <= 0 || this.#invulnerable) return false;
     const intercepted = this.#damageInterceptor ? clamp(this.#damageInterceptor(amount) || 0, 0, amount) : 0;
     const incoming = Math.max(0, amount - intercepted) * this.damageTakenMultiplier;
@@ -493,6 +514,7 @@ export class Player {
   }
 
   render(ctx, weaponVisualState = null) {
+    if (this.vehicle) return;
     this.#renderDust(ctx);
     this.#renderBody(ctx);
     // A arma fica sempre por cima do corpo, para a direção da mira ser visível.

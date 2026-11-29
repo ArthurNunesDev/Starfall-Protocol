@@ -22,6 +22,7 @@ import { createObstacles } from "../maps/obstacles.js";
 import { showMapInfo } from "../ui/mapInfo.js";
 import { bufferAbilityPresses, normalizeSlots } from "../ui/abilityHud.js";
 import { settings } from "./Settings.js";
+import { Vehicle, vehicleSpot } from "./Vehicle.js";
 
 // No toque, a mira fica à frente do operador, na direção do joystick.
 const TOUCH_AIM_DISTANCE = 240;
@@ -32,6 +33,13 @@ const SNAPSHOT_INTERVAL = 1 / 30;
 const ALLY_SPAWN_OFFSET = 70;
 
 function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
+
+// Entrada vazia: enquanto dirige, as habilidades do operador seguem recarregando
+// (e os efeitos em andamento continuam), mas as teclas vão para o tanque.
+const NO_INPUT = Object.freeze({
+  isPressed: () => false, consumePressed: () => false, consumeReleased: () => false,
+  peekPressed: () => false, pushPressed() {}, mousePosition: null, aimDirection: null, mouseWorldPosition: null,
+});
 
 export class Game {
   #input = new Input();
@@ -79,6 +87,8 @@ export class Game {
   static #emptyScore() { return { host: { kills: 0, deaths: 0, damage: 0 }, guest: { kills: 0, deaths: 0, damage: 0 } }; }
   // Estruturas sólidas do mapa atual (null nos mapas sem colisão).
   #obstacles = null;
+  // M3A3 Bradley estacionado no mapa (dirige quem tem "Motorista de Tanque").
+  #vehicle = null;
 
   constructor(canvas, profile = null, onGameOver = null) {
     this.#canvas = canvas;
@@ -146,6 +156,8 @@ export class Game {
     this.#mapSize = resolveMapSize(mapSizeId);
     this.#world = createWorld(this.#mapSize);
     this.#obstacles = createObstacles(this.#map.id, this.#world);
+    this.#player.exitVehicle();
+    this.#vehicle = new Vehicle(vehicleSpot(this.#world, this.#obstacles));
     showMapInfo(this.#map, this.#mapSize);
     if (!this.#pendingCamera) {
       this.#player.x = this.#world.width / 2;
@@ -169,6 +181,7 @@ export class Game {
     if (this.#enemyAssets) {
       this.#enemies = new EnemyManager(this.#enemyAssets, this.#handleEnemyDefeated, this.#mapSize.multiplier);
       this.#enemies.setObstacles(this.#obstacles);
+      this.#enemies.setBlockers([this.#vehicle]);
       if (this.#pendingExperience) this.#enemies.restoreExperience(this.#pendingExperience);
     }
     this.#pendingExperience = null;
@@ -281,6 +294,7 @@ export class Game {
     this.#snapshotTimer = 0;
     this.#lastWave = 1;
     this.#obstacles = null;
+    this.#vehicle = null;
     if (!keepSaved) this.#session.clear();
     this.#elapsedTime = 0;
     this.#saveAccumulator = 0;
@@ -318,7 +332,8 @@ export class Game {
     this.#augments.apply(this.#player, this.#abilities, squadLevel);
     if (this.#remote) this.#remote.augments.apply(this.#remote.player, this.#remote.abilities, squadLevel);
     const localAlive = this.#player.health > 0;
-    if (localAlive) {
+    const hostDriving = this.#player.inVehicle;
+    if (localAlive && !hostDriving) {
       this.#player.update(this.#input, deltaTime, this.#world);
       this.#obstacles?.resolveCircle(this.#player, this.#player.radius);
     }
@@ -331,7 +346,10 @@ export class Game {
     // A mira (arma) é definida uma única vez por quadro, pelo WeaponSystem:
     // alvo travado ou, sem alvo, o cursor. Antes o cursor e o alvo disputavam
     // a direção a cada quadro e o operador "tremia" entre os dois.
-    if (localAlive) {
+    if (localAlive && hostDriving) {
+      // Dirigindo: Q Z X C V são do tanque; as do operador só recarregam.
+      this.#abilities.update(NO_INPUT, this.#player, this.#enemies, deltaTime, this.#world, mouseWorldPosition);
+    } else if (localAlive) {
       const slots = normalizeSlots(this.#abilities.hudState, this.#player.operatorId);
       bufferAbilityPresses(this.#input, slots, this.#abilityBuffers, deltaTime, (key) => this.#renderer.abilityHud.deny(key));
       // Ultimate disparada no quadro anterior: tremor forte e curto.
@@ -346,11 +364,14 @@ export class Game {
     }
     const remote = this.#remote;
     if (remote) this.#updateRemote(deltaTime);
+    this.#updateVehicle(deltaTime, mouseWorldPosition);
     const players = remote ? [this.#player, remote.player] : this.#player;
     const worldEffects = remote
       ? [...(this.#abilities.worldEffects ?? []), ...(remote.abilities.worldEffects ?? [])]
       : this.#abilities.worldEffects ?? [];
     this.#enemies?.update(players, deltaTime, this.#world, this.#elapsedTime, worldEffects);
+    // Empurrões de inimigos não tiram o motorista de dentro do tanque.
+    this.#syncDrivers();
     // Poções: o efeito vai para quem bebeu.
     for (const pickup of this.#enemies?.takePotionPickups() ?? []) {
       const loadout = pickup.player === this.#player ? this.#augments : remote?.augments;
@@ -378,12 +399,12 @@ export class Game {
       remote?.augments.addBonus(bonusPicks);
     }
     this.#weapons.update(this.#player, this.#enemies, deltaTime, mouseWorldPosition,
-      localAlive ? { ...this.#augments.weaponModifiers(this.#abilities.weaponModifiers, this.#player), aimMode: settings.get("weaponAim") } : { paused: true });
+      localAlive && !this.#player.inVehicle ? { ...this.#augments.weaponModifiers(this.#abilities.weaponModifiers, this.#player), aimMode: settings.get("weaponAim") } : { paused: true });
     this.#augments.update(deltaTime, this.#player, this.#enemies);
     if (remote) {
       const remoteAlive = remote.player.health > 0;
       remote.weapons.update(remote.player, this.#enemies, deltaTime, remote.input.mouseWorldPosition,
-        remoteAlive ? { ...remote.augments.weaponModifiers(remote.abilities.weaponModifiers, remote.player), aimMode: remote.input.aimMode } : { paused: true });
+        remoteAlive && !remote.player.inVehicle ? { ...remote.augments.weaponModifiers(remote.abilities.weaponModifiers, remote.player), aimMode: remote.input.aimMode } : { paused: true });
       remote.augments.update(deltaTime, remote.player, this.#enemies);
       // Se uma habilidade moveu o aliado (teleporte, investida), o convidado precisa
       // adotar a posição do anfitrião: a "época" avisa que a posição dele ficou velha.
@@ -391,6 +412,7 @@ export class Game {
     }
     const cameraTarget = !localAlive && remote?.player.health > 0 ? remote.player : this.#player;
     if (this.#player.consumeHurt()) this.#camera.shake(4.5, 0.22);
+    if (this.#vehicle?.consumeHurt() && this.#player.inVehicle) this.#camera.shake(2.5, 0.12);
     this.#camera.follow(cameraTarget, this.#renderer.width, this.#renderer.height, this.#world, deltaTime);
     this.#saveAccumulator += deltaTime;
 
@@ -450,6 +472,8 @@ export class Game {
     const remote = this.#remote;
     const player = remote.player;
     const report = remote.input.takeReport();
+    if (remote.input.consumePressed("KeyF")) this.#toggleVehicle(player, "guest");
+    const driving = player.inVehicle;
     if (player.health <= 0) {
       player.updateRemote(deltaTime, false);
       remote.anchorX = player.x;
@@ -457,7 +481,10 @@ export class Game {
       return;
     }
     if (report && report.epoch === remote.epoch) {
-      if (player.movementLocked) {
+      if (driving) {
+        // Dirigindo: a posição é a do tanque, simulado aqui no anfitrião.
+        remote.moving = false;
+      } else if (player.movementLocked) {
         // Ancorado: o convidado não pode andar; força a volta para a posição atual.
         if (Math.hypot(report.x - player.x, report.y - player.y) > 1) remote.epoch += 1;
         remote.moving = false;
@@ -473,9 +500,113 @@ export class Game {
     player.updateRemote(deltaTime, remote.moving);
     const mouse = remote.input.mouseWorldPosition;
     remote.buffers ??= {};
-    bufferAbilityPresses(remote.input, normalizeSlots(remote.abilities.hudState, player.operatorId), remote.buffers, deltaTime);
-    remote.abilities.update(remote.input, player, this.#enemies, deltaTime, this.#world, mouse);
+    if (!driving) bufferAbilityPresses(remote.input, normalizeSlots(remote.abilities.hudState, player.operatorId), remote.buffers, deltaTime);
+    remote.abilities.update(driving ? NO_INPUT : remote.input, player, this.#enemies, deltaTime, this.#world, mouse);
     this.#obstacles?.resolveCircle(player, player.radius);
+  }
+
+  // ---------- Bradley ----------
+
+  #driverOf(vehicle) {
+    if (vehicle.driver === "host") return this.#player;
+    if (vehicle.driver === "guest") return this.#remote?.player ?? null;
+    return null;
+  }
+
+  // F perto do tanque: entra (com o aprimoramento) ou sai.
+  #toggleVehicle(player, who) {
+    const vehicle = this.#vehicle;
+    if (!vehicle) return;
+    if (vehicle.driver === who) { this.#exitVehicle(player, who); return; }
+    const loadout = who === "host" ? this.#augments : this.#remote?.augments;
+    if (!loadout?.canDriveTank || !vehicle.canEnter(player)) return;
+    vehicle.driver = who;
+    vehicle.entries += 1;
+    player.enterVehicle(vehicle);
+    if (who === "guest" && this.#remote) {
+      this.#remote.epoch += 1;
+      this.#remote.anchorX = player.x;
+      this.#remote.anchorY = player.y;
+    }
+  }
+
+  #exitVehicle(player, who, { ejected = false } = {}) {
+    const vehicle = this.#vehicle;
+    if (vehicle?.driver === who) vehicle.driver = null;
+    player.exitVehicle();
+    const spot = this.#exitSpot(vehicle ?? player);
+    player.x = spot.x; player.y = spot.y;
+    this.#obstacles?.resolveCircle(player, player.radius);
+    // Ejetado da explosão: alguns segundos sem levar dano.
+    if (ejected) player.protect(2);
+    if (who === "guest" && this.#remote) {
+      this.#remote.epoch += 1;
+      this.#remote.anchorX = player.x;
+      this.#remote.anchorY = player.y;
+    }
+  }
+
+  // Desce pela lateral do casco (ou pelo primeiro lado livre).
+  #exitSpot(vehicle) {
+    const hull = vehicle.hull ?? 0;
+    const distance = (vehicle.radius ?? 0) + PLAYER_RADIUS + 8;
+    for (const offset of [-Math.PI / 2, Math.PI / 2, Math.PI, 0, -Math.PI / 4, Math.PI / 4, -Math.PI * 0.75, Math.PI * 0.75]) {
+      const x = vehicle.x + Math.cos(hull + offset) * distance;
+      const y = vehicle.y + Math.sin(hull + offset) * distance;
+      if (x < PLAYER_RADIUS || y < PLAYER_RADIUS || x > this.#world.width - PLAYER_RADIUS || y > this.#world.height - PLAYER_RADIUS) continue;
+      if (!this.#obstacles?.pointBlocked(x, y)) return { x, y };
+    }
+    return { x: vehicle.x, y: vehicle.y + distance };
+  }
+
+  #updateVehicle(deltaTime, mouseWorldPosition) {
+    const vehicle = this.#vehicle;
+    if (!vehicle) return;
+    const remote = this.#remote;
+    if (this.#input.consumePressed("KeyF")) this.#toggleVehicle(this.#player, "host");
+    let driver = this.#driverOf(vehicle);
+    // Motorista caiu ou saiu da partida: o tanque fica livre.
+    if (vehicle.driver && (!driver || driver.health <= 0)) {
+      if (driver) this.#exitVehicle(driver, vehicle.driver); else vehicle.driver = null;
+      driver = null;
+    }
+    const who = vehicle.driver;
+    const host = who === "host"; const guest = who === "guest";
+    const loadout = host ? this.#augments : guest ? remote?.augments : null;
+    const result = vehicle.update(deltaTime, {
+      input: host ? this.#input : guest ? remote.input : NO_INPUT,
+      wave: this.#enemies?.wave ?? 1,
+      enemyManager: this.#enemies, obstacles: this.#obstacles, world: this.#world,
+      mouse: host ? mouseWorldPosition : guest ? remote.input.mouseWorldPosition : null,
+      aimMode: host ? settings.get("weaponAim") : guest ? remote.input.aimMode : "auto",
+      owner: who, damage: loadout?.vehicleDamageMultiplier ?? 1,
+    });
+    if (driver) { driver.x = vehicle.x; driver.y = vehicle.y; }
+    if (result === "destroyed" && driver) {
+      this.#exitVehicle(driver, who, { ejected: true });
+      if (host) this.#camera.shake(10, 0.5);
+    }
+    if (guest && remote?.player.inVehicle) { remote.anchorX = remote.player.x; remote.anchorY = remote.player.y; }
+    // O tanque é sólido para quem está a pé.
+    if (vehicle.destroyed) return;
+    for (const player of [this.#player, remote?.player]) {
+      if (!player || player.inVehicle || player.health <= 0) continue;
+      const dx = player.x - vehicle.x; const dy = player.y - vehicle.y;
+      const minimum = vehicle.radius + player.radius;
+      const distance = Math.hypot(dx, dy);
+      if (distance >= minimum) continue;
+      player.x = vehicle.x + (distance > 0.01 ? dx / distance : 1) * minimum;
+      player.y = vehicle.y + (distance > 0.01 ? dy / distance : 0) * minimum;
+      this.#obstacles?.resolveCircle(player, player.radius);
+    }
+  }
+
+  #syncDrivers() {
+    const vehicle = this.#vehicle;
+    const driver = vehicle && this.#driverOf(vehicle);
+    if (!driver) return;
+    driver.x = vehicle.x; driver.y = vehicle.y;
+    if (vehicle.driver === "guest" && this.#remote) { this.#remote.anchorX = driver.x; this.#remote.anchorY = driver.y; }
   }
 
   // No co-op, quem caiu volta ao lado do aliado no início da wave seguinte.
@@ -512,6 +643,7 @@ export class Game {
       sc: ["host", "guest"].map((who) => [this.#score[who].kills, this.#score[who].deaths, Math.round(this.#score[who].damage)]),
       pz: this.#paused || this.#userPaused,
       pp: this.#userPaused ? 1 : 0,
+      vh: this.#vehicle?.netState ?? null,
       // Só os inimigos perto do convidado (ou do anfitrião, se o convidado caiu e está assistindo).
       en: this.#enemies?.netStateFor(remote.player.health > 0 ? remote.player : this.#player) ?? null,
     });
@@ -609,6 +741,8 @@ export class Game {
       allies: this.#remote ? [{ player: this.#remote.player, weapons: this.#remote.weapons, abilities: this.#remote.abilities, augments: this.#remote.augments, label: "ALIADO" }] : [],
       squad: this.#remote !== null,
       augments: this.#augments,
+      vehicle: this.#vehicle,
+      canDrive: this.#augments.canDriveTank,
     });
   }
 

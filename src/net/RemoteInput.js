@@ -5,7 +5,7 @@
 const ALLOWED_KEYS = new Set([
   "KeyW", "KeyA", "KeyS", "KeyD",
   "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight",
-  "KeyQ", "KeyZ", "KeyX", "KeyC", "KeyV",
+  "KeyQ", "KeyZ", "KeyX", "KeyC", "KeyV", "KeyF",
 ]);
 
 function validKeys(list) {

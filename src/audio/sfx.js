@@ -120,12 +120,40 @@ const RECIPES = {
     tone("sine", 180, 0.5, 0.12 * v, { endFreq: 45 });
     arpeggio("pulse25", [784, 988, 1175, 1568], 0.05, 0.05 * v, { vibrato: 14 });
   },
+  // M3A3 Bradley
+  // Canhão 25 mm: estampido curto e grave.
+  tankShot: (v, p = 1) => {
+    tone("noise", 900 * p, 0.09, 0.08 * v, { endFreq: 180, filter: "lowpass", filterFrequency: 1500 });
+    tone("pulse50", 140 * p, 0.07, 0.06 * v, { endFreq: 60 });
+  },
+  // Míssil TOW (e granadas de fumaça): sopro subindo.
+  tow: (v) => {
+    tone("noise", 500, 0.45, 0.06 * v, { endFreq: 2400, filter: "bandpass", filterFrequency: 1200 });
+    tone("pulse25", 220, 0.2, 0.035 * v, { endFreq: 440 });
+  },
+  // Explosão de míssil.
+  tankBoom: (v, p = 1) => {
+    tone("noise", 420 * p, 0.5, 0.11 * v, { endFreq: 50, filter: "lowpass", filterFrequency: 900 });
+    tone("sine", 90 * p, 0.42, 0.13 * v, { endFreq: 32 });
+  },
+  // Golpe na blindagem: batida metálica.
+  tankHit: (v) => {
+    tone("triangle", 1150, 0.08, 0.045 * v, { endFreq: 680 });
+    tone("noise", 2600, 0.05, 0.035 * v, { filter: "bandpass", filterFrequency: 3000 });
+  },
+  // Entrar no tanque: motor dando partida.
+  tankEnter: (v) => {
+    tone("pulse25", 50, 0.6, 0.08 * v, { endFreq: 95, vibrato: 22 });
+    tone("noise", 220, 0.5, 0.04 * v, { filter: "lowpass", filterFrequency: 480 });
+    arpeggio("triangle", [392, 523], 0.07, 0.035 * v, { delay: 0.42 });
+  },
 };
 
 const MIN_GAP = {
   hover: 0.04, tick: 0.05, hit: 0.035, kill: 0.045, xp: 0.03, shieldHit: 0.06, hurt: 0.1,
   "shot-operator-01": 0.045, "shot-operator-02": 0.06, "shot-operator-03": 0.06, "shot-operator-04": 0.05,
   ready: 0.08, deny: 0.08, horde: 0.8, supernova: 0.3, potionSpawn: 1, potion: 0.3,
+  tankShot: 0.1, tow: 0.06, tankBoom: 0.07, tankHit: 0.12, tankEnter: 0.5,
 };
 
 class SoundEffects {

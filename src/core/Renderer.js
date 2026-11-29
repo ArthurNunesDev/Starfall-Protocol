@@ -10,6 +10,7 @@ import { settings } from "./Settings.js";
 import { WORLD } from "./World.js";
 import { createMapStructures, renderMapStructures } from "./MapStructures.js";
 import { getScenery, loadSceneries } from "../maps/scenery.js";
+import { vehicleDamageScale } from "./Vehicle.js";
 
 export class Renderer {
   #canvas;
@@ -66,16 +67,20 @@ export class Renderer {
   #lastEnemies = null;
   #lastAllies = [];
   #lastAbilities = null;
+  #lastVehicle = null;
+  #lastCanDrive = false;
 
-  render({ world, map, player, enemies, weapons, abilities, camera, experience = null, elapsedTime = 0, enemyCount = 0, kills = 0, wave = 1, waveInfo = null, waveAnnouncementRemaining = 0, allies = [], squad = false, augments = null }) {
+  render({ world, map, player, enemies, weapons, abilities, camera, experience = null, elapsedTime = 0, enemyCount = 0, kills = 0, wave = 1, waveInfo = null, waveAnnouncementRemaining = 0, allies = [], squad = false, augments = null, vehicle = null, canDrive = false }) {
     this.#lastCamera = camera;
     this.#lastWorld = world;
     this.#lastMap = map;
     this.#lastEnemies = enemies;
     this.#lastAllies = allies;
     this.#lastAbilities = abilities;
+    this.#lastVehicle = vehicle;
+    this.#lastCanDrive = canDrive;
     // Sons da partida (anfitrião e convidado desenham pelo mesmo caminho).
-    observeGameFrame({ map, player, enemies, weapons, allies, waveInfo, experience, kills, augments });
+    observeGameFrame({ map, player, enemies, weapons, allies, waveInfo, experience, kills, augments, vehicle });
     const ctx = this.#context;
     ctx.setTransform(this.#pixelRatio, 0, 0, this.#pixelRatio, 0, 0);
     ctx.clearRect(0, 0, this.#width, this.#height);
@@ -90,9 +95,10 @@ export class Renderer {
     ctx.save();
     // Pixel art exige deslocamento inteiro para não "tremer"; os outros mapas ficam como estavam.
     ctx.translate(scenery ? -Math.round(camera.x) : -camera.x, scenery ? -Math.round(camera.y) : -camera.y);
-    if (scenery) this.#renderSceneryWorld(ctx, { world, camera, viewport, view, scenery, player, enemies, weapons, abilities, allies, squad, augments });
+    if (scenery) this.#renderSceneryWorld(ctx, { world, camera, viewport, view, scenery, player, enemies, weapons, abilities, allies, squad, augments, vehicle });
     else {
       this.#renderWorld(world, camera, map);
+      vehicle?.render(ctx);
       enemies?.render(ctx, view);
       for (const ally of allies) {
         ally.abilities?.render(ctx, ally.player);
@@ -103,20 +109,36 @@ export class Renderer {
       for (const ally of allies) ally.augments?.render(ctx, ally.player);
       augments?.render(ctx, player);
       for (const ally of allies) {
-        if (ally.player.health <= 0) continue;
+        if (ally.player.health <= 0 || ally.player.inVehicle) continue;
         ally.player.render(ctx, ally.abilities?.weaponVisualState ?? null);
         this.#renderNameTag(ctx, ally.player, ally.label ?? "ALIADO", "#ffcf7a");
       }
       // No co-op, um operador abatido some do mapa até reviver.
-      if (!squad || player.health > 0) {
+      if ((!squad || player.health > 0) && !player.inVehicle) {
         player.render(ctx, abilities?.weaponVisualState ?? null);
         if (squad) this.#renderNameTag(ctx, player, "VOCÊ", "#8ceeff");
       }
+      this.#renderVehicleTop(ctx, vehicle, player, allies, squad, canDrive);
     }
     scenery?.renderLights(ctx, world, camera, viewport, performance.now() / 1000);
     ctx.restore();
     scenery?.renderVignette(ctx, this.#width, this.#height, camera, performance.now() / 1000);
-    this.#renderHud({ augments, elapsedTime, enemyCount, kills, wave, waveInfo, waveAnnouncementRemaining, player, experience, map, operatorId: player?.operatorId, weaponName: weapons?.weapon?.name, abilities: abilities?.hudState ?? null, operatorId: player?.operatorId });
+    const driving = player?.inVehicle && vehicle ? vehicle : null;
+    this.#renderHud({ augments, elapsedTime, enemyCount, kills, wave, waveInfo, waveAnnouncementRemaining, player, experience, map,
+      weaponName: driving ? "Canhão 25 mm" : weapons?.weapon?.name,
+      abilities: driving ? driving.hudState : abilities?.hudState ?? null,
+      operatorId: driving ? "bradley" : player?.operatorId,
+      vitals: driving ? { health: driving.hp, maxHealth: driving.maxHp, totalShield: 0, vitalsLabel: "Blindagem", vitalsColor: "#d4bb86" } : player,
+      abilityDamage: driving ? vehicleDamageScale(wave) * (augments?.vehicleDamageMultiplier ?? 1) : abilities?.damageMultiplier ?? 1 });
+    // Botão de toque do Bradley: perto dele com o aprimoramento, ou dirigindo.
+    touchHud.vehicle = !vehicle || player?.health <= 0 ? null : player.inVehicle ? "exit"
+      : canDrive && !vehicle.driver && !vehicle.destroyed && vehicle.near(player) ? "enter" : null;
+    // Tem o aprimoramento e o tanque está livre fora da tela: seta até ele.
+    if (vehicle && canDrive && !player?.inVehicle && !vehicle.driver && !vehicle.destroyed) {
+      this.#context.save();
+      this.#renderOffscreenArrow(vehicle, camera, "#d4bb86", { label: "BRADLEY", size: 0.85 });
+      this.#context.restore();
+    }
     if (squad) this.#renderSquadHud(player, allies, camera);
     this.#renderFps();
   }
@@ -148,20 +170,22 @@ export class Renderer {
 
   // Mapas com cenário: estruturas, inimigos e operadores ordenados pela posição
   // no chão, para que quem está atrás de uma estrutura alta fique escondido por ela.
-  #renderSceneryWorld(ctx, { world, camera, viewport, view, scenery, player, enemies, weapons, abilities, allies, squad, augments }) {
+  #renderSceneryWorld(ctx, { world, camera, viewport, view, scenery, player, enemies, weapons, abilities, allies, squad, augments, vehicle }) {
     scenery.renderGround(ctx, world, camera, viewport);
     enemies?.renderGroundLayer(ctx, view);
     const props = scenery.visibleProps(world, camera, viewport);
     const drawables = props.map((prop) => ({ y: prop.y, draw: () => scenery.drawProp(ctx, prop) }));
     for (const enemy of enemies?.renderablesIn(view) ?? []) drawables.push({ y: enemy.y + enemy.radius * 0.6, draw: () => enemy.render(ctx) });
+    // Bradley: ordenado pela traseira do casco, como as estruturas.
+    if (vehicle) drawables.push({ y: vehicle.y + 18, draw: () => vehicle.render(ctx) });
     for (const ally of allies) {
-      if (ally.player.health <= 0) continue;
+      if (ally.player.health <= 0 || ally.player.inVehicle) continue;
       drawables.push({ y: ally.player.y + 14, draw: () => {
         ally.player.render(ctx, ally.abilities?.weaponVisualState ?? null);
         this.#renderNameTag(ctx, ally.player, ally.label ?? "ALIADO", "#ffcf7a");
       } });
     }
-    if (!squad || player.health > 0) {
+    if ((!squad || player.health > 0) && !player.inVehicle) {
       drawables.push({ y: player.y + 14, draw: () => {
         player.render(ctx, abilities?.weaponVisualState ?? null);
         if (squad) this.#renderNameTag(ctx, player, "VOCÊ", "#8ceeff");
@@ -178,7 +202,7 @@ export class Renderer {
     const ghosts = [...allies.map((ally) => ({ body: ally.player, visual: ally.abilities?.weaponVisualState })),
       ...(!squad || player.health > 0 ? [{ body: player, visual: abilities?.weaponVisualState }] : [])];
     for (const { body, visual } of ghosts) {
-      if (body.health <= 0 || !hidden(body)) continue;
+      if (body.health <= 0 || body.inVehicle || !hidden(body)) continue;
       ctx.save();
       ctx.globalAlpha = 0.45;
       body.render(ctx, visual ?? null);
@@ -193,6 +217,27 @@ export class Renderer {
     for (const ally of allies) ally.augments?.render(ctx, ally.player);
     augments?.render(ctx, player);
     enemies?.renderAirLayer(ctx, view);
+    this.#renderVehicleTop(ctx, vehicle, player, allies, squad, this.#lastCanDrive);
+  }
+
+  // Tiros, mísseis e explosões do Bradley, a barra de blindagem e o aviso de entrar.
+  #renderVehicleTop(ctx, vehicle, player, allies, squad, canDrive) {
+    if (!vehicle) return;
+    vehicle.renderEffects(ctx);
+    vehicle.renderOverlay(ctx, { viewer: player, canDrive });
+    // Quem está dirigindo ganha o nome em cima do tanque.
+    if (!squad) return;
+    const driver = player.inVehicle ? { label: "VOCÊ", color: "#8ceeff" }
+      : allies.find((ally) => ally.player.inVehicle) ? { label: "ALIADO", color: "#ffcf7a" } : null;
+    if (!driver || !settings.get("nameTags")) return;
+    ctx.save();
+    ctx.font = "700 10px Rajdhani, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = driver.color;
+    ctx.shadowColor = "#050b16";
+    ctx.shadowBlur = 4;
+    ctx.fillText(driver.label, vehicle.x, vehicle.y - 70);
+    ctx.restore();
   }
 
   #renderNameTag(ctx, player, label, color) {
@@ -356,6 +401,14 @@ export class Renderer {
       ctx.fillStyle = enemy.isAlly ? "#7df0b0" : enemy.elite ? "#ffd36b" : enemy.type === "spitter" ? "#ffad5c" : "#ff5f6a";
       ctx.fillRect(px - (big ? 1 : 0), py - (big ? 1 : 0), big ? 3 : 2, big ? 3 : 2);
     }
+    // Bradley: retângulo cor de areia (azul quando alguém dirige, cinza destruído).
+    const vehicle = this.#lastVehicle;
+    if (vehicle) {
+      const vx = Math.floor(x + vehicle.x * scaleX); const vy = Math.floor(y + vehicle.y * scaleY);
+      ctx.fillStyle = "#050b16"; ctx.fillRect(vx - 4, vy - 3, 9, 7);
+      ctx.fillStyle = vehicle.destroyed ? "#6b6b6b" : vehicle.driver ? "#9af3ff" : "#d4bb86";
+      ctx.fillRect(vx - 3, vy - 2, 7, 5);
+    }
     for (const ally of allies) {
       if (ally.player.health <= 0) continue;
       ctx.fillStyle = "#ffcf7a";
@@ -421,7 +474,7 @@ export class Renderer {
     }
   }
 
-  #renderHud({ augments, elapsedTime, enemyCount, kills, wave, waveInfo, waveAnnouncementRemaining, player, experience, weaponName, abilities, operatorId }) {
+  #renderHud({ augments, elapsedTime, enemyCount, kills, wave, waveInfo, waveAnnouncementRemaining, player, experience, weaponName, abilities, operatorId, vitals = player, abilityDamage = 1 }) {
     const ctx = this.#context;
     const info = waveInfo ?? { wave, phase: "combat", timeLeft: 0, remaining: enemyCount, quota: Math.max(1, enemyCount), bossWave: false, boss: null, maxWaves: 100 };
     ctx.save();
@@ -452,7 +505,7 @@ export class Renderer {
     }
     if (info.phase === "combat" && info.hordeMarkers?.length) this.#renderHordeAlert(info);
     if (waveAnnouncementRemaining > 0) this.#renderWaveAnnouncement(info, waveAnnouncementRemaining);
-    this.#renderAbilityHud(abilities, operatorId, player, weaponName);
+    this.#renderAbilityHud(abilities, operatorId, vitals, weaponName, abilityDamage);
     ctx.restore();
   }
 
@@ -907,7 +960,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  #renderAbilityHud(state, operatorId, player, weaponName) {
+  #renderAbilityHud(state, operatorId, player, weaponName, damageMultiplier = 1) {
     if (!state) return;
     const slots = normalizeSlots(state, state.operatorId ?? operatorId);
     if (!touchHud.active) {
@@ -933,7 +986,7 @@ export class Renderer {
     // Cursor sobre um bloco de habilidade (ou o nome da arma): mostra a descrição.
     this.#abilityHud.render(ctx, {
       width: this.#width, height: this.#height, slots, player, weaponName,
-      mouse: Input.active?.mousePosition ?? null, damageMultiplier: this.#lastAbilities?.damageMultiplier ?? 1,
+      mouse: Input.active?.mousePosition ?? null, damageMultiplier,
     });
     if (state.focusRemaining > 0) {
       ctx.save();

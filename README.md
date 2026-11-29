@@ -149,6 +149,25 @@ Acesse `http://localhost:8000`.
 | Olho de Águia | +40% de chance de crítico |
 | Gravidade | Ímã 4× maior e +25% de experiência |
 
+- **M3A3 Bradley (`src/core/Vehicle.js`):** um veículo de combate blindado fica estacionado em cada mapa, numa clareira perto do centro (minimapa: retângulo cor de areia). Só dirige quem pegou o aprimoramento prata **Motorista de Tanque** (tag VEÍCULO): chegue perto e aperte **F** (no celular, o botão DIRIGIR); **F** de novo sai pela lateral do casco. Com a carta e o tanque fora da tela, uma seta "BRADLEY" mostra onde ele está. Dentro dele o operador não leva dano: quem apanha é a blindagem, e o HUD troca a arma e as habilidades pelas do tanque. As habilidades do operador continuam recarregando e os pets e aprimoramentos passivos seguem junto. No co-op só cabe um motorista; o outro vê o tanque, os tiros e os mísseis do mesmo jeito.
+
+| Bradley | Valor |
+| --- | --- |
+| Blindagem | 400 + 60 por wave (cresce junto com a wave) |
+| Dano recebido | −40% (e −50% a mais dentro da própria fumaça) |
+| Parado | Conserta 2% da blindagem por segundo |
+| Velocidade | 210 (ré mais lenta); gira o casco para a direção do movimento |
+| Atropelar | 12 de dano por inimigo a cada 0,6 s e empurra (triplo na Investida) |
+| Destruído | Explode (60 de dano num raio de 150), ejeta o motorista com 2 s de proteção e volta à garagem em 45 s |
+| Canhão 25 mm (arma) | 4 de dano por tiro + metade em área pequena, a cada 0,28 s, alcance 460; a torre mira sozinha (ou no cursor) |
+| **Q** Míssil TOW | 55 de dano + 25 em área (raio 95) no inimigo mais forte à vista ou no que está sob o cursor; recarga 7 s |
+| **Z** Fumaça | Nuvem de raio 170 por 6 s: projéteis inimigos somem dentro dela; recarga 18 s |
+| **X** Investida Blindada | +75% de velocidade por 2,5 s, atropelamento mais forte; recarga 14 s |
+| **C** Reparo de Campo | Conserta 35% da blindagem em 3 s; recarga 30 s |
+| **V** Salva de TOW | 6 mísseis de 40 + 20 em área, um em cada inimigo diferente; recarga 45 s |
+
+Todo o dano do tanque cresce 10% por wave e segue Fúria e os bônus de "todo o dano"; abates e dano contam no placar de quem está dirigindo.
+
 - **Continuar:** voltar ao menu pela pausa (ou fechar a página) deixa a partida salva. O menu principal mostra **Continuar** no topo, com a wave, o mapa, o operador e o tempo, e retoma do começo dessa wave com os mesmos aprimoramentos. Ao abrir o jogo, a partida salva não começa sozinha: ela espera no menu. Começar uma partida nova substitui a salva.
 
 ## Multijogador online
@@ -237,6 +256,7 @@ A cada nível a partida pausa e aparecem **3 cartas de aprimoramento** para esco
 | Hipertrofia Estelar | Prismático | Crescimento | +25% de vida máxima e +0,5 por abate, para sempre (até +80) |
 | Coração Estelar | Prismático | Por wave | +30 de vida máxima e vida cheia a cada wave |
 | Avatar Imortal | Estelar | Tudo junto | +60 de vida máxima, −25% de dano e 2% por segundo |
+- **Motorista de Tanque (Prata, VEÍCULO):** libera o M3A3 Bradley estacionado no mapa (veja acima, em Fluxo atual).
 - **Acúmulo:** a maioria pode ser escolhida mais de uma vez; a carta mostra o nível que vai ganhar e o total somado.
 - **Sinergias:** cada carta pertence a um ou mais elementos. Juntar cartas diferentes do mesmo elemento ativa bônus extras, mostrados na própria carta ("FOGO 2/2 — ativa…") e na faixa de sinergias:
 

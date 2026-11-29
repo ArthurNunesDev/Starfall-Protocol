@@ -130,6 +130,15 @@ export class EnemyManager {
 
   // Estruturas sólidas do mapa (ou null): rotas, linha de visão e colisão.
   setObstacles(obstacles) { this.#obstacles = obstacles ?? null; }
+  // Corpos sólidos que não são estruturas (o Bradley): inimigos não entram neles.
+  #blockers = [];
+  setBlockers(list) { this.#blockers = Array.isArray(list) ? list : []; }
+  // Fumaça do Bradley: projéteis inimigos dentro do círculo somem.
+  clearProjectilesIn(x, y, radius) {
+    for (const projectile of this.#projectiles) {
+      if (!projectile.reflected && Math.hypot(projectile.x - x, projectile.y - y) <= radius) projectile.life = 0;
+    }
+  }
   get obstacles() { return this.#obstacles; }
 
   spawn(type, x, y) {
@@ -581,6 +590,7 @@ export class EnemyManager {
   // Empurra vizinhos que se sobrepõem (grade espacial; custo linear).
   #separate(world) {
     const list = this.#enemies.filter((enemy) => !enemy.dead && !enemy.removed && !enemy.exploding);
+    this.#pushOutOfBlockers(list);
     if (list.length < 2) return;
     const grid = new Map();
     list.forEach((enemy, index) => {
@@ -620,6 +630,21 @@ export class EnemyManager {
     for (const enemy of list) {
       enemy.x = Math.max(enemy.radius, Math.min(world.width - enemy.radius, enemy.x));
       enemy.y = Math.max(enemy.radius, Math.min(world.height - enemy.radius, enemy.y));
+    }
+  }
+
+  #pushOutOfBlockers(list) {
+    for (const blocker of this.#blockers) {
+      if (blocker.destroyed) continue;
+      for (const enemy of list) {
+        const dx = enemy.x - blocker.x; const dy = enemy.y - blocker.y;
+        const minimum = blocker.radius + enemy.radius * 0.8;
+        const distanceSquared = dx * dx + dy * dy;
+        if (distanceSquared >= minimum * minimum) continue;
+        const distance = Math.sqrt(distanceSquared) || 0.01;
+        enemy.x = blocker.x + (distanceSquared > 0.0001 ? dx / distance : 1) * minimum;
+        enemy.y = blocker.y + (distanceSquared > 0.0001 ? dy / distance : 0) * minimum;
+      }
     }
   }
 

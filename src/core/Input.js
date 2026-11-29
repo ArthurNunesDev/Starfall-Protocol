@@ -2,7 +2,8 @@ const MOVEMENT_KEYS = new Set([
   "KeyW", "KeyA", "KeyS", "KeyD",
   "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight",
 ]);
-const ABILITY_KEYS = new Set(["KeyQ", "KeyZ", "KeyX", "KeyC", "KeyV"]);
+// F: entrar e sair do Bradley.
+const ABILITY_KEYS = new Set(["KeyQ", "KeyZ", "KeyX", "KeyC", "KeyV", "KeyF"]);
 
 export class Input {
   // Entrada ligada à partida atual; os controles de toque escrevem nela.
