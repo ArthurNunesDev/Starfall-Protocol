@@ -29,9 +29,7 @@ body.touch-mode .touch-controls { display: block; position: absolute; inset: 0; 
   .touch-buttons { transform: scale(.85); transform-origin: bottom right; }
 }
 
-/* No toque a partida ocupa a tela inteira: some o cabeçalho, o rodapé e as barras. */
-body.touch-mode .app-shell:has(#game-screen:not([hidden])) > .system-header,
-body.touch-mode .app-shell:has(#game-screen:not([hidden])) > .system-footer,
+/* No toque a partida ocupa a tela inteira: somem as barras de cima e de baixo. */
 body.touch-mode .game-bottombar,
 body.touch-mode .game-topbar > div { display: none; }
 body.touch-mode .app-shell:has(#game-screen:not([hidden])) { padding: 0; }

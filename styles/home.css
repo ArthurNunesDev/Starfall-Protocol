@@ -1,0 +1,157 @@
+/* Tela inicial, abertura e fundo animado dos menus.
+   Paleta: vazio #070a18, nebulosa #2b1c55, crepúsculo #14324a,
+   luz das estrelas #e8f7ff, brasa #ffb15c (o meteoro) e o ciano do jogo. */
+:root {
+  --void: #070a18;
+  --nebula: #2b1c55;
+  --dusk: #14324a;
+  --starlight: #e8f7ff;
+  --ember: #ffb15c;
+  --ember-deep: #e0621f;
+  --ink-soft: #a9b8d0;
+  --ink-muted: #7f8fab;
+}
+
+/* ---------- Fundo: um mapa real do jogo, em pixel art, com estrelas caindo ---------- */
+.space-scene { position: fixed; }
+.space-scene__map { position: absolute; inset: 0; display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.space-scene__shade {
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse 120% 100% at 62% 50%, transparent 40%, rgba(7, 10, 24, .7) 100%);
+}
+/* Duas camadas: escurecimento total (submenus) e degradê lateral (tela inicial).
+   Ao chegar no menu principal, a primeira some e o mapa "acende". */
+.space-scene__shade::before, .space-scene__shade::after {
+  position: absolute; inset: 0; content: ""; transition: opacity .9s ease;
+}
+.space-scene__shade::before { background: rgba(7, 10, 24, .82); }
+.space-scene__shade::after {
+  opacity: 0;
+  background:
+    linear-gradient(90deg, rgba(7, 10, 24, .96) 0, rgba(7, 10, 24, .9) 32%, rgba(7, 10, 24, .45) 54%, rgba(7, 10, 24, 0) 72%),
+    linear-gradient(0deg, rgba(7, 10, 24, .6), rgba(7, 10, 24, 0) 26%);
+}
+body[data-screen="main-menu"] .space-scene__shade::before { opacity: 0; }
+body[data-screen="main-menu"] .space-scene__shade::after { opacity: 1; }
+body[data-screen="startup-screen"] .space-scene__shade::before { background: rgba(7, 10, 24, .9); }
+
+/* ---------- Logotipo em pixel art ---------- */
+.pixel-title { margin: 0; line-height: 0; }
+.pixel-logo { display: block; image-rendering: pixelated; }
+
+/* ---------- Abertura ---------- */
+.startup-content {
+  display: grid; justify-items: center; gap: 34px; width: min(100%, 640px); text-align: center;
+  animation: home-arrive .8s ease both;
+}
+.boot-status { width: min(100%, 288px); }
+.boot-track { height: 11px; padding: 2px; border: 1px solid rgba(232, 247, 255, .3); background: rgba(7, 10, 24, .7); }
+.boot-track span {
+  display: block; width: 100%; height: 100%;
+  background: repeating-linear-gradient(90deg, var(--color-cyan) 0 9px, transparent 9px 12px);
+  animation: boot-fill 1.35s steps(24, end) both;
+}
+.boot-status p { margin: 12px 0 0; color: var(--ink-muted); font-size: .95rem; font-weight: 500; }
+.startup-skip {
+  padding: 6px 2px; color: var(--ink-muted); font-size: .95rem; font-weight: 600; letter-spacing: .02em;
+  text-decoration: underline; text-decoration-color: rgba(127, 143, 171, .4); text-underline-offset: 5px;
+}
+.startup-skip:hover { color: var(--starlight); text-decoration-color: currentColor; }
+@keyframes boot-fill { from { width: 0; } to { width: 100%; } }
+
+/* ---------- Tela inicial ---------- */
+.home { place-items: center start; padding: clamp(28px, 6vh, 64px) clamp(28px, 7.5vw, 120px); }
+.home__column { display: flex; flex-direction: column; width: min(100%, 540px); animation: home-arrive .7s ease both; }
+.home__tagline { max-width: 50ch; margin: 22px 0 clamp(22px, 4.5vh, 40px); color: var(--ink-soft); font-size: 1.1rem; font-weight: 500; line-height: 1.5; }
+
+/* Os itens são texto puro, como num fliperama: o cursor de brasa marca a escolha. */
+.home-nav { display: grid; gap: 2px; margin-left: -26px; }
+.home-item {
+  display: grid; grid-template-columns: 26px max-content 1fr; align-items: baseline; column-gap: 16px;
+  padding: 7px 14px 7px 0; border: 0; background: none; color: #c3cfe2; text-align: left; cursor: pointer;
+}
+.home-item__cursor { position: relative; width: 9px; height: 15px; align-self: center; justify-self: end; opacity: 0; transform: translateX(-4px); transition: opacity .12s steps(2), transform .12s steps(2); }
+/* Seta de 3 × 5 pixels: brasa por fora, ponta quase branca. */
+.home-item__cursor::before {
+  position: absolute; top: 0; left: 0; width: 3px; height: 3px; content: ""; background: var(--ember-deep);
+  box-shadow: 0 3px var(--ember), 3px 3px var(--ember), 0 6px var(--ember), 3px 6px #ffd9a0, 6px 6px #fff4dc, 0 9px var(--ember), 3px 9px var(--ember), 0 12px var(--ember-deep);
+}
+.home-item__label {
+  font-family: "Barlow Condensed", "Rajdhani", sans-serif; font-size: 1.62rem; font-weight: 600; line-height: 1.15; letter-spacing: .01em;
+  transition: color .12s ease, transform .12s ease;
+}
+.home-item__hint { color: var(--ink-muted); font-size: .95rem; font-weight: 500; line-height: 1.3; transition: color .12s ease; }
+.home-item--primary .home-item__label { color: var(--starlight); font-size: 2.3rem; font-weight: 700; }
+.home-item--primary .home-item__cursor { transform: translateX(-4px) scale(1.34); transform-origin: right center; }
+
+/* Faixa de seleção em degraus de pixel, na cor da nebulosa. */
+.home-item:hover:not(:disabled), .home-item:focus-visible {
+  outline: none;
+  background: linear-gradient(90deg, rgba(43, 28, 85, .8) 0 58%, rgba(43, 28, 85, .5) 58% 72%, rgba(43, 28, 85, .25) 72% 86%, transparent 86%);
+}
+.home-item:hover:not(:disabled) .home-item__label, .home-item:focus-visible .home-item__label { color: #fff; transform: translateX(3px); }
+.home-item:hover:not(:disabled) .home-item__hint, .home-item:focus-visible .home-item__hint { color: #c8d6ea; }
+.home-item:hover:not(:disabled) .home-item__cursor, .home-item:focus-visible .home-item__cursor { opacity: 1; transform: translateX(0); }
+.home-item--primary:hover .home-item__cursor, .home-item--primary:focus-visible .home-item__cursor { transform: scale(1.34); }
+/* Sem nada selecionado, o cursor descansa em "Jogar". */
+.home-nav:not(:has(.home-item:hover:not(:disabled), .home-item:focus-visible)) .home-item--primary .home-item__cursor { opacity: 1; transform: scale(1.34); }
+/* Para quem navega pelo teclado, além da faixa, um contorno visível. */
+.home-item:focus-visible { box-shadow: inset 0 0 0 2px rgba(164, 245, 255, .55); }
+
+.home-item .menu-button__lock { margin: 0; letter-spacing: 0; }
+.home-item:disabled { cursor: not-allowed; }
+.home-item:disabled .home-item__label { color: #5a6683; }
+.home-item:disabled .home-item__hint { color: #b48a60; }
+
+.home__footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; margin-top: clamp(22px, 4.5vh, 40px); color: var(--ink-muted); font-size: .88rem; font-weight: 500; }
+.home__footer p { margin: 0; }
+.home__version { color: #5d6a86; }
+.home__caption { position: absolute; right: clamp(20px, 4vw, 56px); bottom: clamp(16px, 3.5vh, 32px); margin: 0; color: rgba(232, 247, 255, .55); font-size: .88rem; font-weight: 500; text-shadow: 0 1px 0 rgba(7, 10, 24, .8); }
+
+kbd {
+  display: inline-grid; place-items: center; min-width: 24px; height: 24px; margin: 0 3px 0 0; padding: 0 6px;
+  border: 1px solid rgba(232, 247, 255, .22); border-bottom-width: 3px; background: rgba(7, 10, 24, .6);
+  color: #d5e0f0; font-family: "Rajdhani", sans-serif; font-size: .82rem; font-weight: 700; line-height: 1;
+}
+.home__keys kbd + kbd { margin-left: 1px; }
+.home__keys kbd:nth-of-type(3) { margin-left: 14px; }
+
+/* ---------- Como jogar ---------- */
+.rules-panel { width: min(100%, 720px); }
+.rules-list { display: grid; margin: 0; border-top: 1px solid rgba(105, 229, 245, .16); }
+.rules-list > div { display: grid; grid-template-columns: 150px 1fr; gap: 22px; padding: 16px 0; border-bottom: 1px solid rgba(105, 229, 245, .12); }
+.rules-list dt { color: var(--starlight); font-family: "Barlow Condensed", "Rajdhani", sans-serif; font-size: 1.3rem; font-weight: 600; line-height: 1.25; }
+.rules-list dd { margin: 0; color: var(--ink-soft); font-size: 1rem; line-height: 1.55; }
+.rules-list kbd { height: 21px; min-width: 21px; padding: 0 5px; font-size: .78rem; vertical-align: 1px; }
+
+@keyframes home-arrive { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+@media (max-height: 760px) and (min-width: 641px) {
+  .home-item { padding-top: 4px; padding-bottom: 4px; }
+  .home-item__label { font-size: 1.45rem; }
+  .home-item--primary .home-item__label { font-size: 2rem; }
+  .home__tagline { margin-top: 16px; }
+}
+@media (max-width: 760px) {
+  .space-scene__shade::after {
+    background: linear-gradient(90deg, rgba(7, 10, 24, .92) 0, rgba(7, 10, 24, .78) 60%, rgba(7, 10, 24, .45) 100%);
+  }
+  .home__caption { display: none; }
+}
+@media (max-width: 560px) {
+  .home { place-items: start; padding: 36px 26px 28px; }
+  .home-item { grid-template-columns: 26px 1fr; row-gap: 1px; padding-top: 6px; padding-bottom: 6px; }
+  .home-item__hint { grid-column: 2; font-size: .9rem; }
+  .home-item__label { font-size: 1.5rem; }
+  .home-item--primary .home-item__label { font-size: 2rem; }
+  .home__tagline { font-size: 1rem; }
+  .home__keys { display: none; }
+  .rules-list > div { grid-template-columns: 1fr; gap: 6px; }
+}
+/* Em telas de toque não há setas nem Enter: a dica de teclado sai. */
+@media (hover: none) and (pointer: coarse) { .home__keys { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .home__column, .startup-content { animation: none; }
+  .boot-track span { animation: none; }
+}
+body.reduce-motion .boot-track span { animation: none; }

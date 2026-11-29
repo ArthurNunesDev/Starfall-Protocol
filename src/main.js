@@ -2,7 +2,8 @@ import { Game } from "./core/Game.js";
 import { ScreenManager } from "./ui/ScreenManager.js";
 import { StartupScreen } from "./ui/StartupScreen.js";
 import { MainMenu } from "./ui/MainMenu.js";
-import { ParallaxBackground } from "./ui/ParallaxBackground.js";
+import { MenuBackdrop } from "./ui/MenuBackdrop.js";
+import { mountPixelLogo } from "./ui/PixelLogo.js";
 import { PlayerProfile } from "./core/PlayerProfile.js";
 import { GuestGame } from "./net/GuestGame.js";
 import { MultiplayerController } from "./net/MultiplayerController.js";
@@ -22,7 +23,9 @@ const game = new Game(canvas, playerProfile, () => screenManager.show("death-scr
 const guestGame = new GuestGame(canvas);
 const multiplayer = new MultiplayerController({ screenManager, game, guestGame, profile: playerProfile });
 new MainMenu(screenManager, game, playerProfile, multiplayer);
-new ParallaxBackground();
+new MenuBackdrop(document.querySelector("#menu-backdrop"), document.querySelector("[data-backdrop-caption]"));
+mountPixelLogo(document.querySelector("#startup-title"), { maxWidth: 640 });
+mountPixelLogo(document.querySelector("#main-title"), { maxWidth: 560 });
 
 const startupScreen = new StartupScreen(screenManager);
 await Promise.all([game.loadAssets(), guestGame.loadAssets()]);

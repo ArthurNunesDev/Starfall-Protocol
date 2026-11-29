@@ -16,79 +16,91 @@
   <link rel="stylesheet" href="./styles/multiplayer.css">
   <link rel="stylesheet" href="./styles/touch.css">
   <link rel="stylesheet" href="./styles/augments.css">
+  <link rel="stylesheet" href="./styles/home.css">
 </head>
 <body>
   <main class="app-shell" id="app">
     <div class="space-scene" aria-hidden="true">
-      <div class="space-scene__stars space-scene__stars--far"></div>
-      <div class="space-scene__nebula"></div>
-      <div class="space-scene__planet"></div>
-      <div class="space-scene__stars space-scene__stars--near"></div>
-      <div class="space-scene__horizon"></div>
-      <div class="space-scene__vignette"></div>
+      <canvas class="space-scene__map" id="menu-backdrop"></canvas>
+      <div class="space-scene__shade"></div>
     </div>
-
-    <div class="interface-frame" aria-hidden="true">
-      <span class="frame-corner frame-corner--tl"></span>
-      <span class="frame-corner frame-corner--tr"></span>
-      <span class="frame-corner frame-corner--bl"></span>
-      <span class="frame-corner frame-corner--br"></span>
-      <span class="frame-line frame-line--top"></span>
-      <span class="frame-line frame-line--bottom"></span>
-    </div>
-
-    <header class="system-header">
-      <a class="system-mark" href="./" aria-label="Starfall Protocol — início">
-        <span class="system-mark__symbol" aria-hidden="true">✦</span>
-        <span>ST<span class="accent-text">/</span>R SYSTEMS</span>
-      </a>
-      <div class="system-status"><span class="status-dot"></span> SISTEMA ONLINE</div>
-    </header>
 
     <section class="screen startup-screen" id="startup-screen" aria-labelledby="startup-title">
       <div class="startup-content">
-        <div class="brand-emblem" aria-hidden="true"><span></span><i></i></div>
-        <p class="eyebrow">PROTOCOLO DE SOBREVIVÊNCIA // 07</p>
-        <h1 class="brand-title" id="startup-title">STARFALL <span>PROTOCOL</span></h1>
-        <p class="brand-subtitle">A SURVIVAL PROTOCOL</p>
+        <h1 class="pixel-title" id="startup-title"><span class="sr-only">Starfall Protocol</span></h1>
         <div class="boot-status">
-          <div class="boot-status__label"><span>INICIALIZANDO SISTEMAS</span><span class="boot-percent">100%</span></div>
           <div class="boot-track"><span></span></div>
-          <p>ESTABELECENDO CONEXÃO COM A ESTAÇÃO...</p>
+          <p>Preparando a estação</p>
         </div>
-        <button class="text-button startup-skip" type="button" data-skip-startup>PULAR INTRODUÇÃO <span aria-hidden="true">↗</span></button>
+        <button class="text-button startup-skip" type="button" data-skip-startup>Pular introdução</button>
       </div>
     </section>
 
-    <section class="screen menu-screen" id="main-menu" aria-labelledby="main-title" hidden>
-      <div class="menu-content">
-        <div class="brand-lockup">
-          <p class="eyebrow">PROTOCOLO DE SOBREVIVÊNCIA // 07</p>
-          <h1 class="brand-title" id="main-title">STARFALL <span>PROTOCOL</span></h1>
-          <p class="brand-subtitle">A SURVIVAL PROTOCOL</p>
-        </div>
-        <div class="menu-divider"><span></span><i>SELECIONE UMA DIRETRIZ</i><span></span></div>
-        <nav class="main-navigation" aria-label="Menu principal">
-          <button class="menu-button menu-button--primary" type="button" data-action="enter-game">
-            <span class="menu-button__index">01</span><span>ENTRAR</span><span class="menu-button__arrow" aria-hidden="true">↗</span>
+    <section class="screen menu-screen home" id="main-menu" aria-labelledby="main-title" hidden>
+      <div class="home__column">
+        <header class="home__brand">
+          <h1 class="pixel-title" id="main-title"><span class="sr-only">Starfall Protocol</span></h1>
+          <p class="home__tagline">Meteoros trazem criaturas para a arena. Segure a linha wave após wave e escolha como ficar mais forte.</p>
+        </header>
+        <nav class="home-nav" aria-label="Menu principal">
+          <button class="home-item home-item--primary" type="button" data-action="enter-game">
+            <span class="home-item__cursor" aria-hidden="true"></span>
+            <span class="home-item__label">Jogar</span>
+            <small class="home-item__hint">Escolha um operador e um mapa</small>
           </button>
-          <button class="menu-button" type="button" data-screen="multiplayer-screen">
-            <span class="menu-button__index">02</span><span>MULTIJOGADOR ONLINE</span><span class="menu-button__arrow" aria-hidden="true">⇄</span>
+          <button class="home-item" type="button" data-screen="multiplayer-screen">
+            <span class="home-item__cursor" aria-hidden="true"></span>
+            <span class="home-item__label">Jogar online</span>
+            <small class="home-item__hint">Cooperativo para dois jogadores</small>
           </button>
-          <button class="menu-button" type="button" data-screen="arsenal-screen" data-archive-button="weapons" disabled title="Desbloqueie uma arma durante uma partida.">
-            <span class="menu-button__index">03</span><span>ARSENAL <small class="menu-button__lock">BLOQUEADO</small></span><span class="menu-button__arrow" aria-hidden="true">⌑</span>
+          <button class="home-item" type="button" data-screen="rules-screen">
+            <span class="home-item__cursor" aria-hidden="true"></span>
+            <span class="home-item__label">Como jogar</span>
+            <small class="home-item__hint">Objetivo, controles e regras</small>
           </button>
-          <button class="menu-button" type="button" data-screen="database-screen" data-archive-button="enemies" disabled title="Derrote um inimigo para liberar o índice de inimigos.">
-            <span class="menu-button__index">04</span><span>ÍNDICE DE INIMIGOS <small class="menu-button__lock">BLOQUEADO</small></span><span class="menu-button__arrow" aria-hidden="true">⌑</span>
+          <button class="home-item" type="button" data-screen="arsenal-screen" data-archive-button="weapons" disabled>
+            <span class="home-item__cursor" aria-hidden="true"></span>
+            <span class="home-item__label">Arsenal</span>
+            <small class="home-item__hint menu-button__lock" data-open="Armas que você já usou" data-locked="Jogue uma partida para liberar">Jogue uma partida para liberar</small>
           </button>
-          <button class="menu-button" type="button" data-screen="settings-screen">
-            <span class="menu-button__index">05</span><span>CONFIGURAÇÕES</span><span class="menu-button__arrow" aria-hidden="true">↗</span>
+          <button class="home-item" type="button" data-screen="database-screen" data-archive-button="enemies" disabled>
+            <span class="home-item__cursor" aria-hidden="true"></span>
+            <span class="home-item__label">Índice de inimigos</span>
+            <small class="home-item__hint menu-button__lock" data-open="Inimigos que você já derrotou" data-locked="Derrote um inimigo para liberar">Derrote um inimigo para liberar</small>
           </button>
-          <button class="menu-button" type="button" data-screen="credits-screen">
-            <span class="menu-button__index">06</span><span>CRÉDITOS</span><span class="menu-button__arrow" aria-hidden="true">↗</span>
+          <button class="home-item" type="button" data-screen="settings-screen">
+            <span class="home-item__cursor" aria-hidden="true"></span>
+            <span class="home-item__label">Configurações</span>
+            <small class="home-item__hint">Vídeo, interface e combate</small>
+          </button>
+          <button class="home-item" type="button" data-screen="credits-screen">
+            <span class="home-item__cursor" aria-hidden="true"></span>
+            <span class="home-item__label">Créditos</span>
+            <small class="home-item__hint">Quem fez o jogo</small>
           </button>
         </nav>
-        <p class="menu-hint"><span class="key-hint">↑</span> <span class="key-hint">↓</span> NAVEGAR <span class="hint-separator">/</span> <span class="key-hint">ENTER</span> CONFIRMAR</p>
+        <footer class="home__footer">
+          <p class="home__keys"><kbd>↑</kbd><kbd>↓</kbd> navegar <kbd>Enter</kbd> escolher</p>
+          <p class="home__version">Versão 0.1.0</p>
+        </footer>
+      </div>
+      <p class="home__caption" data-backdrop-caption></p>
+    </section>
+
+    <section class="screen sub-screen rules-screen" id="rules-screen" aria-labelledby="rules-title" hidden>
+      <div class="panel-content rules-panel">
+        <p class="eyebrow">MANUAL DE CAMPO</p>
+        <h2 class="screen-title" id="rules-title">COMO JOGAR</h2>
+        <p class="screen-description">Meteoros trazem criaturas para a arena. Sobreviva o máximo de waves que conseguir.</p>
+        <dl class="rules-list">
+          <div><dt>Objetivo</dt><dd>Cada wave termina quando você elimina a cota de inimigos mostrada no topo da tela. Depois vem uma pausa curta e a próxima wave, mais difícil.</dd></div>
+          <div><dt>Controles</dt><dd>Mova com <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> ou as setas. A arma atira sozinha no inimigo mais próximo. As habilidades do operador ficam em <kbd>Q</kbd> <kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd>. No celular, use o direcional e os botões na tela.</dd></div>
+          <div><dt>Experiência</dt><dd>Inimigos derrotados deixam orbes de experiência no chão. Passe perto para coletar. A cada nível, escolha um entre três aprimoramentos; se nenhum servir, sorteie outros. O jogo para enquanto você escolhe.</dd></div>
+          <div><dt>Chefes</dt><dd>A cada 5 waves surge um Colosso, mais forte a cada aparição. Derrotá-lo dá mais um sorteio de aprimoramentos.</dd></div>
+          <div><dt>Pontuação</dt><dd>Sua pontuação é a wave alcançada e o total de eliminações. Derrotar um tipo de inimigo pela primeira vez o registra no índice e pode liberar um novo operador.</dd></div>
+          <div><dt>Fim de jogo</dt><dd>A partida acaba quando sua vida chega a zero; no cooperativo, quando os dois operadores caem. Dá para recomeçar na hora, sem recarregar a página.</dd></div>
+        </dl>
+        <button class="back-button" type="button" data-screen="main-menu"><span aria-hidden="true">←</span> VOLTAR AO MENU</button>
       </div>
     </section>
 
@@ -419,10 +431,6 @@
       </div>
     </section>
 
-    <footer class="system-footer">
-      <span>STARFALL PROTOCOL <i>·</i> V. 0.1.0</span>
-      <span>STATUS: <strong>EM DESENVOLVIMENTO</strong></span>
-    </footer>
     <p class="sr-only" id="interface-announcer" aria-live="polite"></p>
   </main>
   <script type="module" src="./src/main.js"></script>

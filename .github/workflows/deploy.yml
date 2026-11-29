@@ -46,7 +46,9 @@ jobs:
           test -f src/ui/ScreenManager.js
           test -f src/ui/StartupScreen.js
           test -f src/ui/MainMenu.js
-          test -f src/ui/ParallaxBackground.js
+          test -f src/ui/MenuBackdrop.js
+          test -f src/ui/PixelLogo.js
+          test -f styles/home.css
           test -f styles/multiplayer.css
           test -f src/net/PeerLink.js
           test -f src/net/GuestGame.js

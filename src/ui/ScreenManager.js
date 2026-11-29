@@ -25,6 +25,8 @@ export class ScreenManager {
     }
 
     this.#currentScreen = screenId;
+    // O fundo animado e a sombra por cima dele mudam conforme a tela aberta.
+    document.body.dataset.screen = screenId;
     const heading = target.querySelector("h1, h2");
     heading?.setAttribute("tabindex", "-1");
     heading?.focus({ preventScroll: true });

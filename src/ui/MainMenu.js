@@ -238,11 +238,9 @@ export class MainMenu {
 
     if (menuButton) {
       menuButton.disabled = !hasEntries;
-      menuButton.title = hasEntries ? "" : (type === "weapons"
-        ? "Desbloqueie uma arma durante uma partida."
-        : "Derrote um inimigo para liberar o índice de inimigos.");
+      // A dica embaixo do item explica o que libera a seção (ou o que ela guarda).
       const lockLabel = menuButton.querySelector(".menu-button__lock");
-      if (lockLabel) lockLabel.textContent = hasEntries ? "" : "BLOQUEADO";
+      if (lockLabel) lockLabel.textContent = hasEntries ? lockLabel.dataset.open ?? "" : lockLabel.dataset.locked ?? "Bloqueado";
     }
 
     if (lockState) lockState.hidden = hasEntries;

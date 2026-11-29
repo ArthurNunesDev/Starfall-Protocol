@@ -77,10 +77,12 @@ Acesse `http://localhost:8000`.
 │   │   └── wire.js
 │   └── ui/
 │       ├── MainMenu.js
-│       ├── ParallaxBackground.js
+│       ├── MenuBackdrop.js
+│       ├── PixelLogo.js
 │       ├── ScreenManager.js
 │       └── StartupScreen.js
 └── styles/
+    ├── home.css
     ├── main.css
     ├── menu.css
     └── multiplayer.css
@@ -89,7 +91,7 @@ Acesse `http://localhost:8000`.
 ## Planejamento
 
 1. **Fundação:** estrutura, Canvas, loop principal e entrada do teclado.
-2. **Interface:** inicialização, menu principal, telas secundárias e cenário parallax.
+2. **Interface:** inicialização, menu principal com fundo animado, telas secundárias e tela "Como jogar".
 3. **Jogador:** movimentação, câmera follow, vida e colisões.
 4. **Combate:** armas automáticas, habilidades manuais e projéteis.
 5. **Hordas:** geração temporizada, inimigos e dificuldade progressiva.
@@ -108,10 +110,12 @@ Acesse `http://localhost:8000`.
 
 ## Fluxo atual
 
-- **Entrar:** abre a seleção de operadores antes da partida.
+- **Tela inicial:** logotipo em pixel art desenhado por código e, ao fundo, um dos mapas do jogo em "modo demonstração": a câmera passeia pelo cenário enquanto meteoros caem e explodem no chão. O mapa muda a cada visita ao menu, o fundo para durante a partida e fica parado com "reduzir movimento".
+- **Jogar:** abre a seleção de operadores antes da partida.
+- **Como jogar:** objetivo, controles, experiência, chefes, pontuação e fim de jogo.
 - **Personagens:** o operador inicial começa desbloqueado; a seleção é salva no perfil. O operador usa spritesheet pixel art com animações direcionais de idle e corrida; os quadros de combate, dano e morte ficam disponíveis para as próximas etapas.
 - **Arsenal:** fica bloqueado até que uma arma seja registrada como desbloqueada.
-- **Banco de dados:** fica bloqueado até que o jogador derrote e registre seu primeiro inimigo.
+- **Índice de inimigos:** fica bloqueado até que o jogador derrote e registre seu primeiro inimigo. Itens bloqueados mostram no menu o que fazer para liberá-los.
 - **Persistência:** perfil de progressão e sessão ativa usam registros separados no LocalStorage.
 
 ## Multijogador online
