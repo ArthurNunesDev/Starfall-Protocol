@@ -2,6 +2,7 @@ import { OPERATORS } from "../data/operators.js";
 import { MAPS } from "../data/maps.js";
 import { OperatorSheet } from "./OperatorSheet.js";
 import { pauseMenu } from "./PauseMenu.js";
+import { scoreboard } from "./Scoreboard.js";
 
 export class MainMenu {
   #screenManager;
@@ -27,6 +28,12 @@ export class MainMenu {
       if (document.visibilityState === "hidden" && !this.#onlineMatch && this.#game.isRunning && !this.#game.isPaused
         && this.#screenManager.currentScreen === "game-screen") this.#pauseGame();
     });
+    // Placar: dados do co-op (anfitrião ou convidado) ou da partida solo.
+    scoreboard.bind(() => (this.#onlineMatch ? this.#multiplayer.scoreboard : this.#game.scoreboard));
+    document.addEventListener("keyup", (event) => {
+      if (event.code === "Tab") scoreboard.close();
+    });
+    window.addEventListener("blur", () => scoreboard.close());
     pauseMenu.bind({
       resume: () => this.#resumeGame(),
       restart: () => this.#restartFromPause(),
@@ -63,6 +70,11 @@ export class MainMenu {
     }
 
     const actionButton = event.target.closest("[data-action]");
+    if (actionButton?.dataset.action === "scoreboard") {
+      scoreboard.toggle();
+      return;
+    }
+
     if (actionButton?.dataset.action === "pause-game") {
       if (pauseMenu.isOpen) this.#resumeGame();
       else this.#pauseGame();
@@ -181,6 +193,13 @@ export class MainMenu {
         });
         return;
       }
+    }
+
+    // Tab segurado na partida: placar (como no LoL). Não troca o foco da página.
+    if (event.code === "Tab" && this.#screenManager.currentScreen === "game-screen") {
+      event.preventDefault();
+      if (!event.repeat) scoreboard.open();
+      return;
     }
 
     // Esc ou P na partida: abre ou fecha a pausa.

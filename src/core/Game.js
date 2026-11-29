@@ -12,6 +12,7 @@ import { AugmentLoadout, LEVEL_HEALTH } from "./Augments.js";
 import { Enemy } from "./Enemy.js";
 import { augmentPicker } from "../ui/AugmentPicker.js";
 import { pauseMenu } from "../ui/PauseMenu.js";
+import { scoreboard } from "../ui/Scoreboard.js";
 import { WeaponSystem } from "./WeaponSystem.js";
 import { AbilitySystem } from "./AbilitySystem.js";
 import { SpecialistAbilitySystem } from "./SpecialistAbilitySystem.js";
@@ -68,9 +69,14 @@ export class Game {
   // Aprimoramentos do operador local (cada nível do esquadrão dá uma escolha).
   #augments = new AugmentLoadout("host");
   #pendingAugments = null;
+  #pendingScore = null;
   #paused = false;
   // Pausa pelo menu (Esc/P). No co-op vale para os dois operadores.
   #userPaused = false;
+  // Placar (Tab): abates, mortes e dano de cada operador.
+  #score = Game.#emptyScore();
+  #alive = { host: true, guest: true };
+  static #emptyScore() { return { host: { kills: 0, deaths: 0, damage: 0 }, guest: { kills: 0, deaths: 0, damage: 0 } }; }
   // Estruturas sólidas do mapa atual (null nos mapas sem colisão).
   #obstacles = null;
 
@@ -90,6 +96,7 @@ export class Game {
     // Roubo de vida: todo dano causado volta como cura para quem acertou.
     Enemy.onDamaged = (enemy, amount, owner) => {
       if (!this.#running || !(amount > 0)) return;
+      this.#score[owner === "guest" ? "guest" : "host"].damage += amount;
       if (owner === "guest") this.#remote?.augments.onDamageDealt(amount);
       else this.#augments.onDamageDealt(amount);
     };
@@ -125,6 +132,7 @@ export class Game {
     this.#elapsedTime = savedSession.elapsedTime;
     this.#pendingExperience = savedSession.experience ?? null;
     this.#pendingAugments = savedSession.augments ?? null;
+    this.#pendingScore = savedSession.score ?? null;
     this.#characterId = savedSession.characterId || "operator-01";
     this.#configureCharacter(this.#characterId);
     this.#pendingCamera = savedSession.camera;
@@ -148,6 +156,12 @@ export class Game {
     this.#augments = new AugmentLoadout("host", this.#characterId);
     if (this.#pendingAugments) this.#augments.restore(this.#pendingAugments, this.#player);
     this.#pendingAugments = null;
+    // Placar zerado (ou o da partida retomada).
+    this.#score = Game.#emptyScore();
+    const saved = this.#pendingScore;
+    if (saved) for (const key of ["kills", "deaths", "damage"]) if (Number.isFinite(saved[key])) this.#score.host[key] = saved[key];
+    this.#pendingScore = null;
+    this.#alive = { host: true, guest: true };
     this.#paused = false;
     this.#userPaused = false;
     pauseMenu.close();
@@ -260,6 +274,7 @@ export class Game {
   endSession({ keepSaved = false } = {}) {
     this.stop();
     pauseMenu.close();
+    scoreboard.close();
     this.#userPaused = false;
     this.#network = null;
     this.#remote = null;
@@ -272,6 +287,7 @@ export class Game {
     this.#pendingCamera = null;
     this.#pendingExperience = null;
     this.#pendingAugments = null;
+    this.#pendingScore = null;
     this.#augments = new AugmentLoadout("host");
     this.#paused = false;
     this.#characterId = "operator-01";
@@ -335,6 +351,12 @@ export class Game {
       ? [...(this.#abilities.worldEffects ?? []), ...(remote.abilities.worldEffects ?? [])]
       : this.#abilities.worldEffects ?? [];
     this.#enemies?.update(players, deltaTime, this.#world, this.#elapsedTime, worldEffects);
+    // Poções: o efeito vai para quem bebeu.
+    for (const pickup of this.#enemies?.takePotionPickups() ?? []) {
+      const loadout = pickup.player === this.#player ? this.#augments : remote?.augments;
+      loadout?.addBuff(pickup.id);
+    }
+    this.#trackDeaths();
     // Cada nível do esquadrão vale uma escolha de aprimoramento para cada operador.
     const levelUps = this.#enemies?.takeLevelUps() ?? 0;
     if (levelUps > 0) {
@@ -487,6 +509,7 @@ export class Game {
       n: ++this.#snapshotSequence,
       host: { pl: this.#player.netState, w: this.#weapons.netState, a: this.#abilities.netState, au: this.#augments.netState },
       guest: { pl: remote.player.netState, w: remote.weapons.netState, a: remote.abilities.netState, ep: remote.epoch, au: remote.augments.netState, of: remote.augments.offerWire },
+      sc: ["host", "guest"].map((who) => [this.#score[who].kills, this.#score[who].deaths, Math.round(this.#score[who].damage)]),
       pz: this.#paused || this.#userPaused,
       pp: this.#userPaused ? 1 : 0,
       // Só os inimigos perto do convidado (ou do anfitrião, se o convidado caiu e está assistindo).
@@ -494,7 +517,34 @@ export class Game {
     });
   }
 
+  // Conta uma morte cada vez que um operador cai (para o placar).
+  #trackDeaths() {
+    const entries = [["host", this.#player]];
+    if (this.#remote) entries.push(["guest", this.#remote.player]);
+    for (const [who, player] of entries) {
+      const alive = player.health > 0;
+      if (this.#alive[who] && !alive) this.#score[who].deaths += 1;
+      this.#alive[who] = alive;
+    }
+  }
+
+  // Placar do Tab: um registro por operador, com aprimoramentos e poções ativas.
+  get scoreboard() {
+    const entry = (who, player, augments, characterId, self) => ({
+      self, characterId, alive: player.health > 0, health: player.health, maxHealth: player.maxHealth,
+      kills: this.#score[who].kills, deaths: this.#score[who].deaths, damage: this.#score[who].damage,
+      augments: augments.summary, buffs: augments.buffs, rerolls: augments.rerolls,
+    });
+    const players = [entry("host", this.#player, this.#augments, this.#characterId, true)];
+    if (this.#remote) players.push(entry("guest", this.#remote.player, this.#remote.augments, this.#remote.characterId, false));
+    return {
+      mapName: this.#map.name, wave: this.#enemies?.wave ?? 1, elapsed: this.#elapsedTime,
+      level: this.#enemies?.level ?? 1, kills: this.#enemies?.kills ?? 0, players,
+    };
+  }
+
   #handleEnemyDefeated = (enemy) => {
+    if (!enemy.summoned) this.#score[enemy.lastHitBy === "guest" ? "guest" : "host"].kills += 1;
     this.#abilities.onEnemyDefeated(enemy, this.#enemies);
     this.#remote?.abilities.onEnemyDefeated(enemy, this.#enemies);
     // Efeitos de abate (cura, explosão) são de quem acertou por último.
@@ -589,6 +639,7 @@ export class Game {
       mapSizeId: this.#mapSize.id,
       experience: this.#enemies?.experienceSnapshot ?? null,
       augments: this.#augments.serialize(this.#player),
+      score: this.#score.host,
       player: this.#player,
       camera: this.#camera,
     });

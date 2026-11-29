@@ -4,6 +4,7 @@ import { seedFrom } from "./fx.js";
 import { drawCore, drawDropMarker, drawDropStreak, drawImpact, inView } from "./enemyDrops.js";
 import { WaveDirector, WAVE_PHASES, bossNumber, bossTitle, isBossWave, pickEnemyType, MAX_WAVES } from "./WaveDirector.js";
 import { HazardField } from "./hazards.js";
+import { POTION_LIFE, drawPotion, drawPotionBeam, randomPotion } from "./potions.js";
 import { BOSS_ROSTER, bossIndex, runSpecialSkills } from "./bosses.js";
 
 // Spawn pelo mapa inteiro: cada inimigo cai do céu num ponto sorteado.
@@ -37,6 +38,12 @@ const NET_RADIUS = 1500;
 const ELITE_FROM_WAVE = 3;
 const CORE_MAGNET = 170;
 const CORE_HEAL = 2;
+// Poções: raras (a primeira entre 35 e 60 s, depois a cada 55–95 s), no máximo
+// duas no mapa ao mesmo tempo.
+const POTION_FIRST = [35, 60];
+const POTION_EVERY = [55, 95];
+const POTION_MAX = 2;
+const POTION_PICKUP = 20;
 
 // Experiência para passar do nível atual: cresce 30% a cada nível, então cada
 // nível novo custa bem mais que o anterior (30, 46, 64, 84, 107… 312 no 10).
@@ -107,6 +114,11 @@ export class EnemyManager {
   // Golpes marcados no chão (chefes e elites) e o nome do golpe que o chefe está soltando.
   #hazards = new HazardField();
   #bossCast = null;
+  #potions = [];
+  #potionTimer = POTION_FIRST[0] + Math.random() * (POTION_FIRST[1] - POTION_FIRST[0]);
+  #potionPickups = [];
+  #potionsSpawned = 0;
+  #nextPotionId = 1;
   #pendingBonus = 0;
   #coresCollected = 0;
 
@@ -244,6 +256,7 @@ export class EnemyManager {
     }
     this.#separate(world);
     this.#hazards.update(deltaTime, players, (hazard) => this.#onHazardStrike(hazard));
+    this.#updatePotions(deltaTime, players, world);
     if (this.#bossCast) { this.#bossCast.timer -= deltaTime; if (this.#bossCast.timer <= 0) this.#bossCast = null; }
 
     for (const enemy of this.#enemies) {
@@ -491,6 +504,45 @@ export class EnemyManager {
     if (this.#impacts.length > 60) this.#impacts.shift();
   }
 
+  // Poções: nascem raramente num ponto livre do mapa; quem passa por cima bebe.
+  #updatePotions(deltaTime, players, world) {
+    this.#potionTimer -= deltaTime;
+    if (this.#potionTimer <= 0) {
+      this.#potionTimer = POTION_EVERY[0] + Math.random() * (POTION_EVERY[1] - POTION_EVERY[0]);
+      if (this.#potions.length < POTION_MAX) {
+        const point = this.#findDropPoint(players, world, "map");
+        this.#potions.push({ id: this.#nextPotionId++, x: point.x, y: point.y, life: POTION_LIFE, seed: Math.random() * 10 });
+        this.#potionsSpawned += 1;
+      }
+    }
+    for (const potion of this.#potions) {
+      potion.life -= deltaTime;
+      if (potion.life <= 0) continue;
+      const player = players.find((candidate) => candidate.health > 0
+        && Math.hypot(candidate.x - potion.x, candidate.y - potion.y) <= (candidate.radius ?? 15) + POTION_PICKUP);
+      if (!player) continue;
+      potion.life = 0;
+      this.#potionPickups.push({ player, id: randomPotion().id });
+      this.#addImpact(potion.x, potion.y, false);
+    }
+    this.#potions = this.#potions.filter((potion) => potion.life > 0);
+  }
+
+  // Quem bebeu o quê desde a última consulta (o Game aplica o efeito).
+  takePotionPickups() {
+    const list = this.#potionPickups;
+    this.#potionPickups = [];
+    return list;
+  }
+
+  get potions() { return this.#potions; }
+
+  // Coloca uma poção num ponto (usado nos testes e por eventos especiais).
+  spawnPotionAt(x, y) {
+    this.#potions.push({ id: this.#nextPotionId++, x, y, life: POTION_LIFE, seed: Math.random() * 10 });
+    this.#potionsSpawned += 1;
+  }
+
   // Inimigo extra pedido por um golpe do chefe (cai do céu perto dele).
   #queueDropAt(type, point, world) {
     const x = Math.max(EDGE, Math.min(world.width - EDGE, point.x));
@@ -650,6 +702,7 @@ export class EnemyManager {
   renderGroundLayer(ctx, view = null) {
     for (const orb of this.#xpOrbs) if (inView(view, orb.x, orb.y, 20)) this.#renderOrb(ctx, orb);
     for (const core of this.#cores) if (inView(view, core.x, core.y, 40)) drawCore(ctx, core);
+    for (const potion of this.#potions) if (inView(view, potion.x, potion.y, 40)) drawPotion(ctx, potion, performance.now() / 1000);
     const time = performance.now() / 1000;
     this.#hazards.renderGround(ctx, view, time);
     for (const drop of this.#drops) if (inView(view, drop.x, drop.y, 60)) drawDropMarker(ctx, drop, time);
@@ -659,6 +712,7 @@ export class EnemyManager {
     for (const projectile of this.#projectiles) this.#renderProjectile(ctx, projectile);
     for (const impact of this.#impacts) if (inView(view, impact.x, impact.y, 80)) drawImpact(ctx, impact);
     this.#hazards.renderAir(ctx, view);
+    for (const potion of this.#potions) if (inView(view, potion.x, potion.y - 80, 120)) drawPotionBeam(ctx, potion, performance.now() / 1000);
     // O rastro vem de cima e da direita: folga maior para não sumir na borda.
     for (const drop of this.#drops) if (inView(view, drop.x, drop.y - 150, 260)) drawDropStreak(ctx, drop);
   }
@@ -702,6 +756,8 @@ export class EnemyManager {
       d: this.#drops.filter((drop) => near(drop.x, drop.y)).map((drop) => [drop.id, Math.round(drop.x), Math.round(drop.y), Math.round(drop.timer * 100) / 100, Math.round(drop.duration * 100) / 100, drop.horde ? 1 : 0, drop.elite ? 1 : 0]),
       cr: this.#cores.map((core) => [Math.round(core.x), Math.round(core.y)]),
       hd: this.#hazards.netState,
+      po: this.#potions.map((potion) => [potion.id, Math.round(potion.x), Math.round(potion.y), Math.round(potion.life * 10) / 10]),
+      pn: this.#potionsSpawned,
       bc: this.#bossCast ? [this.#bossCast.name, Math.round(this.#bossCast.timer * 10) / 10] : null,
       cc: this.#coresCollected,
       hm: this.#hordeMarkers.map((marker) => [Math.round(marker.x), Math.round(marker.y), Math.round(marker.timer * 10) / 10]),
@@ -764,6 +820,11 @@ export class EnemyManager {
     }
     if (Number.isFinite(state.cc)) this.#coresCollected = state.cc;
     this.#hazards.applyNetState(state.hd);
+    if (Array.isArray(state.po)) {
+      const seeds = new Map(this.#potions.map((potion) => [potion.id, potion.seed]));
+      this.#potions = state.po.map(([id, x, y, life]) => ({ id, x: Number(x) || 0, y: Number(y) || 0, life: Number(life) || 0, seed: seeds.get(id) ?? Math.random() * 10 }));
+    }
+    if (Number.isFinite(state.pn)) this.#potionsSpawned = state.pn;
     this.#bossCast = Array.isArray(state.bc) ? { name: String(state.bc[0]), timer: Number(state.bc[1]) || 0 } : null;
     if (Array.isArray(state.hm)) {
       this.#hordeMarkers = state.hm.map(([x, y, timer]) => ({ x: Number(x) || 0, y: Number(y) || 0, timer: Math.max(0, Number(timer) || 0) }));
@@ -800,6 +861,7 @@ export class EnemyManager {
     for (const orb of this.#xpOrbs) orb.phase += deltaTime * 3;
     for (const core of this.#cores) core.phase += deltaTime * 3;
     this.#hazards.advanceNet(deltaTime);
+    for (const potion of this.#potions) potion.life = Math.max(0, potion.life - deltaTime);
     if (this.#bossCast) this.#bossCast.timer = Math.max(0, this.#bossCast.timer - deltaTime);
     for (const drop of this.#drops) {
       drop.timer -= deltaTime;
@@ -843,6 +905,7 @@ export class EnemyManager {
       maxWaves: MAX_WAVES,
       hordes: this.#hordes,
       hordeMarkers: this.#hordeMarkers,
+      potionsSpawned: this.#potionsSpawned,
     };
   }
 

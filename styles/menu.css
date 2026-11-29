@@ -79,6 +79,7 @@
 .game-topbar .eyebrow {margin-bottom:4px}
 .game-title {margin:0;color:#eaf8ff;font-family:"Barlow Condensed",sans-serif;font-size:clamp(1.5rem,3vw,2.1rem);letter-spacing:.12em}
 .game-title span {color:var(--color-cyan)}
+.game-topbar__actions {display:flex;gap:8px}
 .game-exit-button {padding:10px 14px;border:1px solid rgba(105,229,245,.28);background:rgba(7,16,31,.72);color:#a8bdcb;cursor:pointer;font-size:.65rem;letter-spacing:.13em}
 .game-exit-button:hover {border-color:var(--color-cyan);color:#eafaff}
 .game-exit-button span {padding-left:8px;color:var(--color-cyan);font-size:1rem}

@@ -5,6 +5,7 @@ import { observeGameFrame } from "../audio/gameSounds.js";
 import { AUGMENT_ICONS } from "./augmentIcons.js";
 import { RARITIES } from "./Augments.js";
 import { bossForWave } from "./bosses.js";
+import { POTION_DURATION, potionById, potionIconPath } from "./potions.js";
 import { settings } from "./Settings.js";
 import { WORLD } from "./World.js";
 import { createMapStructures, renderMapStructures } from "./MapStructures.js";
@@ -336,6 +337,12 @@ export class Renderer {
       ctx.fillStyle = "rgba(255, 110, 90, .55)";
       for (const drop of enemies?.drops ?? []) ctx.fillRect(Math.floor(x + drop.x * scaleX), Math.floor(y + drop.y * scaleY), 1, 1);
     }
+    // Poções: losango rosa piscando.
+    for (const potion of enemies?.potions ?? []) {
+      const px = x + potion.x * scaleX; const py = y + potion.y * scaleY;
+      ctx.fillStyle = Math.floor(time * 3) % 2 ? "#ff8ee0" : "#ffffff";
+      ctx.beginPath(); ctx.moveTo(px, py - 4); ctx.lineTo(px + 4, py); ctx.lineTo(px, py + 4); ctx.lineTo(px - 4, py); ctx.closePath(); ctx.fill();
+    }
     for (const marker of enemies?.hordeMarkers ?? []) {
       ctx.strokeStyle = `rgba(255, 176, 64, ${0.5 + 0.4 * Math.sin(time * 10)})`;
       ctx.beginPath(); ctx.arc(x + marker.x * scaleX, y + marker.y * scaleY, 5 + 2 * Math.sin(time * 10), 0, Math.PI * 2); ctx.stroke();
@@ -423,7 +430,9 @@ export class Renderer {
     ctx.shadowBlur = 4;
     ctx.textAlign = "left";
     if (experience) this.#renderExperience(experience, player);
-    if (augments?.picks.size) this.#renderAugmentIcons(augments.summary);
+    const iconRows = augments?.picks.size ? this.#renderAugmentIcons(augments.summary) : 0;
+    if (augments) this.#renderBuffs(augments, 64 + iconRows * 23 + (iconRows ? 6 : 0));
+    this.#renderPotionNotices(info, augments);
     const total = Math.max(0, Math.floor(elapsedTime));
     ctx.textAlign = "right";
     ctx.font = "700 11px Rajdhani, sans-serif";
@@ -625,6 +634,99 @@ export class Renderer {
       }
     });
     ctx.restore();
+    return Math.ceil(Math.min(summary.length, perRow * 2) / perRow);
+  }
+
+  // Poções ativas: ícone, nome, efeito, segundos e uma barra que vai esvaziando.
+  #renderBuffs(augments, y0) {
+    const buffs = augments.buffs ?? [];
+    if (!buffs.length) return;
+    const ctx = this.#context;
+    const width = 168; const height = 26; const x = 8;
+    ctx.save();
+    ctx.shadowBlur = 0;
+    buffs.forEach((buff, index) => {
+      const potion = potionById(buff.id);
+      if (!potion) return;
+      const y = y0 + index * (height + 4);
+      const ending = buff.remaining < 5 && Math.floor(performance.now() / 160) % 2 === 0;
+      ctx.fillStyle = "rgba(4, 10, 20, .86)";
+      ctx.fillRect(x, y, width, height);
+      ctx.strokeStyle = `rgba(${potion.rgb}, ${ending ? 0.4 : 0.9})`;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
+      ctx.fillStyle = `rgba(${potion.rgb}, .85)`;
+      ctx.fillRect(x + 1, y + height - 3, Math.round((width - 2) * Math.min(1, buff.remaining / POTION_DURATION)), 2);
+      const path = potionIconPath(potion.id);
+      if (path) {
+        ctx.save();
+        ctx.translate(x + 5, y + 4);
+        ctx.scale(17 / 24, 17 / 24);
+        ctx.strokeStyle = `rgb(${potion.rgb})`;
+        ctx.lineWidth = 2.2; ctx.lineJoin = "round"; ctx.lineCap = "round";
+        ctx.stroke(path);
+        ctx.restore();
+      }
+      ctx.textAlign = "left";
+      ctx.font = "700 10px Rajdhani, sans-serif";
+      ctx.fillStyle = `rgb(${potion.rgb})`;
+      ctx.fillText(potion.name, x + 27, y + 11);
+      ctx.font = "600 9px Rajdhani, sans-serif";
+      ctx.fillStyle = "#c9d6e2";
+      ctx.fillText(potion.text.length > 28 ? `${potion.text.slice(0, 27)}…` : potion.text, x + 27, y + 21);
+      ctx.textAlign = "right";
+      ctx.font = "700 11px Rajdhani, sans-serif";
+      ctx.fillStyle = "#f2f9ff";
+      ctx.fillText(`${Math.ceil(buff.remaining)}s`, x + width - 6, y + 15);
+    });
+    ctx.restore();
+  }
+
+  // Avisos das poções: uma nova apareceu no mapa, ou você acabou de beber uma.
+  #potionSpawnCount = 0;
+  #potionSpawnTimer = 0;
+  #buffCount = 0;
+  #buffBanner = null;
+  #renderPotionNotices(info, augments) {
+    const ctx = this.#context;
+    const now = performance.now() / 1000;
+    const spawned = info.potionsSpawned ?? 0;
+    if (spawned > this.#potionSpawnCount) this.#potionSpawnTimer = now + 3.2;
+    this.#potionSpawnCount = spawned;
+    const collected = augments?.buffsCollected ?? 0;
+    if (collected < this.#buffCount) this.#buffCount = collected;
+    if (collected > this.#buffCount && augments?.lastBuff) this.#buffBanner = { id: augments.lastBuff, until: now + 2.6 };
+    this.#buffCount = collected;
+    ctx.save();
+    ctx.textAlign = "center";
+    if (this.#potionSpawnTimer > now) {
+      ctx.font = "700 12px Rajdhani, sans-serif";
+      ctx.shadowColor = "rgba(3, 8, 16, .95)"; ctx.shadowBlur = 5;
+      ctx.fillStyle = Math.floor(now * 5) % 2 ? "#ff9ee6" : "#ffd6f4";
+      ctx.fillText("✦ UMA POÇÃO ESTELAR APARECEU NO MAPA ✦", this.#width / 2, (touchHud.active ? 44 : 10) + 44 + 34);
+    }
+    const banner = this.#buffBanner;
+    if (banner && banner.until > now) {
+      const potion = potionById(banner.id);
+      const left = banner.until - now;
+      const alpha = Math.min(1, left * 2, (2.6 - left) * 6);
+      const y = this.#height * 0.3;
+      ctx.globalAlpha = Math.max(0, alpha);
+      ctx.shadowColor = `rgb(${potion.rgb})`;
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = `rgb(${potion.rgb})`;
+      ctx.font = "700 34px Rajdhani, sans-serif";
+      ctx.fillText(potion.name, this.#width / 2, y);
+      ctx.shadowColor = "rgba(3, 8, 16, .95)";
+      ctx.shadowBlur = 6;
+      ctx.fillStyle = "#f2f9ff";
+      ctx.font = "700 14px Rajdhani, sans-serif";
+      ctx.fillText(`${potion.text.toLocaleUpperCase("pt-BR")} POR ${POTION_DURATION} s`, this.#width / 2, y + 24);
+    }
+    ctx.restore();
+    // Poção fora da tela: seta rosa na borda.
+    const camera = this.#lastCamera;
+    if (camera) for (const potion of this.#lastEnemies?.potions ?? []) this.#renderOffscreenArrow(potion, camera, "#ff8ee0", { size: 0.85 });
   }
 
   // Painel fixo no alto, ao centro: número da wave e quanto falta para terminá-la.

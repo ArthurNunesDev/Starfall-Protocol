@@ -58,6 +58,9 @@ jobs:
           test -f src/core/hazards.js
           test -f src/core/bosses.js
           test -f src/ui/PauseMenu.js
+          test -f src/ui/Scoreboard.js
+          test -f src/core/potions.js
+          test -f styles/scoreboard.css
           test -f styles/pause.css
           test -f src/audio/AudioEngine.js
           test -f src/audio/MusicPlayer.js

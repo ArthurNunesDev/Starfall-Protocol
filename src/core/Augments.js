@@ -1,4 +1,5 @@
 import { MAX_HEALTH } from "./Player.js";
+import { POTION_DURATION, potionById } from "./potions.js";
 import { bolt, brackets, glow, ring, sparks, additive, rgba, seedFrom, TAU, easeOut } from "./fx.js";
 import { MAX_WEAPON_LEVEL, nextEvolution } from "./WeaponEvolution.js";
 import { Pet, PET_KINDS, renderPetEffect } from "./Pets.js";
@@ -352,6 +353,10 @@ export class AugmentLoadout {
   #grownHealth = 0;
   #sinceHurt = 0;
   #reserveCooldown = 0;
+  // Poções: efeitos temporários (id → segundos restantes) e quantas já bebeu.
+  #buffs = new Map();
+  buffsCollected = 0;
+  lastBuff = null;
   #lastWave = 0;
   #enemyManager = null;
   #player = null;
@@ -431,6 +436,26 @@ export class AugmentLoadout {
   // ---------- Escolha ----------
 
   addLevels(count) { this.pending += Math.max(0, count); }
+  // ---------- Poções (efeitos de 30 s) ----------
+  addBuff(id, duration = POTION_DURATION) {
+    if (!potionById(id)) return;
+    this.#buffs.set(id, Math.max(this.#buffs.get(id) ?? 0, duration));
+    this.buffsCollected += 1;
+    this.lastBuff = id;
+  }
+
+  get buffs() { return [...this.#buffs].map(([id, remaining]) => ({ id, remaining })); }
+  #buffed(id) { return (this.#buffs.get(id) ?? 0) > 0; }
+  // Multiplicador de dano das poções (Fúria).
+  get #buffDamage() { return this.#buffed("furia") ? 2 : 1; }
+
+  #ageBuffs(deltaTime) {
+    for (const [id, remaining] of this.#buffs) {
+      if (remaining - deltaTime <= 0) this.#buffs.delete(id);
+      else this.#buffs.set(id, remaining - deltaTime);
+    }
+  }
+
   // Escolha extra: Núcleo Estelar (mais chance de cartas raras) ou chefe
   // derrotado (uma carta Prismática garantida).
   addBonus(count, kind = "core") {
@@ -552,15 +577,15 @@ export class AugmentLoadout {
     const base = MAX_HEALTH + LEVEL_HEALTH * (this.#level - 1) + stats.maxHealth + this.#grownHealth;
     player.maxHealth = Math.round(base * (1 + stats.healthPct));
     if (player.health > player.maxHealth) player.health = player.maxHealth;
-    player.speedMultiplier = stats.speed * (this.#adrenalineTimer > 0 ? 1.2 : 1);
-    player.damageTakenMultiplier = 1 - Math.min(0.6, stats.armor);
-    player.xpGain = stats.xp;
-    player.magnetMultiplier = stats.magnet;
+    player.speedMultiplier = stats.speed * (this.#adrenalineTimer > 0 ? 1.2 : 1) * (this.#buffed("pressa") ? 1.4 : 1);
+    player.damageTakenMultiplier = (1 - Math.min(0.6, stats.armor)) * (this.#buffed("blindagem") ? 0.5 : 1);
+    player.xpGain = stats.xp * (this.#buffed("sabedoria") ? 1.5 : 1) * (this.#buffed("gravidade") ? 1.25 : 1);
+    player.magnetMultiplier = stats.magnet * (this.#buffed("gravidade") ? 4 : 1);
     player.orbHeal = stats.orbHeal;
     player.onHurt = (amount, shieldBroken) => this.#onHurt(amount, shieldBroken);
     if (abilities) {
-      abilities.cooldownRate = stats.cooldownRate;
-      abilities.damageMultiplier = stats.abilityDamage * stats.allDamage;
+      abilities.cooldownRate = stats.cooldownRate * (this.#buffed("foco") ? 2 : 1);
+      abilities.damageMultiplier = stats.abilityDamage * stats.allDamage * this.#buffDamage;
     }
   }
 
@@ -572,12 +597,12 @@ export class AugmentLoadout {
     const moving = player.moving && stats.moveFireRate > 0 ? 1 + stats.moveFireRate : 1;
     return {
       ...base,
-      damage: (base.damage ?? 1) * stats.weaponDamage * berserk * stats.allDamage,
-      fireRate: (base.fireRate ?? 1) * stats.fireRate * rush * moving * (1 + this.#frenzy),
+      damage: (base.damage ?? 1) * stats.weaponDamage * berserk * stats.allDamage * this.#buffDamage,
+      fireRate: (base.fireRate ?? 1) * stats.fireRate * rush * moving * (1 + this.#frenzy) * (this.#buffed("pressa") ? 1.3 : 1),
       multishot: stats.multishot,
       multishotDamage: MULTISHOT_DAMAGE,
       range: stats.range,
-      critChance: stats.crit,
+      critChance: stats.crit + (this.#buffed("aguia") ? 0.4 : 0),
       critMultiplier: stats.critMultiplier,
       execute: stats.execute,
       giant: stats.giant,
@@ -767,7 +792,7 @@ export class AugmentLoadout {
   #hurt(enemy, amount, fire = false) {
     if (!enemy || enemy.dead || enemy.removed || enemy.isAlly || !(amount > 0)) return;
     const stats = this.stats;
-    enemy.takeDamage(amount * stats.allDamage * (fire ? stats.fireDamage : 1), { owner: this.owner });
+    enemy.takeDamage(amount * stats.allDamage * this.#buffDamage * (fire ? stats.fireDamage : 1), { owner: this.owner });
   }
 
   // ---------- Efeitos automáticos (anfitrião) ----------
@@ -776,6 +801,7 @@ export class AugmentLoadout {
     this.#player = player;
     this.#enemyManager = enemyManager;
     this.#age(deltaTime);
+    this.#ageBuffs(deltaTime);
     this.#orbitAngle = (this.#orbitAngle + ORBIT_SPEED * deltaTime) % TAU;
     this.#healBudget = Math.min(HEAL_PER_SECOND_CAP, this.#healBudget + HEAL_PER_SECOND_CAP * deltaTime);
     this.#shockwaveCooldown = Math.max(0, this.#shockwaveCooldown - deltaTime);
@@ -1065,6 +1091,8 @@ export class AugmentLoadout {
     this.#player = player;
     this.#enemyManager = enemyManager;
     if (stats.killHeal > 0 && player?.health > 0) this.#heal(stats.killHeal);
+    // Poção Sede de Sangue: abate cura 4% da vida máxima.
+    if (this.#buffed("sede") && player?.health > 0) this.#heal(player.maxHealth * 0.04);
     // Hipertrofia Estelar: vida máxima cresce a cada abate.
     if (stats.killGrowth > 0 && this.#grownHealth < GROWTH_CAP) {
       this.#grownHealth = Math.min(GROWTH_CAP, this.#grownHealth + stats.killGrowth);
@@ -1325,6 +1353,8 @@ export class AugmentLoadout {
       e: this.effects.map((effect) => [effect.kind, Math.round(effect.x), Math.round(effect.y), Math.round(effect.x2 * 100) / 100, Math.round(effect.y2 * 100) / 100, Math.round(effect.radius), Math.round(effect.age * 100) / 100, effect.duration, effect.seed, effect.rgb]),
       pt: this.pets.map((pet) => pet.netState),
       nv: this.novaCount,
+      bf: [...this.#buffs].map(([id, remaining]) => [id, Math.round(remaining * 10) / 10]),
+      bc: this.buffsCollected,
     };
   }
 
@@ -1336,6 +1366,12 @@ export class AugmentLoadout {
     }
     if (Number.isFinite(state.a)) this.#orbitAngle = state.a;
     if (Number.isFinite(state.nv)) this.novaCount = state.nv;
+    if (Array.isArray(state.bf)) this.#buffs = new Map(state.bf.filter(([id, remaining]) => potionById(id) && remaining > 0));
+    if (Number.isFinite(state.bc) && state.bc !== this.buffsCollected) {
+      this.buffsCollected = state.bc;
+      // A poção mais nova é a que tem mais tempo sobrando.
+      this.lastBuff = [...this.#buffs].sort((a, b) => b[1] - a[1])[0]?.[0] ?? this.lastBuff;
+    }
     if (Array.isArray(state.e)) {
       this.effects = state.e.map(([kind, x, y, x2, y2, radius, age, duration, seed, rgb]) => ({
         kind: typeof kind === "string" ? kind : "boom", x, y, x2, y2, radius, age: Number(age) || 0, duration: Number(duration) || 0.3, seed, rgb: typeof rgb === "string" ? rgb : "255,255,255",
@@ -1352,6 +1388,7 @@ export class AugmentLoadout {
 
   advanceNet(deltaTime) {
     this.#age(deltaTime);
+    this.#ageBuffs(deltaTime);
     this.#orbitAngle = (this.#orbitAngle + ORBIT_SPEED * deltaTime) % TAU;
     for (const pet of this.pets) pet.advanceNet(deltaTime);
   }

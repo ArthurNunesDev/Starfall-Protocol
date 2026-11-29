@@ -46,6 +46,7 @@ body.touch-mode .game-viewport { height: auto; flex: 1 1 auto; min-height: 0; bo
 /* Sair e tela cheia viram botões pequenos no alto, ao centro, longe do HUD. */
 body.touch-mode .game-topbar { position: absolute; z-index: 25; top: 8px; left: 50%; width: auto; transform: translateX(calc(-100% - 4px)); }
 body.touch-mode .game-exit-button { padding: 7px 10px; font-size: .55rem; }
+body.touch-mode .game-topbar__actions { gap: 6px; }
 body.touch-mode .game-fullscreen-button { top: 8px; right: auto; left: calc(50% + 4px); padding: 7px 10px; font-size: .55rem; }
 @media (orientation: portrait) {
   body.touch-mode .touch-rotate { top: 120px; }

@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="./styles/touch.css">
   <link rel="stylesheet" href="./styles/augments.css">
   <link rel="stylesheet" href="./styles/pause.css">
+  <link rel="stylesheet" href="./styles/scoreboard.css">
   <link rel="stylesheet" href="./styles/home.css">
   <link rel="stylesheet" href="./styles/flow.css">
 </head>
@@ -106,7 +107,8 @@
         <dl class="rules-list">
           <div><dt>Objetivo</dt><dd>Cada wave termina quando você elimina a cota de inimigos mostrada no topo da tela. Depois vem uma pausa curta e a próxima wave, com cada vez mais inimigos. Se o tempo da wave acabar, ela avança mesmo assim e quem sobrou continua na arena.</dd></div>
           <div><dt>Quedas e hordas</dt><dd>Os inimigos caem do céu em qualquer ponto do mapa, muitos de uma vez no começo de cada wave. Uma marca vermelha no chão mostra onde cada um vai cair. Hordas caem juntas com marcas âmbar, um aviso no topo da tela e setas na borda apontando para elas.</dd></div>
-          <div><dt>Controles</dt><dd>Mova com <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> ou as setas. A arma mira e atira sozinha no inimigo mais próximo (nas configurações dá para trocar por mira com o mouse). As habilidades do operador ficam em <kbd>Q</kbd> <kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd>. <kbd>Esc</kbd> ou <kbd>P</kbd> pausam a partida. No celular, use o direcional, os botões na tela e PAUSAR no alto.</dd></div>
+          <div><dt>Controles</dt><dd>Mova com <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> ou as setas. A arma mira e atira sozinha no inimigo mais próximo (nas configurações dá para trocar por mira com o mouse). As habilidades do operador ficam em <kbd>Q</kbd> <kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd>. <kbd>Esc</kbd> ou <kbd>P</kbd> pausam a partida e, segurando <kbd>Tab</kbd>, aparece o placar. No celular, use o direcional, os botões na tela e PAUSAR no alto.</dd></div>
+          <div><dt>Poções e placar</dt><dd>De vez em quando uma Poção Estelar aparece em algum ponto do mapa (siga o facho de luz, a seta rosa ou o minimapa). Passe por cima para beber: ela dá um efeito aleatório por 30 s, como 2× dano ou 1,5× experiência. Segure <kbd>Tab</kbd> para ver o placar com abates, mortes, dano, aprimoramentos e poções de cada operador.</dd></div>
           <div><dt>Pausa e continuar</dt><dd>Na pausa dá para continuar, reiniciar ou voltar ao menu. Ao voltar ao menu (ou fechar a página), a partida fica salva e aparece em <strong>Continuar</strong> no menu principal. No cooperativo a pausa vale para os dois.</dd></div>
           <div><dt>Experiência</dt><dd>Inimigos derrotados deixam orbes de experiência no chão. Passe perto para coletar. A cada nível você ganha +10 de vida máxima e escolhe um entre três aprimoramentos; se nenhum servir, sorteie outros. O jogo para enquanto você escolhe. Cada nível pede mais experiência que o anterior. Cartas Ouro e Prismáticas são raras; a Estelar, a mais forte, é raríssima.</dd></div>
           <div><dt>Chefes</dt><dd>A cada 5 waves surge um chefe diferente, cada um com nome e golpes próprios. Antes de cada golpe especial a área aparece marcada no chão: saia dela antes que encha. Derrotar um chefe dá uma escolha extra com carta Prismática garantida.</dd></div>
@@ -474,7 +476,10 @@
     <section class="screen game-screen" id="game-screen" aria-labelledby="game-title" hidden>
       <div class="game-topbar">
         <div><p class="eyebrow">PROTOCOLO // ÁREA DE TESTE</p><h2 class="game-title" id="game-title">ZONA DE OPERAÇÃO <span>01</span></h2></div>
-        <button class="game-exit-button" type="button" data-action="pause-game" aria-label="Pausar a partida">PAUSAR <span aria-hidden="true">❚❚</span></button>
+        <nav class="game-topbar__actions" aria-label="Partida">
+          <button class="game-exit-button" type="button" data-action="scoreboard" aria-label="Mostrar o placar (segure Tab)">PLACAR <span aria-hidden="true">≡</span></button>
+          <button class="game-exit-button" type="button" data-action="pause-game" aria-label="Pausar a partida">PAUSAR <span aria-hidden="true">❚❚</span></button>
+        </nav>
       </div>
       <div class="game-viewport">
         <canvas id="game-canvas" aria-label="Arena de combate. Use W, A, S, D ou as setas para movimentar. Use WASD para mover e Q, Z, X, C e V para as habilidades do operador selecionado."></canvas>

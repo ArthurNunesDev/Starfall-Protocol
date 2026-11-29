@@ -28,6 +28,7 @@ const SELF_CORRECTION_DISTANCE = 220;
 function createSlot(characterId, spriteAssets) {
   const operator = OPERATORS.find((entry) => entry.id === characterId) ?? OPERATORS[0];
   return {
+    characterId: operator.id,
     player: new Player(0, 0, spriteAssets, operator),
     weapons: new WeaponSystem({ operatorId: operator.id }),
     abilities: operator.id === "operator-01" ? new AbilitySystem() : new SpecialistAbilitySystem(operator.id),
@@ -63,6 +64,8 @@ export class GuestGame {
   #paused = false;
   // Pausa pelo menu (de qualquer um dos dois); o anfitrião avisa no snapshot.
   #menuPaused = false;
+  // Placar vindo do anfitrião: [abates, mortes, dano] do anfitrião e do convidado.
+  #score = [[0, 0, 0], [0, 0, 0]];
 
   constructor(canvas) {
     this.#canvas = canvas;
@@ -107,6 +110,21 @@ export class GuestGame {
   }
 
   get isPaused() { return this.#menuPaused; }
+
+  // Placar do Tab: você primeiro, depois o anfitrião.
+  get scoreboard() {
+    if (!this.#self || !this.#ally) return null;
+    const entry = (slot, score, self) => ({
+      self, characterId: slot.characterId, alive: slot.player.health > 0, health: slot.player.health, maxHealth: slot.player.maxHealth,
+      kills: score?.[0] ?? 0, deaths: score?.[1] ?? 0, damage: score?.[2] ?? 0,
+      augments: slot.augments.summary, buffs: slot.augments.buffs, rerolls: slot.augments.rerolls,
+    });
+    const enemies = this.#enemies;
+    return {
+      mapName: this.#map?.name ?? "", wave: enemies?.wave ?? 1, elapsed: enemies?.elapsed ?? 0, level: enemies?.level ?? 1, kills: enemies?.kills ?? 0,
+      players: [entry(this.#self, this.#score[1], true), entry(this.#ally, this.#score[0], false)],
+    };
+  }
   get pauseSummary() {
     const enemies = this.#enemies;
     return { wave: enemies?.wave ?? 1, kills: enemies?.kills ?? 0, elapsed: enemies?.elapsed ?? 0, level: enemies?.level ?? 1 };
@@ -220,6 +238,7 @@ export class GuestGame {
     const ally = this.#ally.player;
     const own = snapshot.guest;
     const host = snapshot.host;
+    if (Array.isArray(snapshot.sc)) this.#score = snapshot.sc;
     if (own?.pl) {
       // Época diferente = o anfitrião moveu este operador (habilidade, reviver, início).
       const forced = own.ep !== this.#epoch;

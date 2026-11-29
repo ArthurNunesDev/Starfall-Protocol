@@ -135,6 +135,20 @@ Acesse `http://localhost:8000`.
 - **Índice de inimigos:** fica bloqueado até que o jogador derrote e registre seu primeiro inimigo. Itens bloqueados mostram no menu o que fazer para liberá-los.
 - **Persistência:** perfil de progressão e sessão ativa usam registros separados no LocalStorage.
 - **Pausa (`src/ui/PauseMenu.js`):** **Esc**, **P** ou o botão PAUSAR (também dentro da arena em tela cheia e no celular) param a partida e abrem o menu de pausa com wave, eliminações, tempo e nível, e as opções **Continuar**, **Reiniciar** (pede um segundo clique para confirmar) e **Voltar ao menu**. A música fica mais baixa enquanto está pausado. Trocar de aba no solo pausa sozinho. No co-op a pausa vale para os dois: qualquer um pausa e qualquer um continua.
+- **Placar (segure Tab, como no LoL; ou o botão PLACAR):** um painel com mapa, wave, tempo e nível e uma linha por operador (no co-op, os dois): retrato, nome, VOCÊ/ALIADO/CAÍDO, vida, abates, mortes, dano causado, todos os aprimoramentos (ícone na cor da raridade, com o nível) e as poções ativas com os segundos que faltam. O anfitrião conta abates e dano de quem acertou por último e manda o placar ao convidado junto com o estado do jogo. Na partida salva, o placar continua de onde parou.
+- **Poções Estelares (`src/core/potions.js`):** raras: a primeira aparece entre 35 e 60 s e as próximas a cada 55–95 s, num ponto livre qualquer do mapa, no máximo duas de cada vez, e somem depois de 45 s (piscam nos últimos 8). O frasco muda de cor e solta um facho de luz; ao aparecer toca um carrilhão, surge "UMA POÇÃO ESTELAR APARECEU NO MAPA", um losango rosa no minimapa e uma seta rosa na borda da tela. Quem passa por cima bebe e recebe um efeito sorteado por 30 s, mostrado em letras grandes e numa lista no canto superior esquerdo com uma barra que esvazia:
+
+| Poção | Efeito por 30 s |
+| --- | --- |
+| Fúria | 2× dano (arma, habilidades e aprimoramentos) |
+| Sabedoria | 1,5× experiência |
+| Pressa | +40% de velocidade e +30% de cadência |
+| Blindagem | Recebe 50% menos dano |
+| Sede de Sangue | Cada abate cura 4% da vida |
+| Foco | Habilidades recarregam 2× mais rápido |
+| Olho de Águia | +40% de chance de crítico |
+| Gravidade | Ímã 4× maior e +25% de experiência |
+
 - **Continuar:** voltar ao menu pela pausa (ou fechar a página) deixa a partida salva. O menu principal mostra **Continuar** no topo, com a wave, o mapa, o operador e o tempo, e retoma do começo dessa wave com os mesmos aprimoramentos. Ao abrir o jogo, a partida salva não começa sozinha: ela espera no menu. Começar uma partida nova substitui a salva.
 
 ## Multijogador online

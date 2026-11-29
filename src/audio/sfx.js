@@ -107,6 +107,13 @@ const RECIPES = {
     tone("pulse50", 110, 0.14, 0.09 * v, { endFreq: 70, delay: 0.5 });
     tone("pulse50", 110, 0.14, 0.09 * v, { endFreq: 70, delay: 0.68 });
   },
+  // Poção apareceu no mapa: carrilhão curto e brilhante.
+  potionSpawn: (v) => { arpeggio("triangle", [1047, 1319, 1568, 2093], 0.07, 0.06 * v, { vibrato: 8 }); },
+  // Beber a poção: gole borbulhante e um acorde subindo.
+  potion: (v) => {
+    for (let i = 0; i < 3; i += 1) tone("sine", 320 + i * 90, 0.07, 0.07 * v, { endFreq: 620 + i * 120, delay: i * 0.07 });
+    arpeggio("pulse25", [659, 880, 1047, 1319, 1760], 0.05, 0.05 * v, { delay: 0.2 });
+  },
   // Poder estelar (aprimoramentos Estelares e Supernova): acorde brilhante.
   supernova: (v) => {
     tone("noise", 300, 0.6, 0.1 * v, { endFreq: 60, filter: "lowpass", filterFrequency: 1800, decay: 0.3, sustain: 0.4, release: 0.3 });
@@ -118,7 +125,7 @@ const RECIPES = {
 const MIN_GAP = {
   hover: 0.04, tick: 0.05, hit: 0.035, kill: 0.045, xp: 0.03, shieldHit: 0.06, hurt: 0.1,
   "shot-operator-01": 0.045, "shot-operator-02": 0.06, "shot-operator-03": 0.06, "shot-operator-04": 0.05,
-  ready: 0.08, deny: 0.08, horde: 0.8, supernova: 0.3,
+  ready: 0.08, deny: 0.08, horde: 0.8, supernova: 0.3, potionSpawn: 1, potion: 0.3,
 };
 
 class SoundEffects {

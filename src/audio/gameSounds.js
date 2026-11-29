@@ -25,6 +25,8 @@ function snapshot({ player, enemies, weapons, allies = [], waveInfo, experience,
     phase: waveInfo?.phase ?? null,
     hordes: waveInfo?.hordes ?? 0,
     novas: augments?.novaCount ?? 0,
+    potions: waveInfo?.potionsSpawned ?? 0,
+    drinks: augments?.buffsCollected ?? 0,
     boss: Boolean(waveInfo?.boss) || Boolean(enemies?.targets?.some?.((enemy) => enemy.type === "boss")),
   };
 }
@@ -60,6 +62,8 @@ export function observeGameFrame(frame) {
 
   if (current.hordes > before.hordes) sfx.play("horde");
   if (current.novas > before.novas) sfx.play("supernova");
+  if (current.potions > before.potions) sfx.play("potionSpawn");
+  if (current.drinks > before.drinks) sfx.play("potion");
 
   if (current.phase !== before.phase || current.wave !== before.wave) {
     if (current.phase === "combat" && current.boss) sfx.play("bossAlarm");

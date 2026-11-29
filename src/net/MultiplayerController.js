@@ -124,6 +124,7 @@ export class MultiplayerController {
   }
 
   get inMatch() { return this.#inMatch; }
+  get scoreboard() { return this.#role === "host" ? this.#game.scoreboard : this.#guestGame.scoreboard; }
   get pauseSummary() { return this.#role === "host" ? this.#game.pauseSummary : this.#guestGame.pauseSummary; }
 
   requestRestart() {

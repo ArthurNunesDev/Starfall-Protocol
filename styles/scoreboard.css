@@ -1,0 +1,85 @@
+/* Placar (segure Tab): painel por cima da arena, sem bloquear o jogo. */
+.scoreboard {
+  position: absolute; inset: 0; z-index: 11; display: grid; place-items: start center; padding: 72px 16px 16px;
+  pointer-events: none; animation: scoreboard-in .14s ease-out both;
+}
+.scoreboard[hidden] { display: none; }
+.scoreboard__panel {
+  position: relative; width: min(880px, 100%); border: 1px solid rgba(105, 229, 245, .38);
+  background: rgba(4, 10, 20, .97); box-shadow: 0 18px 50px rgba(0, 0, 0, .45);
+  pointer-events: auto;
+}
+.scoreboard__panel::before, .scoreboard__panel::after { position: absolute; width: 14px; height: 14px; content: ""; border: 2px solid var(--color-cyan, #69e5f5); }
+.scoreboard__panel::before { top: -2px; left: -2px; border-right: 0; border-bottom: 0; }
+.scoreboard__panel::after { right: -2px; bottom: -2px; border-left: 0; border-top: 0; }
+
+.scoreboard__header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px 12px; border-bottom: 1px solid rgba(105, 229, 245, .18); }
+.scoreboard__title { margin: 0; color: #f0f8ff; font-family: "Barlow Condensed", sans-serif; font-size: 1.6rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+.scoreboard__meta { display: flex; gap: 22px; margin: 0; }
+.scoreboard__meta-item { display: grid; gap: 1px; text-align: right; }
+.scoreboard__meta-item dt { color: #7f93a6; font-size: .6rem; font-weight: 600; }
+.scoreboard__meta-item dd { margin: 0; color: #e8f6ff; font-family: "Rajdhani", sans-serif; font-size: 1.05rem; font-weight: 700; line-height: 1; }
+
+.scoreboard__table { display: grid; }
+.scoreboard__row {
+  display: grid; grid-template-columns: minmax(220px, 1.25fr) 64px 64px 84px minmax(0, 2.2fr); align-items: center; gap: 0 12px;
+  padding: 10px 18px; border-bottom: 1px solid rgba(160, 190, 215, .1);
+}
+.scoreboard__row--head { padding-top: 8px; padding-bottom: 6px; color: #7f93a6; font-size: .62rem; font-weight: 600; }
+.scoreboard__row--head .scoreboard__cell:nth-child(n+2):nth-child(-n+4) { text-align: center; }
+/* Você em ciano, o aliado em âmbar (as mesmas cores das etiquetas na arena). */
+.scoreboard__row.is-self { box-shadow: inset 3px 0 0 #4fe6ff; background: linear-gradient(90deg, rgba(79, 230, 255, .08), transparent 40%); }
+.scoreboard__row.is-ally { box-shadow: inset 3px 0 0 #ffcf7a; background: linear-gradient(90deg, rgba(255, 207, 122, .07), transparent 40%); }
+.scoreboard__row.is-down { opacity: .62; }
+
+.scoreboard__who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.scoreboard__sprite.op-sprite--bust { --s: 1.125; width: 48px; height: 48px; background-position: -12px -297px; border: 1px solid rgba(160, 190, 215, .2); background-color: rgba(10, 22, 38, .8); }
+.scoreboard__name { display: grid; gap: 4px; min-width: 0; }
+.scoreboard__name strong { overflow: hidden; color: #f2f9ff; font-family: "Barlow Condensed", sans-serif; font-size: 1.15rem; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.scoreboard__tag { margin-left: 4px; padding: 1px 5px; border: 1px solid currentColor; font-family: "Rajdhani", sans-serif; font-size: .58rem; font-weight: 700; letter-spacing: .08em; vertical-align: 2px; }
+.is-self .scoreboard__tag { color: #4fe6ff; }
+.is-ally .scoreboard__tag { color: #ffcf7a; }
+.is-down .scoreboard__tag { color: #ff6b74; }
+.scoreboard__name small { color: #8ea3b6; font-size: .66rem; }
+.scoreboard__vitals { display: flex; align-items: center; gap: 8px; color: #c9d6e2; font-family: "Rajdhani", sans-serif; font-size: .7rem; font-weight: 700; }
+.scoreboard__health { position: relative; display: block; flex: 0 1 130px; height: 5px; background: rgba(6, 10, 22, .95); outline: 1px solid rgba(232, 247, 255, .14); }
+.scoreboard__health::after { position: absolute; inset: 0 auto 0 0; width: calc(var(--hp) * 100%); content: ""; background: #5fe0b6; }
+
+.scoreboard__number { color: #e8f6ff; font-family: "Rajdhani", sans-serif; font-size: 1.25rem; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.scoreboard__number.is-kills { color: #9af3ff; }
+.scoreboard__number.is-deaths { color: #ff8a92; }
+
+.scoreboard__loadout { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.scoreboard__chip {
+  position: relative; display: grid; place-items: center; width: 26px; height: 26px;
+  border: 1px solid rgba(var(--rgb), .7); background: rgba(var(--rgb), .12);
+}
+.scoreboard__chip svg { width: 16px; height: 16px; fill: none; stroke: rgb(var(--rgb)); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.scoreboard__chip b { position: absolute; right: -3px; bottom: -4px; min-width: 11px; padding: 0 2px; background: #06101c; color: #f2f9ff; font-size: .55rem; line-height: 11px; text-align: center; }
+.scoreboard__buff {
+  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px 0 5px;
+  border: 1px solid rgba(var(--rgb), .85); background: rgba(var(--rgb), .18); color: rgb(var(--rgb));
+  font-family: "Rajdhani", sans-serif; font-size: .7rem; font-weight: 700;
+}
+.scoreboard__buff svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.scoreboard__empty { color: #6f8294; font-size: .7rem; }
+
+.scoreboard__footer { display: flex; justify-content: space-between; gap: 12px; padding: 10px 18px 12px; color: #8fa6b8; font-size: .72rem; }
+.scoreboard__hint { color: #6f8294; }
+body.touch-mode .scoreboard__hint { display: none; }
+
+@keyframes scoreboard-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+body.reduce-motion .scoreboard { animation: none; }
+
+/* Telas estreitas: aprimoramentos descem para uma linha própria. */
+@media (max-width: 720px) {
+  .scoreboard { padding-top: 56px; }
+  .scoreboard__meta { gap: 12px; }
+  .scoreboard__row { grid-template-columns: minmax(0, 1fr) 48px 48px 64px; padding: 8px 12px; }
+  .scoreboard__row--head .scoreboard__cell:last-child { display: none; }
+  .scoreboard__loadout { grid-column: 1 / -1; padding-top: 6px; }
+}
+@media (max-height: 460px) {
+  .scoreboard { padding-top: 48px; }
+  .scoreboard__panel { max-height: calc(100% - 8px); overflow-y: auto; }
+}
