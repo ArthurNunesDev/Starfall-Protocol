@@ -35,7 +35,7 @@ const SEPARATION_STRENGTH = 0.35;
 // No co-op, o convidado só recebe inimigos até esta distância dele.
 const NET_RADIUS = 1500;
 // Elites (a partir da wave 3) e o Núcleo Estelar que eles soltam: recolher um
-// núcleo dá uma escolha de aprimoramento extra para o esquadrão (como um nível).
+// núcleo dá uma escolha de aprimoramento extra para quem recolheu (como um nível).
 const ELITE_FROM_WAVE = 3;
 const CORE_MAGNET = 170;
 const CORE_HEAL = 2;
@@ -112,7 +112,8 @@ export class EnemyManager {
   #potionPickups = [];
   #potionsSpawned = 0;
   #nextPotionId = 1;
-  #pendingBonus = 0;
+  // Quem recolheu cada Núcleo Estelar desde a última consulta (um registro por núcleo).
+  #coreCollectors = [];
   #coresCollected = 0;
 
   constructor(assets, onEnemyDefeated = null, mapMultiplier = 1) {
@@ -359,17 +360,18 @@ export class EnemyManager {
       if (!player || Math.hypot(player.x - core.x, player.y - core.y) > player.radius + 14) continue;
       core.collected = true;
       player.heal?.(CORE_HEAL);
-      this.#pendingBonus += 1;
+      this.#coreCollectors.push(player);
       this.#coresCollected += 1;
     }
     this.#cores = this.#cores.filter((core) => !core.collected);
   }
 
-  // Escolhas extras vindas de núcleos recolhidos desde a última consulta.
+  // Núcleos recolhidos desde a última consulta: o operador que pegou cada um
+  // (a escolha extra é só dele, como a experiência).
   takeBonusPicks() {
-    const count = this.#pendingBonus;
-    this.#pendingBonus = 0;
-    return count;
+    const collectors = this.#coreCollectors;
+    this.#coreCollectors = [];
+    return collectors;
   }
 
   // Reanimação: um inimigo abatido volta como aliado temporário.

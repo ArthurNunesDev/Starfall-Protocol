@@ -375,8 +375,10 @@ export class GuestGame {
         loadout.offerTime = offer.t;
       }
       augmentPicker.open({ level: loadout.offerLevel, cards: loadout.offerCards(), rerolls: loadout.rerolls, owned: loadout.summary, synergies: loadout.synergies, bonus: loadout.offerBonus }, {
-        onPick: (index) => this.#network?.send({ t: "aug", i: index }),
-        onReroll: () => this.#network?.send({ t: "aug", r: 1 }),
+        // Junto vai quais cartas estavam na tela: se o tempo acabou no anfitrião e
+        // já chegaram outras, a escolha antiga é ignorada (não vale para as novas).
+        onPick: (index) => this.#network?.send({ t: "aug", i: index, k: offer.o.join(",") }),
+        onReroll: () => this.#network?.send({ t: "aug", r: 1, k: offer.o.join(",") }),
       });
       augmentPicker.setTimer(loadout.offerTime, AUGMENT_PICK_TIME);
     } else {

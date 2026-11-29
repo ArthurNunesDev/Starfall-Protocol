@@ -246,6 +246,8 @@ export class Game {
   receiveAugmentChoice(index, message) {
     const remote = this.#remoteAt(index);
     if (!remote?.augments.offer) return;
+    // Escolha feita sobre cartas que já não estão mais na oferta (o tempo acabou antes).
+    if (typeof message.k === "string" && message.k !== remote.augments.offer.join(",")) return;
     if (message.r) remote.augments.reroll();
     else if (Number.isInteger(message.i)) remote.augments.choose(message.i, remote.player);
   }
@@ -430,9 +432,10 @@ export class Game {
       member.augments.apply(member.player, member.abilities, member.progress.level);
       member.player.heal(LEVEL_HEALTH * levelUps);
     }
-    // Núcleo Estelar recolhido (elite): escolha extra para cada operador.
-    const bonusPicks = this.#enemies?.takeBonusPicks() ?? 0;
-    if (bonusPicks > 0) for (const member of members) member.augments.addBonus(bonusPicks);
+    // Núcleo Estelar recolhido (elite): escolha extra só para quem pegou.
+    for (const collector of this.#enemies?.takeBonusPicks() ?? []) {
+      members.find((member) => member.player === collector)?.augments.addBonus(1, "core");
+    }
     const hostArmed = localAlive && !hostDriving && !this.#player.choosing;
     this.#weapons.update(this.#player, this.#enemies, deltaTime, mouseWorldPosition,
       hostArmed ? { ...this.#augments.weaponModifiers(this.#abilities.weaponModifiers, this.#player), aimMode: settings.get("weaponAim") } : { paused: true });
