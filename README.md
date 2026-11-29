@@ -54,11 +54,13 @@ Acesse `http://localhost:8000`.
 │   │   ├── GameLoop.js
 │   │   ├── GameSession.js
 │   │   ├── Input.js
+│   │   ├── Obstacles.js
 │   │   ├── Player.js
 │   │   ├── PlayerProfile.js
 │   │   ├── Renderer.js
 │   │   └── World.js
 │   ├── maps/
+│   │   ├── obstacles.js
 │   │   └── containment/
 │   │       ├── ContainmentScenery.js
 │   │       └── layout.js
@@ -150,6 +152,7 @@ Primeiro mapa com cenário completo em pixel art própria, no lugar das formas g
 - **Zonas:** Laboratórios (NO), Hangar e garagem (NE), Comando (SO) e Quarentena cercada (SE). Nos mapas maiores aparecem postos avançados: posto de controle, depósito, posto de comunicação, cela de contenção e pátio de veículos.
 - **Ambiente:** sombras projetadas, refletores com falhas, sirenes piscando, cápsulas que pulsam, holofotes varrendo o pátio a partir das torres, vinheta nas bordas e manchas, rachaduras e marcas de pneu no piso.
 - **Determinístico:** a planta é gerada a partir do tamanho do mapa, então anfitrião e convidado veem o mesmo cenário.
+- **Colisão e cobertura:** prédios, veículos, cercas e objetos são sólidos. Operadores e inimigos deslizam ao longo das paredes. Os inimigos contornam as estruturas seguindo um mapa de rotas (busca em largura numa grade de 32 unidades, recalculada 4 vezes por segundo a partir dos operadores). As estruturas bloqueiam a linha de visão: armas só miram em quem está à vista, projéteis dos dois lados param nas paredes, e Spitters e o chefe se aproximam em vez de atacar através de prédios. As habilidades continuam atravessando estruturas.
 
 Os sprites são desenhados por código na **forja de sprites** (`tools/sprite-forge/`), também em JavaScript puro. Abra `tools/sprite-forge/index.html` pelo servidor local para ver todos os sprites e baixar o atlas, que fica em `assets/sprites/maps/containment/`.
 
