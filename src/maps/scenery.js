@@ -3,6 +3,7 @@ import { getContainmentLayout } from "./containment/layout.js";
 import { getLunarLayout } from "./lunar/layout.js";
 import { getForestLayout } from "./forest/layout.js";
 import { getMagmaLayout } from "./magma/layout.js";
+import { getCryoLayout } from "./cryo/layout.js";
 
 // Cenários em pixel art já prontos. Mapas fora desta lista usam o desenho original.
 // Uma instância por mapa: o atlas é carregado uma vez para os dois modos de jogo.
@@ -32,6 +33,14 @@ const SCENERIES = Object.freeze({
     getLayout: getMagmaLayout,
     shadow: { alpha: 0.36, skew: -0.45, squash: -0.26 },
     vignette: "20, 4, 2",
+  }),
+  // Frio: sombras azuladas e suaves, bordas escuras e neve caindo devagar.
+  "cryo-lab": new MapScenery({
+    atlasUrl: new URL("../../assets/sprites/maps/cryo/atlas.json", import.meta.url),
+    getLayout: getCryoLayout,
+    shadow: { alpha: 0.3, skew: -0.55, squash: -0.3 },
+    vignette: "2, 8, 20",
+    dust: true,
   }),
 });
 

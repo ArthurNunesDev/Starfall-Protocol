@@ -1,0 +1,361 @@
+{
+  "image": "atlas.png",
+  "scale": 2,
+  "frames": {
+    "cryo-reactor": {
+      "x": 2,
+      "y": 2,
+      "w": 84,
+      "h": 100,
+      "kind": "prop",
+      "ax": 42,
+      "ay": 98
+    },
+    "radar-mast": {
+      "x": 88,
+      "y": 2,
+      "w": 40,
+      "h": 100,
+      "kind": "prop",
+      "ax": 20,
+      "ay": 98
+    },
+    "lab-module": {
+      "x": 130,
+      "y": 2,
+      "w": 84,
+      "h": 76,
+      "kind": "prop",
+      "ax": 42,
+      "ay": 74
+    },
+    "lab-module-wide": {
+      "x": 216,
+      "y": 2,
+      "w": 120,
+      "h": 76,
+      "kind": "prop",
+      "ax": 60,
+      "ay": 74
+    },
+    "snow-dish": {
+      "x": 338,
+      "y": 2,
+      "w": 64,
+      "h": 72,
+      "kind": "prop",
+      "ax": 32,
+      "ay": 70
+    },
+    "ice-crystal-l": {
+      "x": 404,
+      "y": 2,
+      "w": 56,
+      "h": 70,
+      "kind": "prop",
+      "ax": 28,
+      "ay": 68
+    },
+    "cryo-pod": {
+      "x": 462,
+      "y": 2,
+      "w": 30,
+      "h": 62,
+      "kind": "prop",
+      "ax": 15,
+      "ay": 60
+    },
+    "cryo-pod-broken": {
+      "x": 494,
+      "y": 2,
+      "w": 30,
+      "h": 62,
+      "kind": "prop",
+      "ax": 15,
+      "ay": 60
+    },
+    "icicle-spire": {
+      "x": 526,
+      "y": 2,
+      "w": 30,
+      "h": 58,
+      "kind": "prop",
+      "ax": 15,
+      "ay": 56
+    },
+    "coolant-tank": {
+      "x": 558,
+      "y": 2,
+      "w": 40,
+      "h": 56,
+      "kind": "prop",
+      "ax": 20,
+      "ay": 54
+    },
+    "snowcat": {
+      "x": 600,
+      "y": 2,
+      "w": 92,
+      "h": 52,
+      "kind": "prop",
+      "ax": 46,
+      "ay": 50
+    },
+    "server-rack": {
+      "x": 694,
+      "y": 2,
+      "w": 26,
+      "h": 50,
+      "kind": "prop",
+      "ax": 13,
+      "ay": 48
+    },
+    "heater": {
+      "x": 722,
+      "y": 2,
+      "w": 22,
+      "h": 46,
+      "kind": "prop",
+      "ax": 11,
+      "ay": 44
+    },
+    "ice-crystal-m": {
+      "x": 746,
+      "y": 2,
+      "w": 34,
+      "h": 44,
+      "kind": "prop",
+      "ax": 17,
+      "ay": 42
+    },
+    "ice-boulder-l": {
+      "x": 782,
+      "y": 2,
+      "w": 50,
+      "h": 34,
+      "kind": "prop",
+      "ax": 25,
+      "ay": 32
+    },
+    "tile-snow-a": {
+      "x": 834,
+      "y": 2,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-snow-b": {
+      "x": 868,
+      "y": 2,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-snow-c": {
+      "x": 902,
+      "y": 2,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-snow-fresh": {
+      "x": 936,
+      "y": 2,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-blackice-a": {
+      "x": 970,
+      "y": 2,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-blackice-b": {
+      "x": 2,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-drift-a": {
+      "x": 36,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-drift-b": {
+      "x": 70,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-walk-a": {
+      "x": 104,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-walk-b": {
+      "x": 138,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-deck": {
+      "x": 172,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-deck-strip": {
+      "x": 206,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-deck-light": {
+      "x": 240,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-glacier-a": {
+      "x": 274,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "tile-glacier-b": {
+      "x": 308,
+      "y": 104,
+      "w": 32,
+      "h": 32,
+      "kind": "tile"
+    },
+    "decal-crevasse": {
+      "x": 342,
+      "y": 104,
+      "w": 160,
+      "h": 30,
+      "kind": "decal"
+    },
+    "decal-crevasse-s": {
+      "x": 504,
+      "y": 104,
+      "w": 80,
+      "h": 30,
+      "kind": "decal"
+    },
+    "specimen": {
+      "x": 586,
+      "y": 104,
+      "w": 30,
+      "h": 30,
+      "kind": "prop",
+      "ax": 15,
+      "ay": 28
+    },
+    "decal-frost": {
+      "x": 618,
+      "y": 104,
+      "w": 44,
+      "h": 28,
+      "kind": "decal"
+    },
+    "decal-frost-b": {
+      "x": 664,
+      "y": 104,
+      "w": 44,
+      "h": 28,
+      "kind": "decal"
+    },
+    "decal-puddle": {
+      "x": 710,
+      "y": 104,
+      "w": 46,
+      "h": 28,
+      "kind": "decal"
+    },
+    "decal-coolant": {
+      "x": 758,
+      "y": 104,
+      "w": 40,
+      "h": 26,
+      "kind": "decal"
+    },
+    "snow-crate": {
+      "x": 800,
+      "y": 104,
+      "w": 26,
+      "h": 26,
+      "kind": "prop",
+      "ax": 13,
+      "ay": 24
+    },
+    "barrier": {
+      "x": 828,
+      "y": 104,
+      "w": 60,
+      "h": 26,
+      "kind": "prop",
+      "ax": 30,
+      "ay": 24
+    },
+    "ice-boulder-m": {
+      "x": 890,
+      "y": 104,
+      "w": 32,
+      "h": 22,
+      "kind": "prop",
+      "ax": 16,
+      "ay": 20
+    },
+    "decal-sled": {
+      "x": 924,
+      "y": 104,
+      "w": 96,
+      "h": 18,
+      "kind": "decal"
+    },
+    "decal-sled-b": {
+      "x": 2,
+      "y": 138,
+      "w": 96,
+      "h": 18,
+      "kind": "decal"
+    },
+    "decal-boots": {
+      "x": 100,
+      "y": 138,
+      "w": 60,
+      "h": 16,
+      "kind": "decal"
+    },
+    "ice-boulder-s": {
+      "x": 162,
+      "y": 138,
+      "w": 18,
+      "h": 14,
+      "kind": "prop",
+      "ax": 9,
+      "ay": 12
+    },
+    "decal-cables": {
+      "x": 182,
+      "y": 138,
+      "w": 90,
+      "h": 12,
+      "kind": "decal"
+    }
+  }
+}

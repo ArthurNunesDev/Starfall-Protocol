@@ -180,6 +180,8 @@ export class Renderer {
   #renderSquadHud(player, allies, camera) {
     const ctx = this.#context;
     ctx.save();
+    ctx.shadowColor = "rgba(3, 8, 16, .95)";
+    ctx.shadowBlur = 4;
     allies.forEach((ally, index) => {
       const y = 86 + index * 26;
       const ratio = Math.max(0, Math.min(1, ally.player.health / MAX_HEALTH));
@@ -281,6 +283,9 @@ export class Renderer {
     const ctx = this.#context;
     const info = waveInfo ?? { wave, phase: "combat", timeLeft: 0, remaining: enemyCount, quota: Math.max(1, enemyCount), bossWave: false, boss: null, maxWaves: 100 };
     ctx.save();
+    // Contorno escuro nos textos do HUD: continuam legíveis sobre neve e chão claro.
+    ctx.shadowColor = "rgba(3, 8, 16, .95)";
+    ctx.shadowBlur = 4;
     ctx.textAlign = "left";
     ctx.font = "600 11px Rajdhani, sans-serif";
     ctx.fillStyle = "rgba(121, 234, 255, 0.82)";
@@ -299,6 +304,7 @@ export class Renderer {
     const statsY = touchHud.active ? 30 : 76;
     ctx.fillText(`TEMPO  ${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`, this.#width - 20, statsY);
     ctx.fillText(`ELIMINAÇÕES  ${kills}`, this.#width - 20, statsY + 18);
+    ctx.shadowBlur = 0;
     this.#renderWavePanel(info);
     if (info.boss) this.#renderBossBar(info);
     if (waveAnnouncementRemaining > 0) this.#renderWaveAnnouncement(info, waveAnnouncementRemaining);

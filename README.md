@@ -206,13 +206,22 @@ Complexo industrial construído sobre rocha vulcânica, iluminado pelo magma.
 - **Ambiente:** magma e brasas com luz tremulando, postes de sódio, chaminés com sinal vermelho, veios de lava e manchas de queimado no chão.
 - **Colisão:** prédios, tanques, rochas e máquinas são sólidos, e os poços de magma não podem ser atravessados. Dá para passar por baixo do pórtico e do cadinho.
 
+### Laboratório Criogênico
+
+Setor de pesquisa tomado pelo gelo, com poucos pontos de calor.
+
+- **Terreno:** neve azulada com ondulações do vento, placas de gelo negro, montes de neve fresca e um paredão de geleira no perímetro.
+- **Locais:** plataforma de pouso com faixas de luz no centro; câmara de cápsulas criogênicas, algumas rompidas, com servidores e amostras (NO); núcleo criogênico com tanques de refrigerante (NE); comunicações com antena parabólica coberta de neve e mastro de radar (SO); e uma geleira com cristais de gelo, fenda e um veículo de neve abandonado (SE). Passarelas aquecidas ligam o centro a cada setor.
+- **Ambiente:** neve caindo devagar, aquecedores âmbar, cristais e cápsulas brilhando em ciano, marcas de botas e de trenó.
+- **Colisão:** módulos, cápsulas, tanques, cristais e rochas de gelo são sólidos, e as fendas no gelo não podem ser atravessadas.
+
 O gerador de planta compartilhado (`src/maps/siteLayout.js`) monta os mapas novos a partir de uma configuração: chão base, camadas de terreno, locais, trilhas, objetos espalhados, luzes e colisões.
 
 ### Profundidade
 
 Nos mapas com cenário próprio, estruturas, inimigos e operadores são desenhados na ordem da posição no chão: quem está atrás de uma torre ou prédio fica escondido por ele, e o operador encoberto aparece como silhueta translúcida.
 
-Os sprites são desenhados por código na **forja de sprites** (`tools/sprite-forge/`), também em JavaScript puro, com um arquivo por mapa (`containment.js`, `lunar.js`, `forest.js`, `magma.js`…). Abra `tools/sprite-forge/index.html?map=forest` (ou `?map=lunar`, `?map=containment`…) pelo servidor local para ver os sprites e baixar o atlas, que fica em `assets/sprites/maps/<mapa>/`.
+Os sprites são desenhados por código na **forja de sprites** (`tools/sprite-forge/`), também em JavaScript puro, com um arquivo por mapa (`containment.js`, `lunar.js`, `forest.js`, `magma.js`, `cryo.js`…). Abra `tools/sprite-forge/index.html?map=forest` (ou `?map=lunar`, `?map=containment`…) pelo servidor local para ver os sprites e baixar o atlas, que fica em `assets/sprites/maps/<mapa>/`.
 
 ## Status
 
