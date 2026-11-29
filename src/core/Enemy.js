@@ -72,7 +72,7 @@ export class Enemy {
   // [id, tipo, x, y, vida, vidaMáx, animação, quadro, direção, flags, último dano, tempo do texto]
   get netState() {
     const flags = (this.dead ? 1 : 0) | (this.isAlly ? 2 : 0) | (this.hitFlash > 0 ? 4 : 0)
-      | (this.exploding ? 8 : 0) | (this.animator.finished ? 16 : 0);
+      | (this.exploding ? 8 : 0) | (this.animator.finished ? 16 : 0) | (this.lastCrit ? 32 : 0);
     return [
       this.netId, NET_TYPES.indexOf(this.type), round(this.x), round(this.y),
       round(this.health), round(this.maxHealth), NET_ANIMATIONS.indexOf(this.animator.name),
@@ -101,6 +101,7 @@ export class Enemy {
     this.dead = (flags & 1) !== 0;
     this.isAlly = (flags & 2) !== 0;
     this.hitFlash = (flags & 4) !== 0 ? 0.12 : 0;
+    this.lastCrit = (flags & 32) !== 0;
     this.exploding = (flags & 8) !== 0;
     this.lastDamage = Number(data[10]) || 0;
     this.damageTextTimer = Number(data[11]) || 0;
@@ -273,8 +274,12 @@ export class Enemy {
     this.attackLocked = true;
   }
 
-  takeDamage(amount) {
+  // "owner" diz qual operador acertou por último (para os efeitos de abate);
+  // "crit" destaca o número de dano.
+  takeDamage(amount, { owner = null, crit = false } = {}) {
     if (this.dead || this.exploding || !Number.isFinite(amount) || amount <= 0) return false;
+    if (owner) this.lastHitBy = owner;
+    this.lastCrit = crit === true;
     const previousHealth = this.health;
     const effectiveDamage = amount * this.damageTakenMultiplier;
     this.health = Math.max(0, this.health - effectiveDamage);
@@ -324,12 +329,13 @@ export class Enemy {
       ctx.fillText(`${Math.ceil(this.health)} / ${this.maxHealth}`, this.x, barY - 3);
     }
     if (showDamage) {
-      ctx.font = "700 13px Rajdhani, sans-serif";
-      ctx.fillStyle = "#fff1a8";
-      ctx.shadowColor = "#ff9b55";
+      // Crítico: número maior, laranja e com exclamação.
+      ctx.font = this.lastCrit ? "700 17px Rajdhani, sans-serif" : "700 13px Rajdhani, sans-serif";
+      ctx.fillStyle = this.lastCrit ? "#ffb347" : "#fff1a8";
+      ctx.shadowColor = this.lastCrit ? "#ff4d3d" : "#ff9b55";
       ctx.shadowBlur = 8;
       ctx.globalAlpha = Math.min(1, this.damageTextTimer / 0.2);
-      ctx.fillText(`-${this.lastDamage}`, this.x, barY - (showBar ? 19 : 4) - this.damageTextOffset);
+      ctx.fillText(`-${this.lastDamage}${this.lastCrit ? "!" : ""}`, this.x, barY - (showBar ? 19 : 4) - this.damageTextOffset);
     }
     ctx.restore();
   }

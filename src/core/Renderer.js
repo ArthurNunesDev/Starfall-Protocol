@@ -1,9 +1,9 @@
 import { touchHud } from "../ui/touchHud.js";
-import { LEVEL_DAMAGE_BONUS as LEVEL_HUD_DAMAGE } from "./EnemyManager.js";
+import { AUGMENT_ICONS } from "./augmentIcons.js";
+import { RARITIES } from "./Augments.js";
 import { settings } from "./Settings.js";
 import { WORLD } from "./World.js";
 import { createMapStructures, renderMapStructures } from "./MapStructures.js";
-import { MAX_HEALTH } from "./Player.js";
 import { getScenery, loadSceneries } from "../maps/scenery.js";
 
 export class Renderer {
@@ -51,7 +51,7 @@ export class Renderer {
     this.#context.setTransform(this.#pixelRatio, 0, 0, this.#pixelRatio, 0, 0);
   }
 
-  render({ world, map, player, enemies, weapons, abilities, camera, experience = null, elapsedTime = 0, enemyCount = 0, kills = 0, wave = 1, waveInfo = null, waveAnnouncementRemaining = 0, allies = [], squad = false }) {
+  render({ world, map, player, enemies, weapons, abilities, camera, experience = null, elapsedTime = 0, enemyCount = 0, kills = 0, wave = 1, waveInfo = null, waveAnnouncementRemaining = 0, allies = [], squad = false, augments = null }) {
     const ctx = this.#context;
     ctx.setTransform(this.#pixelRatio, 0, 0, this.#pixelRatio, 0, 0);
     ctx.clearRect(0, 0, this.#width, this.#height);
@@ -64,7 +64,7 @@ export class Renderer {
     ctx.save();
     // Pixel art exige deslocamento inteiro para não "tremer"; os outros mapas ficam como estavam.
     ctx.translate(scenery ? -Math.round(camera.x) : -camera.x, scenery ? -Math.round(camera.y) : -camera.y);
-    if (scenery) this.#renderSceneryWorld(ctx, { world, camera, viewport, scenery, player, enemies, weapons, abilities, allies, squad });
+    if (scenery) this.#renderSceneryWorld(ctx, { world, camera, viewport, scenery, player, enemies, weapons, abilities, allies, squad, augments });
     else {
       this.#renderWorld(world, camera, map);
       enemies?.render(ctx);
@@ -74,6 +74,8 @@ export class Renderer {
       }
       abilities?.render(ctx, player);
       weapons?.render(ctx);
+      for (const ally of allies) ally.augments?.render(ctx, ally.player);
+      augments?.render(ctx, player);
       for (const ally of allies) {
         if (ally.player.health <= 0) continue;
         ally.player.render(ctx, ally.abilities?.weaponVisualState ?? null);
@@ -88,7 +90,7 @@ export class Renderer {
     scenery?.renderLights(ctx, world, camera, viewport, performance.now() / 1000);
     ctx.restore();
     scenery?.renderVignette(ctx, this.#width, this.#height, camera, performance.now() / 1000);
-    this.#renderHud({ elapsedTime, enemyCount, kills, wave, waveInfo, waveAnnouncementRemaining, player, experience, map, operatorId: player?.operatorId, weaponName: weapons?.weapon?.name, abilities: abilities?.hudState ?? null });
+    this.#renderHud({ augments, elapsedTime, enemyCount, kills, wave, waveInfo, waveAnnouncementRemaining, player, experience, map, operatorId: player?.operatorId, weaponName: weapons?.weapon?.name, abilities: abilities?.hudState ?? null });
     if (squad) this.#renderSquadHud(player, allies, camera);
     this.#renderFps();
   }
@@ -120,7 +122,7 @@ export class Renderer {
 
   // Mapas com cenário: estruturas, inimigos e operadores ordenados pela posição
   // no chão, para que quem está atrás de uma estrutura alta fique escondido por ela.
-  #renderSceneryWorld(ctx, { world, camera, viewport, scenery, player, enemies, weapons, abilities, allies, squad }) {
+  #renderSceneryWorld(ctx, { world, camera, viewport, scenery, player, enemies, weapons, abilities, allies, squad, augments }) {
     scenery.renderGround(ctx, world, camera, viewport);
     enemies?.renderGroundLayer(ctx);
     const props = scenery.visibleProps(world, camera, viewport);
@@ -162,6 +164,8 @@ export class Renderer {
     }
     abilities?.render(ctx, player);
     weapons?.render(ctx);
+    for (const ally of allies) ally.augments?.render(ctx, ally.player);
+    augments?.render(ctx, player);
     enemies?.renderAirLayer(ctx);
   }
 
@@ -183,13 +187,13 @@ export class Renderer {
     ctx.shadowColor = "rgba(3, 8, 16, .95)";
     ctx.shadowBlur = 4;
     allies.forEach((ally, index) => {
-      const y = 86 + index * 26;
-      const ratio = Math.max(0, Math.min(1, ally.player.health / MAX_HEALTH));
+      const y = 104 + index * 26;
+      const ratio = Math.max(0, Math.min(1, ally.player.health / ally.player.maxHealth));
       ctx.textAlign = "left";
       ctx.font = "700 11px Rajdhani, sans-serif";
       ctx.fillStyle = ally.player.health > 0 ? "#ffcf7a" : "#f16e79";
       const status = ally.player.health > 0
-        ? `${Math.ceil(ally.player.health)} / ${MAX_HEALTH}`
+        ? `${Math.ceil(ally.player.health)} / ${Math.round(ally.player.maxHealth)}`
         : "ABATIDO · VOLTA NA PRÓXIMA WAVE";
       ctx.fillText(`${ally.label ?? "ALIADO"}  ·  ${status}`, 20, y);
       ctx.fillStyle = "rgba(4, 13, 25, .9)";
@@ -279,7 +283,7 @@ export class Renderer {
     }
   }
 
-  #renderHud({ elapsedTime, enemyCount, kills, wave, waveInfo, waveAnnouncementRemaining, player, experience, weaponName, abilities }) {
+  #renderHud({ augments, elapsedTime, enemyCount, kills, wave, waveInfo, waveAnnouncementRemaining, player, experience, weaponName, abilities }) {
     const ctx = this.#context;
     const info = waveInfo ?? { wave, phase: "combat", timeLeft: 0, remaining: enemyCount, quota: Math.max(1, enemyCount), bossWave: false, boss: null, maxWaves: 100 };
     ctx.save();
@@ -291,6 +295,7 @@ export class Renderer {
     ctx.fillStyle = "rgba(121, 234, 255, 0.82)";
     ctx.fillText("ARMAMENTO  ·  " + (weaponName ?? "DESCONHECIDO").toLocaleUpperCase("pt-BR"), 20, this.#height - 18);
     if (experience) this.#renderExperience(experience);
+    if (augments?.picks.size) this.#renderAugmentIcons(augments.summary);
     if (player?.totalShield > 0) {
       ctx.font = "700 11px Rajdhani, sans-serif";
       ctx.fillStyle = player.emergencyShield > 0 ? "#ffd170" : "#75eaff";
@@ -318,12 +323,47 @@ export class Renderer {
     ctx.textAlign = "left";
     ctx.fillStyle = "#8ceeff";
     ctx.font = "700 11px Rajdhani, sans-serif";
-    const bonus = Math.round((experience.damageBonus ?? 0) * 100);
-    ctx.fillText(`NÍVEL ${experience.level}  ·  XP ${experience.current}/${experience.required}${bonus > 0 ? `  ·  +${bonus}% DANO` : ""}`, 20, 54);
+    ctx.fillText(`NÍVEL ${experience.level}  ·  XP ${experience.current}/${experience.required}`, 20, 54);
     ctx.fillStyle = "rgba(4, 13, 25, .9)";
     ctx.fillRect(20, 62, 170, 5);
     ctx.fillStyle = "#65e8ff";
     ctx.fillRect(20, 62, 170 * Math.max(0, Math.min(1, experience.current / experience.required)), 5);
+  }
+
+  // Aprimoramentos escolhidos: um ícone por carta, com a borda da raridade e o nível.
+  #iconPaths = new Map();
+  #renderAugmentIcons(summary) {
+    const ctx = this.#context;
+    const size = 20; const gap = 3; const x0 = 20; const y = 72;
+    const perRow = Math.max(4, Math.floor((Math.min(this.#width * 0.4, 360)) / (size + gap)));
+    ctx.save();
+    ctx.shadowBlur = 0;
+    summary.slice(0, perRow * 2).forEach((item, index) => {
+      const x = x0 + (index % perRow) * (size + gap);
+      const row = y + Math.floor(index / perRow) * (size + gap);
+      const rgb = RARITIES[item.rarity]?.rgb ?? "201,211,222";
+      ctx.fillStyle = "rgba(4, 10, 20, .85)";
+      ctx.fillRect(x, row, size, size);
+      ctx.strokeStyle = `rgba(${rgb}, .85)`;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, row + 0.5, size - 1, size - 1);
+      if (!this.#iconPaths.has(item.icon)) this.#iconPaths.set(item.icon, new Path2D(AUGMENT_ICONS[item.icon] ?? AUGMENT_ICONS.star));
+      ctx.save();
+      ctx.translate(x + 3, row + 3);
+      ctx.scale(14 / 24, 14 / 24);
+      ctx.strokeStyle = `rgb(${rgb})`;
+      ctx.lineWidth = 2.2;
+      ctx.lineJoin = "round"; ctx.lineCap = "round";
+      ctx.stroke(this.#iconPaths.get(item.icon));
+      ctx.restore();
+      if (item.rank > 1) {
+        ctx.font = "700 8px Rajdhani, sans-serif";
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(String(item.rank), x + size - 2, row + size - 2);
+      }
+    });
+    ctx.restore();
   }
 
   // Painel fixo no alto, ao centro: número da wave e quanto falta para terminá-la.
@@ -426,7 +466,7 @@ export class Renderer {
     ctx.shadowBlur = 0;
     ctx.font = "700 10px Rajdhani, sans-serif";
     ctx.fillStyle = "#79e8c5";
-    ctx.fillText(`+${Math.round(LEVEL_HUD_DAMAGE * 100)}% DANO DA ARMA  ·  +2 VIDA`, this.#width / 2, y + 16 - (2.6 - remaining) * 6);
+    ctx.fillText("NOVO APRIMORAMENTO", this.#width / 2, y + 16 - (2.6 - remaining) * 6);
     ctx.restore();
   }
 

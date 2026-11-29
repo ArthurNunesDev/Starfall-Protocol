@@ -4,7 +4,7 @@ import { MAPS, MAP_SIZES, resolveMap, resolveMapSize } from "../data/maps.js";
 import { PeerLink } from "./PeerLink.js";
 import { createRoomCode, normalizeRoomCode, RoomSignal, ROOM_CODE_LENGTH } from "./RoomSignal.js";
 
-const PROTOCOL_VERSION = 1;
+const PROTOCOL_VERSION = 2;
 const TOAST_DURATION = 4500;
 const ROOM_SEARCH_TIMEOUT = 12000;
 const CONNECT_TIMEOUT = 20000;
@@ -362,6 +362,8 @@ export class MultiplayerController {
   #handleHostMessage(message) {
     if (message.t === "in") {
       if (this.#inMatch) this.#game.receiveRemoteInput(message);
+    } else if (message.t === "aug") {
+      if (this.#inMatch) this.#game.receiveAugmentChoice(message);
     } else if (message.t === "hello" || message.t === "op") {
       if (message.t === "hello" && message.v !== PROTOCOL_VERSION) {
         this.#setStatus("O aliado está usando outra versão do jogo.", true);

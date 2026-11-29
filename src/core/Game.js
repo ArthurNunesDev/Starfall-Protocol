@@ -1,13 +1,15 @@
 import { Camera } from "./Camera.js";
 import { GameLoop } from "./GameLoop.js";
 import { Input } from "./Input.js";
-import { MAX_HEALTH, Player } from "./Player.js";
+import { Player } from "./Player.js";
 import { Renderer } from "./Renderer.js";
 import { GameSession } from "./GameSession.js";
 import { createWorld, DEFAULT_MAP, DEFAULT_MAP_SIZE, resolveMap, resolveMapSize } from "../data/maps.js";
 import { loadSoldierAssets } from "./SoldierSprite.js";
 import { loadEnemyAssets } from "./EnemySprite.js";
-import { EnemyManager, levelDamageMultiplier } from "./EnemyManager.js";
+import { EnemyManager } from "./EnemyManager.js";
+import { AugmentLoadout } from "./Augments.js";
+import { augmentPicker } from "../ui/AugmentPicker.js";
 import { WeaponSystem } from "./WeaponSystem.js";
 import { AbilitySystem } from "./AbilitySystem.js";
 import { SpecialistAbilitySystem } from "./SpecialistAbilitySystem.js";
@@ -15,14 +17,6 @@ import { OPERATORS } from "../data/operators.js";
 import { RemoteInput } from "../net/RemoteInput.js";
 import { createObstacles } from "../maps/obstacles.js";
 import { showMapInfo } from "../ui/mapInfo.js";
-
-// Cada nível do esquadrão cura um pouco os operadores vivos.
-const LEVEL_UP_HEAL = 2;
-
-// Soma o bônus de dano do nível aos modificadores da arma.
-function withLevelBonus(modifiers, level) {
-  return { ...modifiers, damage: (modifiers.damage ?? 1) * levelDamageMultiplier(level) };
-}
 
 // No toque, a mira fica à frente do operador, na direção do joystick.
 const TOUCH_AIM_DISTANCE = 240;
@@ -64,6 +58,10 @@ export class Game {
   #snapshotTimer = 0;
   #snapshotSequence = 0;
   #lastWave = 1;
+  // Aprimoramentos do operador local (cada nível do esquadrão dá uma escolha).
+  #augments = new AugmentLoadout("host");
+  #pendingAugments = null;
+  #paused = false;
   // Estruturas sólidas do mapa atual (null nos mapas sem colisão).
   #obstacles = null;
 
@@ -111,6 +109,7 @@ export class Game {
     this.#player.y = Math.max(PLAYER_RADIUS, Math.min(this.#world.height - PLAYER_RADIUS, savedSession.player.y));
     this.#elapsedTime = savedSession.elapsedTime;
     this.#pendingExperience = savedSession.experience ?? null;
+    this.#pendingAugments = savedSession.augments ?? null;
     this.#characterId = savedSession.characterId || "operator-01";
     this.#configureCharacter(this.#characterId);
     this.#pendingCamera = savedSession.camera;
@@ -131,6 +130,10 @@ export class Game {
     }
     this.#obstacles?.resolveCircle(this.#player, this.#player.radius);
     this.#configureCharacter(this.#characterId);
+    this.#augments = new AugmentLoadout("host");
+    if (this.#pendingAugments) this.#augments.restore(this.#pendingAugments, this.#player);
+    this.#pendingAugments = null;
+    this.#paused = false;
     if (this.#remote) this.#placeRemote();
     if (this.#enemyAssets) {
       this.#enemies = new EnemyManager(this.#enemyAssets, this.#handleEnemyDefeated, this.#mapSize.multiplier);
@@ -166,6 +169,14 @@ export class Game {
     this.#remote?.input.apply(message);
   }
 
+  // Escolha do convidado na tela de aprimoramentos ({ i: carta } ou { r: 1 } para rerrolar).
+  receiveAugmentChoice(message) {
+    const remote = this.#remote;
+    if (!remote?.augments.offer) return;
+    if (message.r) remote.augments.reroll();
+    else if (Number.isInteger(message.i)) remote.augments.choose(message.i, remote.player);
+  }
+
   // O convidado saiu: a partida continua apenas com o anfitrião.
   dropRemote() {
     this.#remote = null;
@@ -190,6 +201,8 @@ export class Game {
   stop() {
     if (!this.#running) return;
     this.#saveSession();
+    augmentPicker.close();
+    augmentPicker.setWaiting(false);
     this.#abilities.cancelCharge();
     this.#running = false;
     this.#loop.stop();
@@ -208,6 +221,9 @@ export class Game {
     this.#saveAccumulator = 0;
     this.#pendingCamera = null;
     this.#pendingExperience = null;
+    this.#pendingAugments = null;
+    this.#augments = new AugmentLoadout("host");
+    this.#paused = false;
     this.#characterId = "operator-01";
     this.#map = DEFAULT_MAP;
     this.#mapSize = DEFAULT_MAP_SIZE;
@@ -222,6 +238,13 @@ export class Game {
 
   update(deltaTime) {
     if (!this.#running) return;
+    // Alguém escolhendo aprimoramento: a partida fica parada para todos.
+    if (this.#updateAugmentChoice()) {
+      if (this.#remote) this.#sendSnapshot(deltaTime);
+      return;
+    }
+    this.#augments.apply(this.#player, this.#abilities);
+    if (this.#remote) this.#remote.augments.apply(this.#remote.player, this.#remote.abilities);
     const localAlive = this.#player.health > 0;
     if (localAlive) {
       this.#player.update(this.#input, deltaTime, this.#world);
@@ -251,19 +274,20 @@ export class Game {
       ? [...(this.#abilities.worldEffects ?? []), ...(remote.abilities.worldEffects ?? [])]
       : this.#abilities.worldEffects ?? [];
     this.#enemies?.update(players, deltaTime, this.#world, this.#elapsedTime, worldEffects);
+    // Cada nível do esquadrão vale uma escolha de aprimoramento para cada operador.
     const levelUps = this.#enemies?.takeLevelUps() ?? 0;
     if (levelUps > 0) {
-      for (const member of remote ? [this.#player, remote.player] : [this.#player]) {
-        if (member.health > 0) member.health = Math.min(MAX_HEALTH, member.health + LEVEL_UP_HEAL * levelUps);
-      }
+      this.#augments.addLevels(levelUps);
+      remote?.augments.addLevels(levelUps);
     }
-    const level = this.#enemies?.level ?? 1;
     this.#weapons.update(this.#player, this.#enemies, deltaTime, mouseWorldPosition,
-      localAlive ? withLevelBonus(this.#abilities.weaponModifiers, level) : { paused: true });
+      localAlive ? this.#augments.weaponModifiers(this.#abilities.weaponModifiers, this.#player) : { paused: true });
+    this.#augments.update(deltaTime, this.#player, this.#enemies);
     if (remote) {
       const remoteAlive = remote.player.health > 0;
       remote.weapons.update(remote.player, this.#enemies, deltaTime, remote.input.mouseWorldPosition,
-        remoteAlive ? withLevelBonus(remote.abilities.weaponModifiers, level) : { paused: true });
+        remoteAlive ? remote.augments.weaponModifiers(remote.abilities.weaponModifiers, remote.player) : { paused: true });
+      remote.augments.update(deltaTime, remote.player, this.#enemies);
       // Se uma habilidade moveu o aliado (teleporte, investida), o convidado precisa
       // adotar a posição do anfitrião: a "época" avisa que a posição dele ficou velha.
       if (Math.hypot(remote.player.x - remote.anchorX, remote.player.y - remote.anchorY) > 0.5) remote.epoch += 1;
@@ -300,7 +324,8 @@ export class Game {
       characterId: operator.id,
       player: new Player(0, 0, this.#spriteAssets, operator),
       input: new RemoteInput(),
-      abilities: operator.id === "operator-01" ? new AbilitySystem() : new SpecialistAbilitySystem(operator.id),
+      abilities: operator.id === "operator-01" ? new AbilitySystem({ owner: "guest" }) : new SpecialistAbilitySystem(operator.id, { owner: "guest" }),
+      augments: new AugmentLoadout("guest"),
       weapons: null,
       epoch: 0,
       moving: false,
@@ -309,6 +334,7 @@ export class Game {
     };
     slot.weapons = new WeaponSystem({
       operatorId: operator.id,
+      owner: "guest",
       onEnemyDefeated: (record) => slot.abilities.onEnemyDefeated(record.enemy, this.#enemies),
     });
     return slot;
@@ -362,7 +388,7 @@ export class Game {
     const pairs = [[this.#player, remote.player], [remote.player, this.#player]];
     for (const [fallen, partner] of pairs) {
       if (fallen.health > 0 || partner.health <= 0) continue;
-      fallen.restoreVitals(MAX_HEALTH, 0);
+      fallen.restoreVitals(fallen.maxHealth, 0);
       fallen.x = clamp(partner.x + ALLY_SPAWN_OFFSET, PLAYER_RADIUS, this.#world.width - PLAYER_RADIUS);
       fallen.y = clamp(partner.y, PLAYER_RADIUS, this.#world.height - PLAYER_RADIUS);
       this.#obstacles?.resolveCircle(fallen, fallen.radius);
@@ -382,8 +408,9 @@ export class Game {
     this.#network?.sendState({
       t: "s",
       n: ++this.#snapshotSequence,
-      host: { pl: this.#player.netState, w: this.#weapons.netState, a: this.#abilities.netState },
-      guest: { pl: remote.player.netState, w: remote.weapons.netState, a: remote.abilities.netState, ep: remote.epoch },
+      host: { pl: this.#player.netState, w: this.#weapons.netState, a: this.#abilities.netState, au: this.#augments.netState },
+      guest: { pl: remote.player.netState, w: remote.weapons.netState, a: remote.abilities.netState, ep: remote.epoch, au: remote.augments.netState, of: remote.augments.offerWire },
+      pz: this.#paused,
       en: this.#enemies?.netState ?? null,
     });
   }
@@ -391,7 +418,46 @@ export class Game {
   #handleEnemyDefeated = (enemy) => {
     this.#abilities.onEnemyDefeated(enemy, this.#enemies);
     this.#remote?.abilities.onEnemyDefeated(enemy, this.#enemies);
+    // Efeitos de abate (cura, explosão) são de quem acertou por último.
+    if (enemy.lastHitBy === "guest" && this.#remote) this.#remote.augments.onKill(enemy, this.#remote.player, this.#enemies);
+    else this.#augments.onKill(enemy, this.#player, this.#enemies);
+    // Derrubar um chefe dá uma rerrolagem extra para cada operador.
+    if (enemy.type === "boss") {
+      this.#augments.grantReroll();
+      this.#remote?.augments.grantReroll();
+    }
   };
+
+  // Sorteia as cartas de quem tem nível pendente e mostra a escolha local.
+  // Devolve true enquanto alguém do esquadrão estiver escolhendo.
+  #updateAugmentChoice() {
+    const level = this.#enemies?.level ?? 1;
+    const local = this.#augments;
+    const remote = this.#remote?.augments ?? null;
+    if (!local.offer && local.pending > 0) local.rollOffer(level);
+    if (remote && !remote.offer && remote.pending > 0) remote.rollOffer(level);
+    if (local.offer) this.#showLocalPicker();
+    else augmentPicker.close();
+    augmentPicker.setWaiting(Boolean(!local.offer && remote?.offer));
+    this.#paused = Boolean(local.offer || remote?.offer);
+    return this.#paused;
+  }
+
+  #showLocalPicker() {
+    const loadout = this.#augments;
+    augmentPicker.open({
+      level: loadout.offerLevel, cards: loadout.offerCards(), rerolls: loadout.rerolls, owned: loadout.summary,
+    }, {
+      onPick: (index) => {
+        if (loadout !== this.#augments || !loadout.offer) return;
+        loadout.choose(index, this.#player);
+        augmentPicker.close();
+      },
+      onReroll: () => {
+        if (loadout === this.#augments && loadout.reroll()) this.#showLocalPicker();
+      },
+    });
+  }
 
   render() {
     this.#renderer.render({
@@ -409,8 +475,9 @@ export class Game {
       waveInfo: this.#enemies?.waveInfo ?? null,
       waveAnnouncementRemaining: this.#enemies?.announcementRemaining ?? 0,
       experience: this.#enemies?.experienceState ?? null,
-      allies: this.#remote ? [{ player: this.#remote.player, weapons: this.#remote.weapons, abilities: this.#remote.abilities, label: "ALIADO" }] : [],
+      allies: this.#remote ? [{ player: this.#remote.player, weapons: this.#remote.weapons, abilities: this.#remote.abilities, augments: this.#remote.augments, label: "ALIADO" }] : [],
       squad: this.#remote !== null,
+      augments: this.#augments,
     });
   }
 
@@ -438,6 +505,7 @@ export class Game {
       mapId: this.#map.id,
       mapSizeId: this.#mapSize.id,
       experience: this.#enemies?.experienceSnapshot ?? null,
+      augments: this.#augments.serialize(this.#player),
       player: this.#player,
       camera: this.#camera,
     });

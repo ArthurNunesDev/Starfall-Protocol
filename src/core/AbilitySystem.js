@@ -59,8 +59,14 @@ export class AbilitySystem {
   #reportedDefeats = new WeakSet();
   #nucleusProcessed = new WeakSet();
 
-  constructor({ onEnemyDefeated = null } = {}) {
+  // Aprimoramentos: velocidade de recarga, dano das habilidades e dono dos acertos.
+  cooldownRate = 1;
+  damageMultiplier = 1;
+  owner;
+
+  constructor({ onEnemyDefeated = null, owner = "host" } = {}) {
     this.#onEnemyDefeated = onEnemyDefeated;
+    this.owner = owner;
   }
 
   update(input, player, enemyManager, deltaTime, world, mouseWorldPosition = null) {
@@ -68,7 +74,7 @@ export class AbilitySystem {
     const wave = enemyManager?.wave ?? 1;
 
     for (const key of Object.keys(this.#cooldowns)) {
-      this.#cooldowns[key] = Math.max(0, this.#cooldowns[key] - dt);
+      this.#cooldowns[key] = Math.max(0, this.#cooldowns[key] - dt * this.cooldownRate);
     }
     this.#overloadTimer = Math.max(0, this.#overloadTimer - dt);
     this.#ultimateBuffTimer = Math.max(0, this.#ultimateBuffTimer - dt);
@@ -118,7 +124,7 @@ export class AbilitySystem {
       this.#riftRechargeTimer = 0;
       return;
     }
-    this.#riftRechargeTimer += deltaTime;
+    this.#riftRechargeTimer += deltaTime * this.cooldownRate;
     while (this.#riftRechargeTimer >= RIFT_RECHARGE && this.#riftCharges < MAX_RIFT_CHARGES) {
       this.#riftRechargeTimer -= RIFT_RECHARGE;
       this.#riftCharges += 1;
@@ -328,7 +334,7 @@ export class AbilitySystem {
   #damageEnemy(enemy, amount, enemyManager, defeatedQueue = null) {
     if (!enemy || enemy.dead || enemy.removed || enemy.exploding) return false;
     const wasAlive = !enemy.dead;
-    const applied = enemy.takeDamage(amount);
+    const applied = enemy.takeDamage(amount * this.damageMultiplier, { owner: this.owner });
     if (applied && wasAlive && enemy.dead) {
       if (defeatedQueue) defeatedQueue.push(enemy);
       else this.onEnemyDefeated(enemy, enemyManager);

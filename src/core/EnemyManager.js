@@ -22,12 +22,6 @@ const LEVEL_UP_BANNER = 2.6;
 const BOSS_HEALTH_STEP = 0.55;
 const BOSS_DAMAGE_STEP = 0.15;
 
-export const LEVEL_DAMAGE_BONUS = 0.05;
-export const LEVEL_DAMAGE_CAP = 1.5;
-export function levelDamageMultiplier(level) {
-  return 1 + Math.min(LEVEL_DAMAGE_CAP, Math.max(0, (Number(level) || 1) - 1) * LEVEL_DAMAGE_BONUS);
-}
-
 function nearestPlayer(point, players) {
   let nearest = players[0];
   let nearestDistance = Infinity;
@@ -222,7 +216,7 @@ export class EnemyManager {
       orb.phase += deltaTime * 4;
       const player = nearestPlayer(orb, players);
       const distance = player ? Math.hypot(player.x - orb.x, player.y - orb.y) : Infinity;
-      if (player && (vacuum || orb.pulled || distance <= MAGNET_RADIUS)) {
+      if (player && (vacuum || orb.pulled || distance <= MAGNET_RADIUS * (player.magnetMultiplier ?? 1))) {
         orb.pulled = true;
         orb.pullSpeed = Math.min(vacuum ? 900 : 640, (orb.pullSpeed ?? 160) + deltaTime * 900);
         const step = Math.min(distance, orb.pullSpeed * deltaTime);
@@ -238,7 +232,7 @@ export class EnemyManager {
       // A experiência é do esquadrão: qualquer operador pode recolher a bolinha.
       if (!player || Math.hypot(player.x - orb.x, player.y - orb.y) > player.radius + COLLECT_RADIUS) continue;
       orb.collected = true;
-      this.#experience += orb.value * this.#mapMultiplier;
+      this.#experience += orb.value * this.#mapMultiplier * (player.xpGain ?? 1);
       while (this.#experience >= this.#xpToNext) {
         this.#experience -= this.#xpToNext;
         this.#level += 1;
@@ -528,7 +522,7 @@ export class EnemyManager {
   get allTargets() { return this.#enemies.filter((enemy) => !enemy.dead && !enemy.removed); }
   get count() { return this.#enemies.length; }
   get experienceSnapshot() { return { experience: this.#experience, level: this.#level, xpToNext: this.#xpToNext, wave: this.wave, kills: this.#kills }; }
-  get experienceState() { return { current: Math.floor(this.#experience), required: this.#xpToNext, level: this.#level, multiplier: this.#mapMultiplier, orbs: this.#xpOrbs.length, levelUpTimer: this.#levelUpTimer, damageBonus: levelDamageMultiplier(this.#level) - 1 }; }
+  get experienceState() { return { current: Math.floor(this.#experience), required: this.#xpToNext, level: this.#level, multiplier: this.#mapMultiplier, orbs: this.#xpOrbs.length, levelUpTimer: this.#levelUpTimer }; }
   get level() { return this.#level; }
   restoreExperience(snapshot) {
     if (!snapshot || !Number.isFinite(snapshot.experience) || !Number.isFinite(snapshot.level) || !Number.isFinite(snapshot.xpToNext)) return false;

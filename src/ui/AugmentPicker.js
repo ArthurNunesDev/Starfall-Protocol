@@ -1,0 +1,162 @@
+import { AUGMENT_ICONS } from "../core/augmentIcons.js";
+import { RARITIES } from "../core/Augments.js";
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function icon(name) {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(SVG_NS, "path");
+  path.setAttribute("d", AUGMENT_ICONS[name] ?? AUGMENT_ICONS.star);
+  svg.append(path);
+  return svg;
+}
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+// Tela de escolha de aprimoramento: 3 cartas sobre a partida pausada.
+// Clique, toque ou teclas 1, 2 e 3 escolhem; R rerrola as cartas.
+class AugmentPicker {
+  #root = null;
+  #waiting = null;
+  #handlers = null;
+  #locked = false;
+  #signature = "";
+
+  #handleKey = (event) => {
+    if (!this.#handlers || this.#root?.hidden) return;
+    const index = ["Digit1", "Digit2", "Digit3"].indexOf(event.code) >= 0
+      ? ["Digit1", "Digit2", "Digit3"].indexOf(event.code)
+      : ["Numpad1", "Numpad2", "Numpad3"].indexOf(event.code);
+    if (index >= 0) {
+      event.preventDefault();
+      this.#pick(index);
+    } else if (event.code === "KeyR") {
+      event.preventDefault();
+      this.#reroll();
+    }
+  };
+
+  #mount() {
+    if (this.#root) return;
+    const viewport = document.querySelector(".game-viewport");
+    if (!viewport) return;
+    this.#root = element("div", "augment-overlay");
+    this.#root.hidden = true;
+    this.#root.setAttribute("role", "dialog");
+    this.#root.setAttribute("aria-modal", "true");
+    this.#root.setAttribute("aria-label", "Escolha um aprimoramento");
+    this.#waiting = element("div", "augment-waiting", "ALIADO ESCOLHENDO UM APRIMORAMENTO…");
+    this.#waiting.hidden = true;
+    viewport.append(this.#root, this.#waiting);
+    window.addEventListener("keydown", this.#handleKey);
+  }
+
+  get isOpen() { return Boolean(this.#root && !this.#root.hidden); }
+
+  // data: { level, cards, rerolls, owned }  handlers: { onPick(index), onReroll() }
+  open(data, handlers) {
+    this.#mount();
+    if (!this.#root) return;
+    this.#handlers = handlers;
+    // Mesma oferta de antes (o convidado recebe a oferta a cada snapshot): não redesenha.
+    const signature = JSON.stringify([data.level, data.cards.map((card) => card.id), data.rerolls, data.owned.map((item) => `${item.id}${item.rank}`)]);
+    if (this.isOpen && signature === this.#signature) return;
+    const rerolled = this.isOpen && this.#signature && signature !== this.#signature;
+    this.#signature = signature;
+    this.#locked = false;
+    this.#render(data, rerolled);
+    this.#root.hidden = false;
+    this.#waiting.hidden = true;
+  }
+
+  close() {
+    if (!this.#root) return;
+    this.#root.hidden = true;
+    this.#handlers = null;
+    this.#signature = "";
+  }
+
+  // Partida pausada porque o aliado está escolhendo.
+  setWaiting(visible) {
+    this.#mount();
+    if (this.#waiting) this.#waiting.hidden = !visible || this.isOpen;
+  }
+
+  #pick(index) {
+    if (this.#locked || !this.#handlers) return;
+    const card = this.#root.querySelectorAll(".augment-card")[index];
+    if (!card) return;
+    this.#locked = true;
+    card.classList.add("is-chosen");
+    const handlers = this.#handlers;
+    // Pequena pausa para a carta escolhida aparecer antes de fechar.
+    setTimeout(() => handlers.onPick(index), document.body.classList.contains("reduce-motion") ? 0 : 220);
+  }
+
+  #reroll() {
+    if (this.#locked || !this.#handlers) return;
+    this.#handlers.onReroll?.();
+  }
+
+  #render({ level, cards, rerolls, owned }, rerolled) {
+    const panel = element("div", "augment-panel");
+    const header = element("div", "augment-header");
+    header.append(element("p", "augment-eyebrow", `NÍVEL ${level} ALCANÇADO`), element("h3", "augment-title", "ESCOLHA UM APRIMORAMENTO"));
+    const list = element("div", "augment-cards");
+    cards.forEach((card, index) => {
+      const rarity = RARITIES[card.rarity] ?? RARITIES.silver;
+      const button = element("button", `augment-card augment-card--${card.rarity}${rerolled ? " is-rerolled" : ""}`);
+      button.type = "button";
+      button.style.setProperty("--rarity", rarity.rgb);
+      button.style.animationDelay = `${index * 70}ms`;
+      const art = element("span", "augment-card__icon");
+      art.append(icon(card.icon));
+      const rank = card.max > 1
+        ? (card.nextRank === 1 ? `NOVO · ATÉ ${card.max}×` : `NÍVEL ${card.nextRank} DE ${card.max}`)
+        : "ÚNICO";
+      button.append(
+        element("span", "augment-card__key", String(index + 1)),
+        element("span", "augment-card__rarity", rarity.label),
+        art,
+        element("strong", "augment-card__name", card.name),
+        element("span", "augment-card__tag", card.tag),
+        element("p", "augment-card__text", card.text),
+        element("span", "augment-card__rank", rank),
+        element("span", "augment-card__total", card.nextRank > 1 ? `Total: ${card.totalText}` : card.totalText),
+      );
+      button.addEventListener("click", () => this.#pick(index));
+      list.append(button);
+    });
+    const footer = element("div", "augment-footer");
+    const reroll = element("button", "augment-reroll");
+    reroll.type = "button";
+    reroll.disabled = rerolls <= 0;
+    reroll.append(element("span", "", "⟳ REROLAR"), element("b", "", String(rerolls)));
+    reroll.addEventListener("click", () => this.#reroll());
+    footer.append(reroll, element("span", "augment-hint", "1 · 2 · 3 escolhem  /  R rerrola"));
+    panel.append(header, list, footer);
+    if (owned.length) {
+      const strip = element("div", "augment-owned");
+      strip.append(element("span", "augment-owned__label", "SEUS APRIMORAMENTOS"));
+      for (const item of owned) {
+        const chip = element("span", "augment-chip");
+        chip.style.setProperty("--rarity", (RARITIES[item.rarity] ?? RARITIES.silver).rgb);
+        chip.title = `${item.name}${item.rank > 1 ? ` (${item.rank}×)` : ""}`;
+        chip.append(icon(item.icon));
+        if (item.rank > 1) chip.append(element("b", "", String(item.rank)));
+        strip.append(chip);
+      }
+      panel.append(strip);
+    }
+    this.#root.replaceChildren(panel);
+  }
+}
+
+export const augmentPicker = new AugmentPicker();

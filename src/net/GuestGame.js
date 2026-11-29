@@ -14,6 +14,8 @@ import { createWorld, resolveMap, resolveMapSize } from "../data/maps.js";
 import { smoothTowards } from "./wire.js";
 import { createObstacles } from "../maps/obstacles.js";
 import { showMapInfo } from "../ui/mapInfo.js";
+import { AugmentLoadout } from "../core/Augments.js";
+import { augmentPicker } from "../ui/AugmentPicker.js";
 
 const MOVEMENT_KEYS = Object.freeze(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"]);
 const ABILITY_KEYS = Object.freeze(["KeyQ", "KeyZ", "KeyX", "KeyC", "KeyV"]);
@@ -26,6 +28,7 @@ function createSlot(characterId, spriteAssets) {
     player: new Player(0, 0, spriteAssets, operator),
     weapons: new WeaponSystem({ operatorId: operator.id }),
     abilities: operator.id === "operator-01" ? new AbilitySystem() : new SpecialistAbilitySystem(operator.id),
+    augments: new AugmentLoadout(),
   };
 }
 
@@ -52,6 +55,9 @@ export class GuestGame {
   #lastSequence = 0;
   #running = false;
   #obstacles = null;
+  // Aprimoramentos: oferta vinda do anfitrião e pausa do esquadrão.
+  #offer = null;
+  #paused = false;
 
   constructor(canvas) {
     this.#canvas = canvas;
@@ -101,6 +107,8 @@ export class GuestGame {
 
   stop() {
     if (!this.#running) return;
+    augmentPicker.close();
+    augmentPicker.setWaiting(false);
     this.#running = false;
     this.#loop.stop();
     this.#input.detach();
@@ -118,6 +126,8 @@ export class GuestGame {
     this.#synced = false;
     this.#pendingSnapshot = null;
     this.#lastSequence = 0;
+    this.#offer = null;
+    this.#paused = false;
     this.#camera = new Camera();
   }
 
@@ -130,6 +140,11 @@ export class GuestGame {
     const me = this.#self.player;
     const ally = this.#ally.player;
     const alive = me.health > 0;
+    this.#updateAugmentChoice();
+    if (this.#paused) {
+      this.#sendInput();
+      return;
+    }
     if (this.#synced && alive) {
       me.update(this.#input, deltaTime, this.#world);
       this.#obstacles?.resolveCircle(me, me.radius);
@@ -145,6 +160,7 @@ export class GuestGame {
     for (const slot of [this.#self, this.#ally]) {
       slot.weapons.advanceNet(deltaTime);
       slot.abilities.advanceNet(deltaTime);
+      slot.augments.advanceNet(deltaTime);
     }
 
     this.#sendInput();
@@ -170,8 +186,9 @@ export class GuestGame {
       waveInfo: enemies?.waveInfo ?? null,
       waveAnnouncementRemaining: enemies?.announcementRemaining ?? 0,
       experience: enemies?.experienceState ?? null,
-      allies: [{ player: this.#ally.player, weapons: this.#ally.weapons, abilities: this.#ally.abilities, label: "ALIADO" }],
+      allies: [{ player: this.#ally.player, weapons: this.#ally.weapons, abilities: this.#ally.abilities, augments: this.#ally.augments, label: "ALIADO" }],
       squad: true,
+      augments: this.#self.augments,
     });
   }
 
@@ -188,6 +205,8 @@ export class GuestGame {
       me.applyNetState(own.pl, { position: forced || drifted || !this.#synced, motion: false });
       this.#self.weapons.applyNetState(own.w);
       this.#self.abilities.applyNetState(own.a);
+      this.#self.augments.applyNetState(own.au);
+      this.#offer = own.of ?? null;
       this.#synced = true;
     }
     if (host?.pl) {
@@ -197,8 +216,30 @@ export class GuestGame {
       this.#allyTarget = target;
       this.#ally.weapons.applyNetState(host.w);
       this.#ally.abilities.applyNetState(host.a);
+      this.#ally.augments.applyNetState(host.au);
     }
+    this.#paused = snapshot.pz === true;
     this.#enemies?.applyNetState(snapshot.en);
+  }
+
+  // Mostra as cartas que o anfitrião sorteou para este operador; a escolha
+  // vai pelo canal de controle e o anfitrião aplica.
+  #updateAugmentChoice() {
+    const offer = this.#offer;
+    const loadout = this.#self.augments;
+    if (offer && Array.isArray(offer.o)) {
+      loadout.offer = offer.o;
+      loadout.offerLevel = offer.l ?? 1;
+      loadout.rerolls = offer.r ?? 0;
+      augmentPicker.open({ level: loadout.offerLevel, cards: loadout.offerCards(), rerolls: loadout.rerolls, owned: loadout.summary }, {
+        onPick: (index) => this.#network?.send({ t: "aug", i: index }),
+        onReroll: () => this.#network?.send({ t: "aug", r: 1 }),
+      });
+    } else {
+      loadout.offer = null;
+      augmentPicker.close();
+    }
+    augmentPicker.setWaiting(this.#paused && !offer);
   }
 
   #sendInput() {

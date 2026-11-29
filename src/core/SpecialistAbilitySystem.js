@@ -46,20 +46,26 @@ export class SpecialistAbilitySystem {
   #beacon = null;
   #ultimateUsed = false;
 
-  constructor(operatorId, { onEnemyDefeated = null } = {}) {
+  // Aprimoramentos: velocidade de recarga, dano das habilidades e dono dos acertos.
+  cooldownRate = 1;
+  damageMultiplier = 1;
+  owner;
+
+  constructor(operatorId, { onEnemyDefeated = null, owner = "host" } = {}) {
     if (!COOLDOWNS[operatorId]) throw new TypeError("Operador especialista inválido.");
     this.#operatorId = operatorId;
     this.#onEnemyDefeated = onEnemyDefeated;
+    this.owner = owner;
     this.#cooldowns = { ...COOLDOWNS[operatorId] };
   }
 
   update(input, player, enemyManager, deltaTime, world, mouseWorldPosition = null) {
     const dt = clamp(deltaTime, 0, 0.1);
     const wave = enemyManager?.wave ?? 1;
-    for (const key of Object.keys(this.#cooldowns)) this.#cooldowns[key] = Math.max(0, this.#cooldowns[key] - dt);
+    for (const key of Object.keys(this.#cooldowns)) this.#cooldowns[key] = Math.max(0, this.#cooldowns[key] - dt * this.cooldownRate);
     for (const key of Object.keys(this.#timers)) this.#timers[key] = Math.max(0, this.#timers[key] - dt);
     if (this.#operatorId === "operator-03" && this.#spectreCharges < 2) {
-      this.#spectreRechargeTimer += dt;
+      this.#spectreRechargeTimer += dt * this.cooldownRate;
       while (this.#spectreRechargeTimer >= 6 && this.#spectreCharges < 2) { this.#spectreRechargeTimer -= 6; this.#spectreCharges += 1; }
     }
     this.#markedTimer = Math.max(0, this.#markedTimer - dt);
@@ -403,7 +409,7 @@ export class SpecialistAbilitySystem {
   #damage(enemy, amount, enemyManager) {
     if (!enemy || enemy.dead || enemy.removed || enemy.isAlly || !(amount > 0)) return false;
     const alive = !enemy.dead;
-    enemy.takeDamage(amount);
+    enemy.takeDamage(amount * this.damageMultiplier, { owner: this.owner });
     if (alive && enemy.dead) this.onEnemyDefeated(enemy, enemyManager);
     return true;
   }

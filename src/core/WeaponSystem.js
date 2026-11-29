@@ -14,9 +14,12 @@ export class WeaponSystem {
   #onEnemyDefeated;
   #unlocked = false;
   #operatorId;
+  #echoShot = false;
+  owner;
 
-  constructor({ operatorId = "operator-01", onWeaponUnlocked = null, onEnemyDefeated = null } = {}) {
+  constructor({ operatorId = "operator-01", onWeaponUnlocked = null, onEnemyDefeated = null, owner = "host" } = {}) {
     this.#operatorId = WEAPONS[operatorId] ? operatorId : "operator-01";
+    this.owner = owner;
     this.#onWeaponUnlocked = onWeaponUnlocked;
     this.#onEnemyDefeated = onEnemyDefeated;
   }
@@ -24,7 +27,14 @@ export class WeaponSystem {
   update(player, enemyManager, deltaTime, mouseWorldPosition = null, modifiers = {}) {
     this.#cooldown = Math.max(0, this.#cooldown - deltaTime);
     this.#effects = this.#effects.filter((effect) => (effect.age += deltaTime) < effect.duration);
-    const weapon = WEAPONS[this.#operatorId];
+    const base = WEAPONS[this.#operatorId];
+    // Aprimoramentos de alcance aumentam a mira e o percurso dos tiros.
+    const rangeScale = modifiers.range ?? 1;
+    const weapon = rangeScale === 1 ? base : {
+      ...base,
+      targetRange: base.targetRange * rangeScale,
+      projectileRange: base.projectileRange ? base.projectileRange * rangeScale : base.projectileRange,
+    };
     const targets = (enemyManager?.targets ?? []).filter((enemy) => !enemy.dead && !enemy.removed && !enemy.exploding && !enemy.isAlly);
     // Com estruturas no mapa, a arma só mira em quem está à vista.
     const obstacles = enemyManager?.obstacles ?? null;
@@ -52,8 +62,13 @@ export class WeaponSystem {
 
     const angle = Math.atan2(target.y - player.y, target.x - player.x);
     this.#cooldown = weapon.fireInterval / Math.max(0.1, modifiers.fireRate ?? 1);
-    if (weapon.mode === "cone") this.#fireCone(player, visible, weapon, angle, enemyManager);
-    else if (weapon.mode === "chain") this.#fireChain(target, targets, weapon, enemyManager, obstacles);
+    // Disparo Eco: chance de atirar de novo logo em seguida (o eco não ecoa).
+    if (!this.#echoShot && (modifiers.echo ?? 0) > 0 && Math.random() < modifiers.echo) {
+      this.#cooldown = 0.12;
+      this.#echoShot = true;
+    } else this.#echoShot = false;
+    if (weapon.mode === "cone") this.#fireCone(player, visible, weapon, angle, enemyManager, modifiers);
+    else if (weapon.mode === "chain") this.#fireChain(target, targets, weapon, enemyManager, obstacles, modifiers);
     else this.#fireProjectile(player, weapon, modifiers, angle, target);
     this.#registerUnlock(weapon);
     this.#updateProjectiles(targets, deltaTime, obstacles);
@@ -75,26 +90,37 @@ export class WeaponSystem {
     return hovered ?? target;
   }
 
-  #fireCone(player, targets, weapon, angle, enemyManager) {
-    const halfAngle = Math.PI / 6;
+  // Dano final de um acerto: executor, caçador de gigantes e crítico.
+  #finalDamage(amount, enemy, modifiers) {
+    let damage = amount;
+    if ((modifiers.execute ?? 0) > 0 && enemy.health < enemy.maxHealth * 0.35) damage *= 1 + modifiers.execute;
+    if ((modifiers.giant ?? 0) > 0 && ["boss", "crawler", "bloater"].includes(enemy.type)) damage *= 1 + modifiers.giant;
+    const crit = (modifiers.critChance ?? 0) > 0 && Math.random() < modifiers.critChance;
+    if (crit) damage *= modifiers.critMultiplier ?? 2;
+    return { damage, crit };
+  }
+
+  #fireCone(player, targets, weapon, angle, enemyManager, modifiers = {}) {
+    const halfAngle = (Math.PI / 6) * (1 + 0.3 * (modifiers.bonusPierce ?? 0));
     this.#effects.push({ type: "cone", x: player.x, y: player.y, angle, age: 0, duration: 0.18, color: "#ffb14d", range: weapon.targetRange });
     for (const enemy of targets) {
       const dx = enemy.x - player.x; const dy = enemy.y - player.y; const d = Math.hypot(dx, dy);
       if (d > weapon.targetRange + enemy.radius) continue;
       const delta = Math.atan2(Math.sin(Math.atan2(dy, dx) - angle), Math.cos(Math.atan2(dy, dx) - angle));
       if (Math.abs(delta) > halfAngle) continue;
-      this.#damageEnemy(enemy, weapon.damage, enemyManager);
+      this.#damageEnemy(enemy, weapon.damage * (modifiers.damage ?? 1), enemyManager, modifiers);
       if (d > 0) { enemy.x += dx / d * 60; enemy.y += dy / d * 60; }
     }
   }
 
-  #fireChain(firstTarget, targets, weapon, enemyManager, obstacles = null) {
+  #fireChain(firstTarget, targets, weapon, enemyManager, obstacles = null, modifiers = {}) {
     const hit = new Set(); const segments = [];
     let current = firstTarget;
-    for (let jump = 0; jump < 4 && current; jump += 1) {
+    const jumps = 4 + (modifiers.bonusPierce ?? 0);
+    for (let jump = 0; jump < jumps && current; jump += 1) {
       const previous = current;
       hit.add(current);
-      this.#damageEnemy(current, weapon.damage * Math.pow(0.75, jump), enemyManager);
+      this.#damageEnemy(current, weapon.damage * (modifiers.damage ?? 1) * Math.pow(0.75, jump), enemyManager, modifiers);
       let next = null; let nearest = Infinity;
       for (const candidate of targets) {
         if (hit.has(candidate)) continue;
@@ -117,7 +143,8 @@ export class WeaponSystem {
       originX: player.x, originY: player.y,
       damage: weapon.damage * (modifiers.damage ?? 1) * rangeMultiplier,
       radius: weapon.projectileRadius, remaining: weapon.projectileRange,
-      pierce: modifiers.focus ? 999 : this.#operatorId === "operator-03" ? 2 : 1,
+      pierce: modifiers.focus ? 999 : (this.#operatorId === "operator-03" ? 2 : 1) + (modifiers.bonusPierce ?? 0),
+      modifiers,
       hitEnemies: new Set(),
       empowered: modifiers.ultimateTier !== null && modifiers.ultimateTier !== undefined,
       buffTier: modifiers.ultimateTier ?? null,
@@ -135,7 +162,8 @@ export class WeaponSystem {
         if (Math.hypot(enemy.x - projectile.x, enemy.y - projectile.y) > enemy.radius + projectile.radius) continue;
         const wasAlive = !enemy.dead;
         enemy.lastHitDistance = Math.hypot(enemy.x - projectile.originX, enemy.y - projectile.originY);
-        enemy.takeDamage(projectile.damage); projectile.hitEnemies.add(enemy);
+        const hit = this.#finalDamage(projectile.damage, enemy, projectile.modifiers ?? {});
+        enemy.takeDamage(hit.damage, { owner: this.owner, crit: hit.crit }); projectile.hitEnemies.add(enemy);
         if (wasAlive && enemy.dead) this.#onEnemyDefeated?.({
           id: enemy.type, name: enemy.name, description: "Ameaça neutralizada: " + enemy.name + ".", enemy,
         });
@@ -146,10 +174,11 @@ export class WeaponSystem {
     this.#projectiles = this.#projectiles.filter((projectile) => projectile.remaining > 0);
   }
 
-  #damageEnemy(enemy, amount, enemyManager) {
+  #damageEnemy(enemy, amount, enemyManager, modifiers = {}) {
     if (!enemy || enemy.dead || enemy.removed || enemy.isAlly) return;
     const wasAlive = !enemy.dead;
-    enemy.takeDamage(amount);
+    const hit = this.#finalDamage(amount, enemy, modifiers);
+    enemy.takeDamage(hit.damage, { owner: this.owner, crit: hit.crit });
     if (wasAlive && enemy.dead) this.#onEnemyDefeated?.({
       id: enemy.type, name: enemy.name, description: "Ameaça neutralizada: " + enemy.name + ".", enemy,
     });

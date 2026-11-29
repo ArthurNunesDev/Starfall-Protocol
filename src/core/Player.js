@@ -35,6 +35,14 @@ export class Player {
   #emergencyShieldTimer = 0;
   health = MAX_HEALTH;
   shield = 0;
+  // Ajustes vindos dos aprimoramentos.
+  maxHealth = MAX_HEALTH;
+  speedMultiplier = 1;
+  damageTakenMultiplier = 1;
+  xpGain = 1;
+  magnetMultiplier = 1;
+  extraLives = 0;
+  reviveFlash = 0;
   radius = RADIUS;
   damageFlash = 0;
   #moving = false;
@@ -69,6 +77,13 @@ export class Player {
     this.#emergencyShield = 0;
     this.#emergencyShieldTimer = 0;
     this.shield = 0;
+    this.maxHealth = MAX_HEALTH;
+    this.speedMultiplier = 1;
+    this.damageTakenMultiplier = 1;
+    this.xpGain = 1;
+    this.magnetMultiplier = 1;
+    this.extraLives = 0;
+    this.reviveFlash = 0;
     this.health = MAX_HEALTH;
   }
   setMovementModifier(value) { this.#movementModifier = Number.isFinite(value) ? Math.max(0, value) : 1; }
@@ -83,13 +98,17 @@ export class Player {
   get reflectProjectiles() { return this.#reflectProjectiles; }
   get knockbackImmune() { return this.#knockbackImmune; }
   restoreVitals(health, shield) {
-    this.health = clamp(Number(health) || 0, 0, MAX_HEALTH);
+    this.health = clamp(Number(health) || 0, 0, this.maxHealth);
     this.shield = Math.max(0, Number(shield) || 0);
     this.#emergencyShield = 0;
     this.#emergencyShieldTimer = 0;
   }
   get emergencyShield() { return this.#emergencyShield; }
   get totalShield() { return this.shield + this.#emergencyShield; }
+
+  heal(amount) {
+    if (Number.isFinite(amount) && amount > 0 && this.health > 0) this.health = Math.min(this.maxHealth, this.health + amount);
+  }
 
   addShield(amount) {
     if (Number.isFinite(amount) && amount > 0) this.shield += amount;
@@ -119,7 +138,7 @@ export class Player {
   takeDamage(amount) {
     if (!Number.isFinite(amount) || amount <= 0 || this.health <= 0 || this.#invulnerable) return false;
     const intercepted = this.#damageInterceptor ? clamp(this.#damageInterceptor(amount) || 0, 0, amount) : 0;
-    const incoming = Math.max(0, amount - intercepted);
+    const incoming = Math.max(0, amount - intercepted) * this.damageTakenMultiplier;
     if (incoming <= 0) return true;
     if (this.#damageCooldown > 0) return false;
 
@@ -137,6 +156,13 @@ export class Player {
     if (totalShieldAbsorbed > 0) this.#shieldAbsorbCallback?.(this.x, this.y, totalShieldAbsorbed);
     if (healthDamage > 0) this.health = Math.max(0, this.health - healthDamage);
     this.#damageCooldown = DAMAGE_COOLDOWN;
+    // Anjo da Guarda: volta com metade da vida e fica invulnerável por 2 s.
+    if (this.health <= 0 && this.extraLives > 0) {
+      this.extraLives -= 1;
+      this.health = this.maxHealth * 0.5;
+      this.#damageCooldown = 2;
+      this.reviveFlash = 1.6;
+    }
     this.damageFlash = 0.18;
     return true;
   }
@@ -146,6 +172,7 @@ export class Player {
     this.#emergencyShieldTimer = Math.max(0, this.#emergencyShieldTimer - deltaTime);
     if (this.#emergencyShieldTimer === 0) this.#emergencyShield = 0;
     this.damageFlash = Math.max(0, this.damageFlash - deltaTime);
+    this.reviveFlash = Math.max(0, this.reviveFlash - deltaTime);
   }
 
   #animate(deltaTime) {
@@ -169,6 +196,7 @@ export class Player {
   // Multijogador (convidado): anima um operador cujo estado vem do anfitrião.
   animateRemote(deltaTime) {
     this.damageFlash = Math.max(0, this.damageFlash - deltaTime);
+    this.reviveFlash = Math.max(0, this.reviveFlash - deltaTime);
     this.#animate(deltaTime);
   }
 
@@ -179,6 +207,7 @@ export class Player {
       h: round(this.health), s: round(this.shield), es: round(this.#emergencyShield),
       df: round(this.damageFlash), op: this.operatorId, mv: this.#moving,
       ms: this.#movementModifier, lk: this.#movementLocked,
+      mh: this.maxHealth, sp: Math.round(this.speedMultiplier * 100) / 100, rf: round(this.reviveFlash),
     };
   }
 
@@ -189,7 +218,10 @@ export class Player {
       this.#facingAngle = state.f;
       this.#syncSpriteDirection();
     }
-    this.health = clamp(Number(state.h) || 0, 0, MAX_HEALTH);
+    if (Number.isFinite(state.mh) && state.mh > 0) this.maxHealth = state.mh;
+    if (Number.isFinite(state.sp) && state.sp > 0) this.speedMultiplier = state.sp;
+    this.reviveFlash = Math.max(this.reviveFlash, Number(state.rf) || 0);
+    this.health = clamp(Number(state.h) || 0, 0, this.maxHealth);
     this.shield = Math.max(0, Number(state.s) || 0);
     this.#emergencyShield = Math.max(0, Number(state.es) || 0);
     this.damageFlash = Math.max(this.damageFlash, Number(state.df) || 0);
@@ -211,8 +243,9 @@ export class Player {
       const length = Math.hypot(dx, dy);
       dx /= length;
       dy /= length;
-      this.x = Math.max(RADIUS, Math.min(world.width - RADIUS, this.x + dx * this.#speed * this.#movementModifier * deltaTime));
-      this.y = Math.max(RADIUS, Math.min(world.height - RADIUS, this.y + dy * this.#speed * this.#movementModifier * deltaTime));
+      const speed = this.#speed * this.#movementModifier * this.speedMultiplier;
+      this.x = Math.max(RADIUS, Math.min(world.width - RADIUS, this.x + dx * speed * deltaTime));
+      this.y = Math.max(RADIUS, Math.min(world.height - RADIUS, this.y + dy * speed * deltaTime));
       this.#moving = true;
     } else {
       this.#moving = false;
@@ -287,7 +320,20 @@ export class Player {
       ctx.restore();
     }
 
-    const healthRatio = Math.max(0, Math.min(1, this.health / MAX_HEALTH));
+    if (this.reviveFlash > 0) {
+      // Anjo da Guarda: anéis dourados subindo ao voltar.
+      const t = 1 - this.reviveFlash / 1.6;
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (let i = 0; i < 3; i += 1) {
+        const p = (t + i / 3) % 1;
+        ctx.strokeStyle = `rgba(255, 214, 120, ${0.8 * (1 - p)})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.ellipse(this.x, this.y + 10 - p * 60, 26 - p * 8, 9 - p * 3, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    const healthRatio = Math.max(0, Math.min(1, this.health / this.maxHealth));
     const healthBarWidth = 42;
     const healthBarY = this.y + 31;
     ctx.save();
@@ -303,7 +349,7 @@ export class Player {
     ctx.fillStyle = "#e8f4ff";
     ctx.shadowColor = "#050b16";
     ctx.shadowBlur = 4;
-    ctx.fillText(`${Math.ceil(this.health)} / ${MAX_HEALTH}`, this.x, healthBarY + 15);
+    ctx.fillText(`${Math.ceil(this.health)} / ${Math.round(this.maxHealth)}`, this.x, healthBarY + 15);
     ctx.restore();
   }
 }

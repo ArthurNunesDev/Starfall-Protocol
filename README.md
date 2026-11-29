@@ -156,6 +156,23 @@ Em telas de toque o jogo mostra controles na própria área de jogo (`src/ui/Tou
 
 Os controles apertam "teclas virtuais" na mesma entrada do teclado, então funcionam no solo e no multijogador online (celular com computador). Em aparelhos híbridos, tocar na tela liga os controles e usar o teclado desliga.
 
+## Aprimoramentos
+
+A cada nível a partida pausa e aparecem **3 cartas de aprimoramento** para escolher (clique, toque ou teclas **1**, **2** e **3**). A ideia vem dos aumentos do modo Arena e de jogos de sobrevivência por ondas (`src/core/Augments.js`, `src/ui/AugmentPicker.js`).
+
+- **Raridades:** Prata (comum), Ouro (raro) e Prismático (lendário). Quanto maior o nível, maior a chance de cartas raras, e a cada 5 níveis uma das cartas é sempre Prismática.
+- **Rerrolar:** troca as 3 cartas (tecla **R**). Começa com 2 rerrolagens e cada chefe derrotado dá mais uma (até 5).
+- **Acúmulo:** a maioria pode ser escolhida mais de uma vez; a carta mostra o nível que vai ganhar e o total somado. Os aprimoramentos escolhidos aparecem como ícones abaixo da barra de XP.
+- **Combinações:** crítico + eco, combustão + lâminas orbitais, berserker + blindagem e assim por diante.
+
+| Raridade | Aprimoramentos |
+| --- | --- |
+| Prata | Calibre Pesado (+15% dano da arma), Gatilho Sensível (+12% cadência), Botas Propulsoras (+8% velocidade), Placas Reforçadas (+2 vida máxima), Ímã de Dados (+50% alcance do ímã de XP), Resfriador Criogênico (recarga 10% mais rápida), Mira Telemétrica (+15% alcance), Nanorreparo (regeneração), Análise de Campo (+15% XP), Amplificador (+12% dano de habilidade) |
+| Ouro | Ponto Fraco (crítico), Sifão Vital (cura por abate), Disparo Eco (tiro extra), Blindagem Titânica (−12% dano recebido), Executor (dano contra feridos), Caçador de Gigantes (dano contra chefes e inimigos grandes), Combustão (inimigos explodem ao morrer), Bobina de Tesla (raios automáticos), Gerador de Escudo (escudo a cada wave), Munição Perfurante (atravessa inimigos) |
+| Prismático | Anjo da Guarda (volta uma vez ao cair), Lâminas Orbitais (lâminas giram ao redor), Sobrecarga Infinita (cadência e recarga), Fúria Berserker (mais dano com menos vida), Núcleo Colossal (+8 vida e regeneração), Chuva de Meteoros (meteoro no inimigo mais forte) |
+
+No co-op cada operador escolhe os próprios aprimoramentos ao mesmo tempo, e a partida fica pausada até os dois escolherem. Na partida salva, os aprimoramentos voltam junto.
+
 ## Configurações
 
 A tela **Configurações** do menu inicial guarda as preferências no navegador (`localStorage`, chave `starfall-protocol:settings`), então elas continuam valendo depois de recarregar a página:
@@ -247,7 +264,7 @@ Os sprites são desenhados por código na **forja de sprites** (`tools/sprite-fo
 - **Desbloqueio de mobs:** Brute desde a wave 1; Spitter entra na 4; Crawler na 16; Bloater na 26, cada um com chance crescente de aparecer.
 - **Chefes:** a cada 5 waves aparece um chefe (Colosso I, II, III…), no canto mais distante do esquadrão. A wave só termina quando ele cai, e cada chefe tem 55% mais vida e 15% mais dano que o anterior. Uma barra de vida aparece no alto da tela.
 - **HUD de wave:** painel fixo no alto, ao centro, com o número da wave, quantos inimigos faltam (ou "derrote o chefe") e a contagem do intervalo.
-- **Experiência:** inimigos derrotados soltam bolinhas pequenas de XP (mais bolinhas nos inimigos fortes, 16 no chefe). Perto do operador elas são puxadas como um ímã; no intervalo entre waves, todas vêm sozinhas. Cada nível dá +5% de dano na arma (até +150%) e cura 2 de vida dos operadores vivos.
+- **Experiência:** inimigos derrotados soltam bolinhas pequenas de XP (mais bolinhas nos inimigos fortes, 16 no chefe). Perto do operador elas são puxadas como um ímã; no intervalo entre waves, todas vêm sozinhas. Cada nível vale uma escolha de aprimoramento (veja abaixo).
 - **Pontos de spawn:** 20 regiões distribuídas em uma grade por toda a arena de 2800 × 2000. Cada inimigo escolhe uma região e recebe uma pequena variação de posição, espalhando os grupos pelo mapa.
 - O operador possui 100 pontos de integridade, janela curta de invulnerabilidade após receber dano, HUD de vida/tempo/ameaças/eliminação e tela de derrota com reinício.
 - O Fuzil de Pulso começa com 1 de dano por disparo, cadência de 1,5 segundo e alcance de aquisição de 300 unidades. O cursor prioriza o inimigo apontado quando ele está dentro do alcance; caso contrário, o disparo automático seleciona o inimigo mais próximo ao alcance. Eliminações são registradas no perfil e liberam o Arsenal.
