@@ -15,16 +15,25 @@
   </style>
 </head>
 <body>
-  <h1>FORJA DE SPRITES — SETOR DE CONTENÇÃO</h1>
-  <p>Os sprites são desenhados por código em <code>containment.js</code>. Baixe o atlas e salve em <code>assets/sprites/maps/containment/</code>.</p>
+  <h1 id="title">FORJA DE SPRITES</h1>
+  <p>Os sprites são desenhados por código (um arquivo por mapa). Troque de mapa:
+    <a href="?map=containment">Setor de Contenção</a> · <a href="?map=lunar">Ermos Lunares</a>.
+    Baixe o atlas e salve em <code>assets/sprites/maps/&lt;mapa&gt;/</code>.</p>
   <button id="download-png">Baixar atlas.png</button>
   <button id="download-json">Baixar atlas.json</button>
   <div class="grid" id="preview"></div>
   <script type="module">
     import { packAtlas } from "./pixel.js";
     import { buildContainmentSprites } from "./containment.js";
+    import { buildLunarSprites } from "./lunar.js";
 
-    const sprites = buildContainmentSprites();
+    const sets = {
+      containment: { title: "SETOR DE CONTENÇÃO", build: buildContainmentSprites },
+      lunar: { title: "ERMOS LUNARES", build: buildLunarSprites },
+    };
+    const set = sets[new URLSearchParams(location.search).get("map")] ?? sets.containment;
+    document.querySelector("#title").textContent = "FORJA DE SPRITES — " + set.title;
+    const sprites = set.build();
     const { canvas, frames } = packAtlas(sprites);
     const json = JSON.stringify({ image: "atlas.png", scale: 2, frames }, null, 2);
     const png = canvas.toDataURL("image/png");
