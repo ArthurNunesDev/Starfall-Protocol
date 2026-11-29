@@ -58,7 +58,7 @@ export class Game {
     this.#profile = profile;
     this.#onGameOver = typeof onGameOver === "function" ? onGameOver : () => {};
     this.#abilities = new AbilitySystem({
-      onEnemyDefeated: (enemy) => this.#profile?.recordEnemyDefeat(enemy),
+      onEnemyDefeated: (enemy) => this.#progressProfile?.recordEnemyDefeat(enemy),
     });
     this.#configureCharacter(this.#characterId);
     this.#loop = new GameLoop({
@@ -154,6 +154,10 @@ export class Game {
   }
 
   get isMultiplayer() { return this.#network !== null; }
+
+  // Partidas online não gravam progresso: no multijogador todos os operadores
+  // ficam liberados, e isso não pode desbloquear nada no modo solo.
+  get #progressProfile() { return this.#network ? null : this.#profile; }
   get isRunning() { return this.#running; }
 
   restart() {
@@ -375,13 +379,13 @@ export class Game {
     const operator = OPERATORS.find((entry) => entry.id === characterId) ?? OPERATORS[0];
     this.#characterId = operator.id;
     this.#player.setOperator(operator);
-    const onEnemyDefeated = (enemy) => this.#profile?.recordEnemyDefeat(enemy);
+    const onEnemyDefeated = (enemy) => this.#progressProfile?.recordEnemyDefeat(enemy);
     this.#abilities = operator.id === "operator-01"
       ? new AbilitySystem({ onEnemyDefeated })
       : new SpecialistAbilitySystem(operator.id, { onEnemyDefeated });
     this.#weapons = new WeaponSystem({
       operatorId: operator.id,
-      onWeaponUnlocked: (weapon) => this.#profile?.unlockWeapon(weapon),
+      onWeaponUnlocked: (weapon) => this.#progressProfile?.unlockWeapon(weapon),
       onEnemyDefeated: (record) => this.#abilities.onEnemyDefeated(record.enemy, this.#enemies),
     });
   }

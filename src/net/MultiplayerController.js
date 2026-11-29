@@ -490,12 +490,13 @@ export class MultiplayerController {
     for (const element of document.querySelectorAll("[data-mp-step]")) element.hidden = element.dataset.mpStep !== step;
   }
 
+  // No multijogador todos os operadores ficam liberados por padrão. A escolha
+  // feita aqui não é salva no perfil, então a seleção e os desbloqueios do solo
+  // continuam como estão.
   #refreshOperators() {
-    const profile = this.#profile.getProfile();
-    const available = OPERATORS.filter((operator) => profile.unlockedCharacters.includes(operator.id));
-    const current = this.#elements.operator.value || profile.selectedCharacter;
-    this.#fillSelect(this.#elements.operator, available.map((operator) => [operator.id, `${operator.name} · ${operator.className}`]));
-    this.#elements.operator.value = available.some((operator) => operator.id === current) ? current : profile.selectedCharacter;
+    const current = this.#elements.operator.value || this.#profile.getProfile().selectedCharacter;
+    this.#fillSelect(this.#elements.operator, OPERATORS.map((operator) => [operator.id, `${operator.name} · ${operator.className}`]));
+    this.#elements.operator.value = OPERATORS.some((operator) => operator.id === current) ? current : OPERATORS[0].id;
   }
 
   #renderSquad() {
