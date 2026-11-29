@@ -12,6 +12,7 @@ import { loadEnemyAssets } from "../core/EnemySprite.js";
 import { OPERATORS } from "../data/operators.js";
 import { createWorld, resolveMap, resolveMapSize } from "../data/maps.js";
 import { smoothTowards } from "./wire.js";
+import { createObstacles } from "../maps/obstacles.js";
 
 const MOVEMENT_KEYS = Object.freeze(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"]);
 const ABILITY_KEYS = Object.freeze(["KeyQ", "KeyZ", "KeyX", "KeyC", "KeyV"]);
@@ -49,6 +50,7 @@ export class GuestGame {
   #pendingSnapshot = null;
   #lastSequence = 0;
   #running = false;
+  #obstacles = null;
 
   constructor(canvas) {
     this.#canvas = canvas;
@@ -72,6 +74,8 @@ export class GuestGame {
     const mapSize = resolveMapSize(mapSizeId);
     this.#map = resolveMap(mapId);
     this.#world = createWorld(mapSize);
+    // Mesmas estruturas do anfitrião: a previsão do movimento já respeita as paredes.
+    this.#obstacles = createObstacles(this.#map.id, this.#world);
     this.#network = network;
     this.#self = createSlot(guestCharacterId, this.#spriteAssets);
     this.#ally = createSlot(hostCharacterId, this.#spriteAssets);
@@ -107,6 +111,7 @@ export class GuestGame {
     this.#ally = null;
     this.#allyTarget = null;
     this.#enemies = null;
+    this.#obstacles = null;
     this.#epoch = 0;
     this.#synced = false;
     this.#pendingSnapshot = null;
@@ -123,7 +128,10 @@ export class GuestGame {
     const me = this.#self.player;
     const ally = this.#ally.player;
     const alive = me.health > 0;
-    if (this.#synced && alive) me.update(this.#input, deltaTime, this.#world);
+    if (this.#synced && alive) {
+      me.update(this.#input, deltaTime, this.#world);
+      this.#obstacles?.resolveCircle(me, me.radius);
+    }
     else me.animateRemote(deltaTime);
 
     if (this.#allyTarget) {

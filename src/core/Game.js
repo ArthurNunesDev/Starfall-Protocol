@@ -13,6 +13,7 @@ import { AbilitySystem } from "./AbilitySystem.js";
 import { SpecialistAbilitySystem } from "./SpecialistAbilitySystem.js";
 import { OPERATORS } from "../data/operators.js";
 import { RemoteInput } from "../net/RemoteInput.js";
+import { createObstacles } from "../maps/obstacles.js";
 
 const PLAYER_RADIUS = 15;
 const SAVE_INTERVAL = 1;
@@ -51,6 +52,8 @@ export class Game {
   #snapshotTimer = 0;
   #snapshotSequence = 0;
   #lastWave = 1;
+  // Estruturas sólidas do mapa atual (null nos mapas sem colisão).
+  #obstacles = null;
 
   constructor(canvas, profile = null, onGameOver = null) {
     this.#canvas = canvas;
@@ -108,14 +111,17 @@ export class Game {
     this.#map = resolveMap(mapId);
     this.#mapSize = resolveMapSize(mapSizeId);
     this.#world = createWorld(this.#mapSize);
+    this.#obstacles = createObstacles(this.#map.id, this.#world);
     if (!this.#pendingCamera) {
       this.#player.x = this.#world.width / 2;
       this.#player.y = this.#world.height / 2;
     }
+    this.#obstacles?.resolveCircle(this.#player, this.#player.radius);
     this.#configureCharacter(this.#characterId);
     if (this.#remote) this.#placeRemote();
     if (this.#enemyAssets) {
       this.#enemies = new EnemyManager(this.#enemyAssets, this.#handleEnemyDefeated, this.#mapSize.multiplier);
+      this.#enemies.setObstacles(this.#obstacles);
       if (this.#pendingExperience) this.#enemies.restoreExperience(this.#pendingExperience);
     }
     this.#pendingExperience = null;
@@ -183,6 +189,7 @@ export class Game {
     this.#remote = null;
     this.#snapshotTimer = 0;
     this.#lastWave = 1;
+    this.#obstacles = null;
     this.#session.clear();
     this.#elapsedTime = 0;
     this.#saveAccumulator = 0;
@@ -203,7 +210,10 @@ export class Game {
   update(deltaTime) {
     if (!this.#running) return;
     const localAlive = this.#player.health > 0;
-    if (localAlive) this.#player.update(this.#input, deltaTime, this.#world);
+    if (localAlive) {
+      this.#player.update(this.#input, deltaTime, this.#world);
+      this.#obstacles?.resolveCircle(this.#player, this.#player.radius);
+    }
     this.#elapsedTime += deltaTime;
     const mouse = this.#input.mousePosition;
     const mouseWorldPosition = mouse
@@ -215,7 +225,11 @@ export class Game {
         deltaTime,
       );
     }
-    if (localAlive) this.#abilities.update(this.#input, this.#player, this.#enemies, deltaTime, this.#world, mouseWorldPosition);
+    if (localAlive) {
+      this.#abilities.update(this.#input, this.#player, this.#enemies, deltaTime, this.#world, mouseWorldPosition);
+      // Habilidades de deslocamento (fenda, investida) não podem terminar dentro de um prédio.
+      this.#obstacles?.resolveCircle(this.#player, this.#player.radius);
+    }
     const remote = this.#remote;
     if (remote) this.#updateRemote(deltaTime);
     const players = remote ? [this.#player, remote.player] : this.#player;
@@ -283,6 +297,7 @@ export class Game {
     const player = this.#remote.player;
     player.x = clamp(this.#player.x + ALLY_SPAWN_OFFSET, PLAYER_RADIUS, this.#world.width - PLAYER_RADIUS);
     player.y = clamp(this.#player.y, PLAYER_RADIUS, this.#world.height - PLAYER_RADIUS);
+    this.#obstacles?.resolveCircle(player, player.radius);
     this.#remote.epoch += 1;
   }
 
@@ -304,6 +319,7 @@ export class Game {
       } else {
         player.x = clamp(report.x, PLAYER_RADIUS, this.#world.width - PLAYER_RADIUS);
         player.y = clamp(report.y, PLAYER_RADIUS, this.#world.height - PLAYER_RADIUS);
+        this.#obstacles?.resolveCircle(player, player.radius);
         remote.moving = report.moving;
       }
     }
@@ -313,6 +329,7 @@ export class Game {
     const mouse = remote.input.mouseWorldPosition;
     if (mouse) player.setFacingAngle(Math.atan2(mouse.y - player.y, mouse.x - player.x), deltaTime);
     remote.abilities.update(remote.input, player, this.#enemies, deltaTime, this.#world, mouse);
+    this.#obstacles?.resolveCircle(player, player.radius);
   }
 
   // No co-op, quem caiu volta ao lado do aliado no início da wave seguinte.
@@ -327,6 +344,7 @@ export class Game {
       fallen.restoreVitals(MAX_HEALTH, 0);
       fallen.x = clamp(partner.x + ALLY_SPAWN_OFFSET, PLAYER_RADIUS, this.#world.width - PLAYER_RADIUS);
       fallen.y = clamp(partner.y, PLAYER_RADIUS, this.#world.height - PLAYER_RADIUS);
+      this.#obstacles?.resolveCircle(fallen, fallen.radius);
       if (fallen === remote.player) {
         remote.epoch += 1;
         remote.anchorX = fallen.x;
