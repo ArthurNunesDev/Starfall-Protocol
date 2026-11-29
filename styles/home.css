@@ -31,9 +31,9 @@
     linear-gradient(90deg, rgba(7, 10, 24, .96) 0, rgba(7, 10, 24, .9) 32%, rgba(7, 10, 24, .45) 54%, rgba(7, 10, 24, 0) 72%),
     linear-gradient(0deg, rgba(7, 10, 24, .6), rgba(7, 10, 24, 0) 26%);
 }
-body[data-screen="main-menu"] .space-scene__shade::before { opacity: 0; }
-body[data-screen="main-menu"] .space-scene__shade::after { opacity: 1; }
-body[data-screen="startup-screen"] .space-scene__shade::before { background: rgba(7, 10, 24, .9); }
+body[data-active-screen="main-menu"] .space-scene__shade::before { opacity: 0; }
+body[data-active-screen="main-menu"] .space-scene__shade::after { opacity: 1; }
+body[data-active-screen="startup-screen"] .space-scene__shade::before { background: rgba(7, 10, 24, .9); }
 
 /* ---------- Logotipo em pixel art ---------- */
 .pixel-title { margin: 0; line-height: 0; }
