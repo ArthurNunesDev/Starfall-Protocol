@@ -1,3 +1,5 @@
+import { CREATURE_TYPES, buildCreatureAssets } from "./creatureSprites.js";
+
 const ENEMY_TYPES = Object.freeze(["brute", "bloater", "crawler", "spitter", "boss"]);
 
 export async function loadEnemyAssets() {
@@ -23,6 +25,11 @@ export async function loadEnemyAssets() {
     return [type, Object.freeze({ atlas, image })];
   }));
 
+  // Inimigos novos: folhas desenhadas por código (mesmo formato das de cima).
+  for (const type of CREATURE_TYPES) {
+    const assets = buildCreatureAssets(type);
+    if (assets) entries.push([type, assets]);
+  }
   return Object.freeze(Object.fromEntries(entries));
 }
 

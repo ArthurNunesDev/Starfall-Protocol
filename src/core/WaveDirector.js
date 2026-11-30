@@ -32,6 +32,13 @@ const ENEMY_TABLE = Object.freeze([
   { type: "spitter", from: 4, weight: (wave) => Math.min(0.45, 0.12 + (wave - 4) * 0.015) },
   { type: "crawler", from: 16, weight: (wave) => Math.min(0.3, 0.08 + (wave - 16) * 0.006) },
   { type: "bloater", from: 26, weight: (wave) => Math.min(0.2, 0.05 + (wave - 26) * 0.004) },
+  // Inimigos novos, cada um a partir de uma wave (o Ácaro vem em bando).
+  { type: "mite", from: 3, weight: (wave) => Math.min(0.13, 0.06 + (wave - 3) * 0.004) },
+  { type: "sentinel", from: 7, weight: (wave) => Math.min(0.2, 0.07 + (wave - 7) * 0.005) },
+  { type: "symbiote", from: 9, weight: (wave) => Math.min(0.1, 0.04 + (wave - 9) * 0.002) },
+  { type: "mortar", from: 12, weight: (wave) => Math.min(0.14, 0.05 + (wave - 12) * 0.003) },
+  { type: "stalker", from: 14, weight: (wave) => Math.min(0.14, 0.05 + (wave - 14) * 0.003) },
+  { type: "slime", from: 18, weight: (wave) => Math.min(0.16, 0.06 + (wave - 18) * 0.003) },
 ]);
 
 import { bossName } from "./bosses.js";

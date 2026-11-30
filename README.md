@@ -570,9 +570,24 @@ Os sprites são desenhados por código na **forja de sprites** (`tools/sprite-fo
 - **Crawler:** movimentação rápida e ataques corpo a corpo em intervalos menores.
 - **Spitter:** mantém distância do operador e dispara projéteis direcionais.
 - **Bloater:** aproximação seguida de explosão em área.
+
+### Inimigos novos
+
+Seis inimigos com arte própria em pixel art, gerada por código quando o jogo carrega (`src/core/creatureSprites.js`), no mesmo formato das folhas desenhadas à mão (quadros de 64×64, 8 direções, animações de parado, correr, ataque, dano e morte com eventos). O ataque de longe é sempre avisado no chão, como os golpes dos chefes.
+
+| Inimigo | Tipo | Entra na wave | Como age |
+| --- | --- | --- | --- |
+| **Ácaro** | Enxame | 3 | Inseto voador pequeno e fraco que cai em bando (4 a 7) e **voa por cima das paredes** para cercar e morder |
+| **Vigia** | Atirador | 7 | Tripé com olho-lente: fica longe (260 a 460), mira uma **linha de laser marcada no chão** (para na primeira parede) e dispara 0,7 s depois |
+| **Simbionte** | Suporte | 9 | Água-viva que flutua atrás do grupo e, a cada 3,5 s, **cura 10% da vida** dos inimigos em volta (raio 190) e dá uma casca verde de **−35% de dano** por 3 s; foge quando você chega perto |
+| **Morteiro** | Artilharia | 12 | Carapaça com canhão: de até 520, lança uma **bomba em arco** que cai onde você estava (círculo marcado, 1,2 s) |
+| **Espreitador** | Especial | 14 | Assassino **invisível** (só um tremor no ar; a mira automática não pega). De tempos em tempos marca um ponto roxo atrás de você, **teleporta** e ataca; aparece ao atacar, teleportar ou levar dano |
+| **Gosma** | Especial | 18 | Bolha ácida que anda aos pulos; ao morrer **se divide em 2** menores e mais rápidas, e cada uma em mais 2 (7 corpos no total) |
+
+No co-op o convidado vê tudo igual: os inimigos, a linha do laser, a bomba voando, o pulso de cura e a casca, e o tremor do Espreitador.
 - **Waves (`src/core/WaveDirector.js`):** 100 waves com anúncio (3 s), combate e intervalo (6 s). A quantidade de inimigos cresce de forma **exponencial**: 26 na primeira wave e +12% a cada wave (≈ 56 na 6ª, 112 na 12ª, até 420), e o limite de vivos ao mesmo tempo sobe junto (24 → 150). Um terço da wave cai logo no começo (leva de abertura); o resto chega em grupos cada vez maiores. A wave termina quando todos são derrotados; se passar de 75 s, ela avança sozinha e quem sobrou continua na arena (a pressão acumula).
 - **Hordas:** a partir da wave 2 (fora das waves de chefe), a cada ~17 s (até 8 s nas waves altas) uma horda de 7 a 30 inimigos, quase todos Brutes, cai junta num ponto a 430–820 de um operador. O aviso no chão é âmbar e maior, toca um alarme, aparece "HORDA CAINDO" no topo e setas na borda da tela apontam para ela.
-- **Desbloqueio de mobs:** Brute desde a wave 1; Spitter entra na 4; Crawler na 16; Bloater na 26, cada um com chance crescente de aparecer.
+- **Desbloqueio de mobs:** Brute desde a wave 1; Ácaro na 3; Spitter na 4; Vigia na 7; Simbionte na 9; Morteiro na 12; Espreitador na 14; Crawler na 16; Gosma na 18; Bloater na 26, cada um com chance crescente de aparecer.
 - **Chefes (`src/core/bosses.js`):** a cada 5 waves aparece um chefe diferente, com nome, cor, tamanho e golpes próprios, no canto mais distante do esquadrão. A chegada mostra o nome grande na cor dele. A wave só termina quando ele cai, e cada aparição tem 55% mais vida e 15% mais dano que a anterior. Depois do sexto a lista recomeça com os chefes **ascendidos**.
 
 | Wave | Chefe | Golpes especiais |

@@ -116,9 +116,10 @@ export class WeaponSystem {
     const targets = (enemyManager?.targets ?? []).filter((enemy) => !enemy.dead && !enemy.removed && !enemy.exploding && !enemy.isAlly);
     // Com estruturas no mapa, a arma só mira em quem está à vista.
     const obstacles = enemyManager?.obstacles ?? null;
+    // Espreitador invisível não entra na mira (mas tiros e explosões ainda acertam).
     const visible = obstacles
-      ? targets.filter((enemy) => Math.hypot(enemy.x - player.x, enemy.y - player.y) <= weapon.targetRange + 160 && obstacles.lineClear(player, enemy, 2))
-      : targets;
+      ? targets.filter((enemy) => !enemy.cloaked && Math.hypot(enemy.x - player.x, enemy.y - player.y) <= weapon.targetRange + 160 && obstacles.lineClear(player, enemy, 2))
+      : targets.filter((enemy) => !enemy.cloaked);
     // Mira pelo cursor: a arma aponta exatamente para o mouse e só escolhe
     // inimigos que estejam nessa direção. Sem cursor (ou no modo automático),
     // continua mirando sozinha no mais próximo.
@@ -296,7 +297,7 @@ export class WeaponSystem {
     if (proc) modifiers.onHit?.(enemy, hit.damage, hit.crit, evolution, this.#weaponId);
     if (wasAlive && enemy.dead) {
       if (evolution?.killRefund > 0) this.#cooldown = Math.max(0, this.#cooldown - evolution.killRefund);
-      this.#onEnemyDefeated?.({ id: enemy.type, name: enemy.name, description: "Ameaça neutralizada: " + enemy.name + ".", enemy });
+      this.#onEnemyDefeated?.({ id: enemy.type, name: enemy.name, description: enemy.description ?? "Ameaça neutralizada: " + enemy.name + ".", enemy });
     }
     void enemyManager;
     return true;

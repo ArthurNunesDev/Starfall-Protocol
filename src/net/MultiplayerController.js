@@ -7,7 +7,7 @@ import { PeerLink } from "./PeerLink.js";
 import { createRoomCode, normalizeRoomCode, RoomSignal, ROOM_CODE_LENGTH } from "./RoomSignal.js";
 import { MAX_GUESTS, MAX_PLAYERS, playerName } from "../data/squad.js";
 
-const PROTOCOL_VERSION = 7;
+const PROTOCOL_VERSION = 8;
 const TOAST_DURATION = 4500;
 const ROOM_SEARCH_TIMEOUT = 12000;
 const CONNECT_TIMEOUT = 20000;

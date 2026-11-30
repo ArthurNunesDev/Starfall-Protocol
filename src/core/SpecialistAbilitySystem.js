@@ -730,7 +730,7 @@ export class SpecialistAbilitySystem {
   onEnemyDefeated(enemy, enemyManager) {
     if (!enemy || this.#lastEnemyDefeated.has(enemy)) return;
     this.#lastEnemyDefeated.add(enemy);
-    this.#onEnemyDefeated?.({ id: enemy.type, name: enemy.name, description: "Ameaça neutralizada: " + enemy.name + "." });
+    this.#onEnemyDefeated?.({ id: enemy.type, name: enemy.name, description: enemy.description ?? "Ameaça neutralizada: " + enemy.name + "." });
     if (this.#operatorId === "operator-03" && (enemy.lastHitDistance ?? 0) > 300) {
       for (const key of Object.keys(this.#cooldowns)) this.#cooldowns[key] = Math.max(0, this.#cooldowns[key] - 1);
     }

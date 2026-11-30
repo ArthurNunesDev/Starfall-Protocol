@@ -695,7 +695,7 @@ export class AbilitySystem {
       const defeated = queue[index];
       if (!defeated || this.#reportedDefeats.has(defeated)) continue;
       this.#reportedDefeats.add(defeated);
-      this.#onEnemyDefeated?.({ id: defeated.type, name: defeated.name, description: "Ameaça neutralizada: " + defeated.name + "." });
+      this.#onEnemyDefeated?.({ id: defeated.type, name: defeated.name, description: defeated.description ?? "Ameaça neutralizada: " + defeated.name + "." });
       // Núcleo Instável: às vezes o abate explode e fere quem está perto.
       if (this.#nucleusProcessed.has(defeated)) continue;
       this.#nucleusProcessed.add(defeated);

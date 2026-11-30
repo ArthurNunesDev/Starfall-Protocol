@@ -58,7 +58,16 @@ const XP_DROPS = Object.freeze({
   crawler: { count: 3, value: 2 },
   bloater: { count: 4, value: 2.5 },
   boss: { count: 16, value: 3 },
+  mite: { count: 1, value: 0.5 },
+  sentinel: { count: 2, value: 1.5 },
+  mortar: { count: 3, value: 2 },
+  symbiote: { count: 3, value: 2 },
+  stalker: { count: 3, value: 2 },
+  slime: { count: 1, value: 1 },
 });
+// Ácaros chegam em bando (por queda) e a Gosma se divide ao morrer.
+const MITE_PACK = (wave) => 3 + Math.min(3, Math.floor(wave / 10));
+const FX_MAX = 40;
 const MAGNET_RADIUS = 115;
 const COLLECT_RADIUS = 10;
 const MAX_ORBS = 260;
@@ -115,6 +124,8 @@ export class EnemyManager {
   #potionsSpawned = 0;
   #nextPotionId = 1;
   #coresCollected = 0;
+  // Bombas do Morteiro voando e pulsos de cura do Simbionte (só desenho).
+  #fx = [];
 
   constructor(assets, onEnemyDefeated = null, mapMultiplier = 1) {
     this.#assets = assets;
@@ -238,7 +249,8 @@ export class EnemyManager {
       }
       const taunted = enemy.tauntTimer > 0 && enemy.tauntTarget;
       const target = taunted ? enemy.tauntTarget : nearestPlayer(enemy, players);
-      if (this.#obstacles && !enemy.dead) {
+      if (enemy.flying) { enemy.lineOfSight = true; enemy.pathDirection = null; }
+      else if (this.#obstacles && !enemy.dead) {
         // Com muitos inimigos, quem está longe recalcula a rota a cada poucos quadros.
         enemy.pathTimer = (enemy.pathTimer ?? 0) - deltaTime;
         if (enemy.pathTimer <= 0 || taunted) {
@@ -257,8 +269,8 @@ export class EnemyManager {
         });
         if (cast) this.#bossCast = { name: cast, timer: 2.4 };
       }
-      for (const event of enemy.update(target, deltaTime, world)) this.#handleEnemyEvent(event, players);
-      if (this.#obstacles && !enemy.dead) this.#obstacles.resolveCircle(enemy, enemy.radius * 0.8);
+      for (const event of enemy.update(target, deltaTime, world)) this.#handleEnemyEvent(event, players, world);
+      if (this.#obstacles && !enemy.dead && !enemy.flying) this.#obstacles.resolveCircle(enemy, enemy.radius * 0.8);
     }
     this.#separate(world);
     this.#hazards.update(deltaTime, players, (hazard) => this.#onHazardStrike(hazard));
@@ -271,6 +283,7 @@ export class EnemyManager {
     }
     this.#updateExperienceOrbs(players, deltaTime);
     this.#updateProjectiles(players, deltaTime, worldEffects);
+    this.#ageFx(deltaTime);
     this.#enemies = this.#enemies.filter((enemy) => {
       if (!enemy.removed) return true;
       if (enemy.dead && !enemy.killCounted) {
@@ -289,6 +302,7 @@ export class EnemyManager {
     if (!enemy || enemy.defeatReported) return;
     enemy.defeatReported = true;
     if (enemy.summoned) return;
+    if (enemy.type === "slime") this.#splitSlime(enemy);
     this.#dropExperience(enemy);
     if (enemy.elite) this.#cores.push({ x: enemy.x, y: enemy.y, vx: (Math.random() - 0.5) * 120, vy: -60 - Math.random() * 60, phase: Math.random() * 6, pulled: false });
     this.#onEnemyDefeated?.(enemy);
@@ -447,6 +461,29 @@ export class EnemyManager {
     const point = this.#findDropPoint(players, world, option.mode, option.min, option.max);
     const elite = this.wave >= ELITE_FROM_WAVE && type !== "boss" && Math.random() < Math.min(0.06, 0.022 + this.wave * 0.0012);
     this.#drops.push({ id: this.#nextDropId++, type, x: point.x, y: point.y, timer: DROP_TIME + delay, duration: DROP_TIME + delay, horde: false, elite });
+    // Ácaro: o bando cai junto, em volta do mesmo ponto.
+    if (type === "mite") {
+      for (let i = 0; i < MITE_PACK(this.wave); i += 1) {
+        const angle = Math.random() * Math.PI * 2; const distance = 18 + Math.random() * 30;
+        const x = Math.max(EDGE, Math.min(world.width - EDGE, point.x + Math.cos(angle) * distance));
+        const y = Math.max(EDGE, Math.min(world.height - EDGE, point.y + Math.sin(angle) * distance));
+        const timer = DROP_TIME + delay + Math.random() * 0.25;
+        this.#drops.push({ id: this.#nextDropId++, type, x, y, timer, duration: timer, horde: false, elite: false });
+      }
+    }
+  }
+
+  // Gosma: ao morrer, nascem duas menores (até a terceira geração).
+  #splitSlime(enemy) {
+    if (enemy.isAlly || (enemy.generation ?? 0) >= 2 || !this.#assets?.slime) return;
+    for (const side of [-1, 1]) {
+      const child = new Enemy("slime", enemy.x + side * 14, enemy.y + (Math.random() - 0.5) * 8, this.#assets, this.wave, this.#mapMultiplier);
+      child.setGeneration(enemy.generation + 1);
+      child.applyStun(0.3);
+      this.#obstacles?.resolveCircle(child, child.radius);
+      this.#enemies.push(child);
+    }
+    this.#addImpact(enemy.x, enemy.y, false);
   }
 
   // Horda: um grupo grande cai junto, num círculo, com aviso maior.
@@ -553,6 +590,8 @@ export class EnemyManager {
       owner.x = hazard.x; owner.y = hazard.y;
       this.#obstacles?.resolveCircle(owner, owner.radius);
       this.#addImpact(owner.x, owner.y, true);
+      // Espreitador: aparece do lado do alvo e ataca na hora.
+      if (owner.type === "stalker") { owner.reveal(1.6); owner.attackTimer = 0; owner.castLock = 0; }
     }
   }
 
@@ -629,13 +668,52 @@ export class EnemyManager {
     }
   }
 
-  #handleEnemyEvent(event, players) {
+  #handleEnemyEvent(event, players, world = null) {
     const { enemy, name, targetX, targetY } = event;
     if (name === "hit_start") {
       for (const player of players) {
         const distance = Math.hypot(player.x - enemy.x, player.y - enemy.y);
-        if (distance <= enemy.range + player.radius && this.#inSight(enemy, player)) player.takeDamage(enemy.damage);
+        if (distance <= enemy.range + player.radius && (enemy.flying || this.#inSight(enemy, player))) player.takeDamage(enemy.damage);
       }
+    } else if (name === "aim") {
+      // Vigia: linha de laser marcada no chão (para na primeira parede).
+      const angle = Math.atan2(targetY - enemy.y, targetX - enemy.x);
+      let length = 640;
+      if (this.#obstacles) {
+        for (let step = 30; step < length; step += 16) {
+          if (this.#obstacles.pointBlocked(enemy.x + Math.cos(angle) * step, enemy.y + Math.sin(angle) * step)) { length = step; break; }
+        }
+      }
+      this.#hazards.add({ shape: "line", x: enemy.x, y: enemy.y, angle, length, width: 18, warn: 0.72, damage: enemy.damage, rgb: "255,70,95", owner: enemy });
+    } else if (name === "lob") {
+      // Morteiro: bomba em arco até onde o alvo está; o círculo avisa a queda.
+      const warn = 1.2;
+      this.#hazards.add({ shape: "circle", x: targetX, y: targetY, radius: 70, warn, damage: enemy.damage, rgb: "255,150,60", owner: enemy });
+      this.#pushFx({ kind: "shell", x0: enemy.x, y0: enemy.y - 24, x1: targetX, y1: targetY, age: 0, duration: warn });
+    } else if (name === "mend") {
+      // Simbionte: cura e dá casca a quem está em volta.
+      const links = [];
+      for (const other of this.#enemies) {
+        if (other.dead || other.removed || other.isAlly) continue;
+        const distance = Math.hypot(other.x - enemy.x, other.y - enemy.y);
+        if (distance > 190 + other.radius) continue;
+        const share = other === enemy ? 0.05 : other.type === "boss" ? 0.03 : 0.1;
+        other.health = Math.min(other.maxHealth, other.health + other.maxHealth * share);
+        if (other !== enemy) {
+          other.applyArmor(0.35, 3);
+          if (links.length < 10) links.push([Math.round(other.x), Math.round(other.y)]);
+        }
+      }
+      this.#pushFx({ kind: "mend", x: enemy.x, y: enemy.y - 10, r: 190, links, age: 0, duration: 0.7 });
+    } else if (name === "phase") {
+      // Espreitador: marca um ponto atrás do alvo e teleporta para lá.
+      const dx = targetX - enemy.x; const dy = targetY - enemy.y; const d = Math.max(1, Math.hypot(dx, dy));
+      let x = targetX + dx / d * 60; let y = targetY + dy / d * 60;
+      if (world) { x = Math.max(EDGE, Math.min(world.width - EDGE, x)); y = Math.max(EDGE, Math.min(world.height - EDGE, y)); }
+      if (this.#obstacles?.pointBlocked(x, y)) { x = targetX - dx / d * 40; y = targetY - dy / d * 40; }
+      this.#hazards.add({ shape: "circle", x, y, radius: 30, warn: 0.6, damage: 0, rgb: "170,110,255", owner: enemy, onStrike: "blink" });
+      enemy.castLock = 0.62;
+      enemy.castAnimation = "roar";
     } else if (name === "spit" || name === "volley") {
       const count = name === "volley" ? 3 : 1;
       const baseAngle = Math.atan2(targetY - enemy.y, targetX - enemy.x);
@@ -657,6 +735,54 @@ export class EnemyManager {
         const distance = Math.hypot(player.x - enemy.x, player.y - enemy.y);
         if (distance <= 145 + player.radius && this.#inSight(enemy, player)) player.takeDamage(enemy.damage);
       }
+    }
+  }
+
+  #pushFx(effect) {
+    this.#fx.push(effect);
+    if (this.#fx.length > FX_MAX) this.#fx.shift();
+  }
+
+  #ageFx(deltaTime) {
+    for (const effect of this.#fx) effect.age += deltaTime;
+    this.#fx = this.#fx.filter((effect) => effect.age < effect.duration);
+  }
+
+  // Bomba do Morteiro (arco com sombra) e pulso de cura do Simbionte.
+  #renderFx(ctx, view) {
+    for (const effect of this.#fx) {
+      const t = Math.min(1, effect.age / effect.duration);
+      ctx.save();
+      if (effect.kind === "shell") {
+        const x = effect.x0 + (effect.x1 - effect.x0) * t;
+        const ground = effect.y0 + 24 + (effect.y1 - effect.y0 - 24) * t;
+        const height = Math.sin(t * Math.PI) * 170 + (1 - t) * 24;
+        if (!inView(view, x, ground, 200)) { ctx.restore(); continue; }
+        ctx.fillStyle = "rgba(0, 0, 0, 0.3)";
+        ctx.beginPath(); ctx.ellipse(x, ground, 6 + t * 4, 2.5 + t, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowColor = "#ff9a3d"; ctx.shadowBlur = 12;
+        ctx.fillStyle = "#3a3c42";
+        ctx.beginPath(); ctx.arc(x, ground - height, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#ffb36b";
+        ctx.beginPath(); ctx.arc(x - 1.5, ground - height - 1.5, 1.8, 0, Math.PI * 2); ctx.fill();
+      } else if (effect.kind === "mend") {
+        if (!inView(view, effect.x, effect.y, effect.r + 40)) { ctx.restore(); continue; }
+        const fade = 1 - t;
+        ctx.strokeStyle = `rgba(120, 255, 170, ${0.7 * fade})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(effect.x, effect.y, effect.r * (0.3 + 0.7 * t), 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = `rgba(170, 255, 200, ${0.8 * fade})`;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 4]);
+        for (const [x, y] of effect.links ?? []) {
+          ctx.beginPath(); ctx.moveTo(effect.x, effect.y); ctx.lineTo(x, y); ctx.stroke();
+          ctx.fillStyle = `rgba(160, 255, 190, ${fade})`;
+          ctx.font = "700 11px Rajdhani, sans-serif"; ctx.textAlign = "center";
+          ctx.fillText("+", x, y - 26 - t * 10);
+        }
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
     }
   }
 
@@ -715,6 +841,7 @@ export class EnemyManager {
   }
 
   renderAirLayer(ctx, view = null) {
+    this.#renderFx(ctx, view);
     for (const projectile of this.#projectiles) this.#renderProjectile(ctx, projectile);
     for (const impact of this.#impacts) if (inView(view, impact.x, impact.y, 80)) drawImpact(ctx, impact);
     this.#hazards.renderAir(ctx, view);
@@ -778,6 +905,9 @@ export class EnemyManager {
       xp: this.#progress.netState,
       wv: this.#waveWire(),
       hc: Enemy.hitCount,
+      fx: this.#fx.filter((effect) => effect.kind === "shell" || near(effect.x, effect.y)).map((effect) => effect.kind === "shell"
+        ? ["s", Math.round(effect.x0), Math.round(effect.y0), Math.round(effect.x1), Math.round(effect.y1), Math.round(effect.age * 100) / 100, effect.duration]
+        : ["m", Math.round(effect.x), Math.round(effect.y), effect.r, Math.round(effect.age * 100) / 100, effect.duration, effect.links]),
     };
   }
 
@@ -826,6 +956,11 @@ export class EnemyManager {
     }
     if (Number.isFinite(state.cc)) this.#coresCollected = state.cc;
     this.#hazards.applyNetState(state.hd);
+    if (Array.isArray(state.fx)) {
+      this.#fx = state.fx.filter(Array.isArray).map((data) => data[0] === "s"
+        ? { kind: "shell", x0: data[1], y0: data[2], x1: data[3], y1: data[4], age: Number(data[5]) || 0, duration: Number(data[6]) || 1 }
+        : { kind: "mend", x: data[1], y: data[2], r: data[3], age: Number(data[4]) || 0, duration: Number(data[5]) || 0.7, links: Array.isArray(data[6]) ? data[6] : [] });
+    }
     if (Array.isArray(state.po)) {
       const seeds = new Map(this.#potions.map((potion) => [potion.id, potion.seed]));
       this.#potions = state.po.map(([id, x, y, life]) => ({ id, x: Number(x) || 0, y: Number(y) || 0, life: Number(life) || 0, seed: seeds.get(id) ?? Math.random() * 10 }));
@@ -862,6 +997,7 @@ export class EnemyManager {
     for (const orb of this.#xpOrbs) orb.phase += deltaTime * 3;
     for (const core of this.#cores) core.phase += deltaTime * 3;
     this.#hazards.advanceNet(deltaTime);
+    this.#ageFx(deltaTime);
     for (const potion of this.#potions) potion.life = Math.max(0, potion.life - deltaTime);
     if (this.#bossCast) this.#bossCast.timer = Math.max(0, this.#bossCast.timer - deltaTime);
     for (const drop of this.#drops) {

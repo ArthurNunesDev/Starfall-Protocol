@@ -45,10 +45,30 @@ const ENEMY_CONFIG = Object.freeze({
   spitter: { name: "Spitter", health: 150, healthPerWave: 15, damage: 10, damagePerWave: 2.5, speed: 62, radius: 17, scale: 1.5, range: 300, cooldown: 2.5 },
   bloater: { name: "Bloater", health: 1000, healthPerWave: 100, damage: 65, damagePerWave: 10, speed: 48, radius: 25, scale: 1.5, range: 66, cooldown: 0 },
   boss: { name: "Boss", health: 1400, speed: 55, radius: 48, scale: 1.5, damage: 24, range: 104, cooldown: 1.7 },
+  // ----- Inimigos novos (arte em src/core/creatureSprites.js) -----
+  mite: { name: "Ácaro", health: 6, healthPerWave: 2, damage: 1.5, damagePerWave: 0.5, speed: 150, radius: 10, scale: 1.25, range: 30, cooldown: 0.8, flying: true,
+    description: "Inseto voador que chega em bando e passa por cima das paredes." },
+  sentinel: { name: "Vigia", health: 110, healthPerWave: 12, damage: 14, damagePerWave: 3, speed: 58, radius: 16, scale: 1.5, range: 460, cooldown: 3.2,
+    description: "Tripé de longe: mira um laser (a linha vermelha avisa) e dispara." },
+  mortar: { name: "Morteiro", health: 260, healthPerWave: 30, damage: 18, damagePerWave: 4, speed: 40, radius: 22, scale: 1.5, range: 520, cooldown: 4,
+    description: "Carapaça com canhão: lança bombas onde você está (o círculo avisa)." },
+  symbiote: { name: "Simbionte", health: 140, healthPerWave: 15, damage: 6, damagePerWave: 1.5, speed: 70, radius: 18, scale: 1.5, range: 44, cooldown: 3.5,
+    description: "Fica atrás do grupo e cura os inimigos em volta, deixando-os mais resistentes." },
+  stalker: { name: "Espreitador", health: 90, healthPerWave: 10, damage: 12, damagePerWave: 3, speed: 95, radius: 15, scale: 1.5, range: 46, cooldown: 1.2,
+    description: "Assassino invisível: some, teleporta para perto de você e ataca." },
+  slime: { name: "Gosma", health: 120, healthPerWave: 18, damage: 8, damagePerWave: 2, speed: 70, radius: 22, scale: 1.5, range: 40, cooldown: 1.1,
+    description: "Bolha ácida que pula; ao morrer se divide em duas menores (duas vezes)." },
 });
 
+// Gosma: tamanho e força de cada geração (a grande se divide em 2, e cada uma em mais 2).
+const SLIME_GENERATIONS = Object.freeze([
+  { scale: 1.5, radius: 22, health: 1, damage: 1, speed: 1 },
+  { scale: 1.05, radius: 15, health: 0.4, damage: 0.6, speed: 1.3 },
+  { scale: 0.75, radius: 10, health: 0.2, damage: 0.4, speed: 1.6 },
+]);
+
 // Índices compactos usados para enviar inimigos pela rede no multijogador.
-const NET_TYPES = Object.freeze(["brute", "crawler", "spitter", "bloater", "boss"]);
+const NET_TYPES = Object.freeze(["brute", "crawler", "spitter", "bloater", "boss", "mite", "sentinel", "mortar", "symbiote", "stalker", "slime"]);
 const NET_ANIMATIONS = Object.freeze(["idle", "run", "melee", "spit", "slam", "roar", "hurt", "death", "explode"]);
 const NET_DIRECTIONS = Object.freeze(["N", "NE", "E", "SE", "S", "SW", "W", "NW"]);
 const NET_SNAP_DISTANCE = 160;
@@ -75,6 +95,9 @@ export class Enemy {
     if (!config || !assets?.[type]) throw new TypeError(`Tipo ou assets de inimigo inválido: ${type}.`);
     this.type = type;
     this.name = config.name;
+    this.description = config.description ?? null;
+    // Voa por cima das estruturas (não contorna paredes).
+    this.flying = config.flying === true;
     this.x = x;
     this.y = y;
     const waveLevel = Math.max(1, Math.floor(Number(wave) || 1));
@@ -131,6 +154,15 @@ export class Enemy {
     this.dash = null;
     // Qual chefe da lista (cor, tamanho e golpes); -1 para os demais.
     this.variant = -1;
+    // Gosma: geração (0 = grande, 2 = a menor).
+    this.generation = 0;
+    // Espreitador: invisível até atacar, teleportar ou levar dano.
+    this.cloaked = type === "stalker";
+    this.revealTimer = 0;
+    this.blinkTimer = 3 + Math.random() * 2;
+    // Casca do Simbionte: recebe menos dano por um tempo.
+    this.armorTimer = 0;
+    this.armorAmount = 0;
     this.netId = nextNetId++;
     // Definidos pelo EnemyManager quando o mapa tem obstáculos.
     this.pathDirection = null;
@@ -142,13 +174,31 @@ export class Enemy {
     const flags = (this.dead ? 1 : 0) | (this.isAlly ? 2 : 0) | (this.hitFlash > 0 ? 4 : 0)
       | (this.exploding ? 8 : 0) | (this.animator.finished ? 16 : 0) | (this.lastCrit ? 32 : 0)
       | (this.burnTimer > 0 ? (this.burnKind === "shock" ? 256 : 64) : 0) | (this.chillTimer > 0 ? 128 : 0)
-      | (this.infectTimer > 0 ? 512 : 0) | (this.elite ? 1024 : 0);
+      | (this.infectTimer > 0 ? 512 : 0) | (this.elite ? 1024 : 0)
+      | (this.cloaked ? 2048 : 0) | (this.armorTimer > 0 ? 4096 : 0);
     return [
       this.netId, NET_TYPES.indexOf(this.type), Math.round(this.x), Math.round(this.y),
       round(this.health), round(this.maxHealth), NET_ANIMATIONS.indexOf(this.animator.name),
       this.animator.frame, NET_DIRECTIONS.indexOf(this.animator.direction), flags,
-      this.lastDamage, round(this.damageTextTimer, 2), this.variant,
+      this.lastDamage, round(this.damageTextTimer, 2), this.type === "slime" ? this.generation : this.variant,
     ];
+  }
+
+  // Gosma menor (nasce da divisão): menos vida, menor e mais rápida.
+  setGeneration(generation, { stats = true } = {}) {
+    if (this.type !== "slime") return;
+    const next = Math.max(0, Math.min(SLIME_GENERATIONS.length - 1, Math.floor(generation) || 0));
+    if (next === this.generation && stats) return;
+    const from = SLIME_GENERATIONS[this.generation];
+    const to = SLIME_GENERATIONS[next];
+    this.generation = next;
+    this.scale = to.scale * (this.elite ? ELITE_SCALE : 1);
+    this.radius = to.radius * (this.elite ? ELITE_SCALE : 1);
+    if (!stats) return;
+    this.maxHealth = this.maxHealth / from.health * to.health;
+    this.health = this.maxHealth;
+    this.damage = this.damage / from.damage * to.damage;
+    this.speed = this.speed / from.speed * to.speed;
   }
 
   // Chefe da lista: cor, tamanho, velocidade e vida próprios.
@@ -191,11 +241,14 @@ export class Enemy {
     this.infectTimer = (flags & 512) !== 0 ? 0.3 : 0;
     const elite = (flags & 1024) !== 0;
     if (elite !== this.elite) { this.elite = elite; this.scale = (ENEMY_CONFIG[this.type]?.scale ?? 1.5) * (elite ? ELITE_SCALE : 1); }
+    this.cloaked = (flags & 2048) !== 0;
+    this.armorTimer = (flags & 4096) !== 0 ? 0.3 : 0;
     this.exploding = (flags & 8) !== 0;
     this.lastDamage = Number(data[10]) || 0;
     this.damageTextTimer = Number(data[11]) || 0;
     this.damageTextOffset = Math.max(0, 0.75 - this.damageTextTimer) * 24;
-    if (Number.isFinite(data[12]) && data[12] >= 0) this.setVariant(data[12], { stats: false });
+    if (this.type === "slime") { if (Number.isFinite(data[12]) && data[12] !== this.generation) this.setGeneration(data[12], { stats: false }); }
+    else if (Number.isFinite(data[12]) && data[12] >= 0) this.setVariant(data[12], { stats: false });
     this.animator.direction = NET_DIRECTIONS[data[8]] ?? this.animator.direction;
     const animation = NET_ANIMATIONS[data[6]];
     if (animation) this.animator.setState(animation, data[7], (flags & 16) !== 0);
@@ -255,6 +308,12 @@ export class Enemy {
     this.tauntTimer = Math.max(0, this.tauntTimer - deltaTime);
     this.chillTimer = Math.max(0, this.chillTimer - deltaTime);
     this.infectTimer = Math.max(0, this.infectTimer - deltaTime);
+    this.armorTimer = Math.max(0, this.armorTimer - deltaTime);
+    if (this.type === "stalker") {
+      this.revealTimer = Math.max(0, this.revealTimer - deltaTime);
+      this.blinkTimer = Math.max(0, this.blinkTimer - deltaTime);
+      this.cloaked = this.revealTimer <= 0 && !this.dead && !this.isAlly;
+    }
     // Dano contínuo aplicado em pulsos de 0,5 s (o número de dano não pisca a cada quadro).
     if (this.burnTimer > 0 && !this.dead) {
       this.burnTimer = Math.max(0, this.burnTimer - deltaTime);
@@ -339,6 +398,8 @@ export class Enemy {
       return events.map((name) => ({ name, enemy: this, targetX: target.x, targetY: target.y }));
     }
 
+    // O Espreitador aparece enquanto ataca.
+    if (this.type === "stalker" && this.animator.name === "melee" && !this.animator.finished) this.reveal(1.2);
     if (!this.animator.finished && ["melee", "spit", "slam", "roar"].includes(this.animator.name)) {
       const events = this.animator.update(deltaTime);
       if (this.animator.finished) this.attackLocked = false;
@@ -349,6 +410,11 @@ export class Enemy {
     const approach = this.pathDirection ?? [nx, ny];
     if (this.type === "boss") this.#updateBoss(distance, nx, ny, deltaTime, world, approach);
     else if (this.type === "spitter") this.#updateSpitter(distance, nx, ny, deltaTime, world, approach);
+    else if (this.type === "sentinel") this.#updateRanged(distance, nx, ny, deltaTime, world, approach, { near: 260, far: this.range, needSight: true });
+    else if (this.type === "mortar") this.#updateRanged(distance, nx, ny, deltaTime, world, approach, { near: 240, far: this.range, needSight: false });
+    else if (this.type === "symbiote") this.#updateSupport(distance, nx, ny, deltaTime, world, approach);
+    else if (this.type === "stalker") this.#updateStalker(distance, nx, ny, deltaTime, world, approach);
+    else if (this.type === "slime") this.#updateSlime(distance, nx, ny, deltaTime, world, approach);
     else this.#updateChaser(distance, nx, ny, deltaTime, world, approach);
 
     return this.animator.update(deltaTime)
@@ -397,6 +463,66 @@ export class Enemy {
     }
   }
 
+  // Vigia e Morteiro: ficam na faixa de distância e atacam de longe.
+  #updateRanged(distance, nx, ny, deltaTime, world, approach, { near, far, needSight }) {
+    const sight = this.lineOfSight || !needSight;
+    if (this.rangedDisabledTimer > 0 || (distance < near && this.lineOfSight)) {
+      this.#move(-nx, -ny, deltaTime, world, this.speed * 1.1);
+    } else if (distance > far || !sight) {
+      this.#approach(approach, deltaTime, world);
+    } else if (this.attackTimer <= 0) {
+      this.attackTimer = this.cooldown;
+      this.animator.play("spit", true);
+      this.attackLocked = true;
+    } else {
+      this.animator.play("idle");
+    }
+  }
+
+  // Simbionte: fica atrás do grupo e cura de tempos em tempos.
+  #updateSupport(distance, nx, ny, deltaTime, world, approach) {
+    if (this.attackTimer <= 0 && distance < 620) {
+      this.attackTimer = this.cooldown;
+      this.animator.play("roar", true);
+      this.attackLocked = true;
+      return;
+    }
+    if (distance < 210) this.#move(-nx, -ny, deltaTime, world, this.speed * 1.2);
+    else if (distance > 330) this.#approach(approach, deltaTime, world);
+    else this.animator.play("idle");
+  }
+
+  // Espreitador: chega invisível e, de tempos em tempos, teleporta para perto.
+  #updateStalker(distance, nx, ny, deltaTime, world, approach) {
+    if (this.blinkTimer <= 0 && distance > 130 && distance < 460 && this.lineOfSight) {
+      this.blinkTimer = 5 + Math.random() * 2;
+      this.animator.play("roar", true);
+      this.attackLocked = true;
+      return;
+    }
+    this.#updateChaser(distance, nx, ny, deltaTime, world, approach);
+  }
+
+  // Gosma: anda aos pulos (só avança no meio do pulo).
+  #updateSlime(distance, nx, ny, deltaTime, world, approach) {
+    if (distance <= this.range && this.lineOfSight) { this.#updateChaser(distance, nx, ny, deltaTime, world, approach); return; }
+    const airborne = this.animator.name !== "run" || this.animator.frame === 1 || this.animator.frame === 2;
+    this.#approach(approach, deltaTime, world, this.speed * (airborne ? 1.5 : 0.25));
+  }
+
+  // Revelado (atacou, teleportou ou levou dano): visível por um tempo.
+  reveal(seconds) {
+    if (this.type !== "stalker") return;
+    this.revealTimer = Math.max(this.revealTimer, seconds);
+    this.cloaked = false;
+  }
+
+  // Casca do Simbionte.
+  applyArmor(amount, duration) {
+    this.armorAmount = Math.max(this.armorTimer > 0 ? this.armorAmount : 0, amount);
+    this.armorTimer = Math.max(this.armorTimer, duration);
+  }
+
   #updateBoss(distance, nx, ny, deltaTime, world, approach) {
     if (distance > 390 || (!this.lineOfSight && distance > 125)) {
       this.#approach(approach, deltaTime, world);
@@ -423,7 +549,8 @@ export class Enemy {
     this.lastCrit = crit === true;
     Enemy.hitCount += 1;
     const previousHealth = this.health;
-    const effectiveDamage = amount * this.damageTakenMultiplier;
+    const effectiveDamage = amount * this.damageTakenMultiplier * (this.armorTimer > 0 ? 1 - this.armorAmount : 1);
+    this.reveal(1);
     // Avisa quem estiver ouvindo (roubo de vida dos aprimoramentos).
     Enemy.onDamaged?.(this, Math.min(effectiveDamage, previousHealth), this.lastHitBy ?? owner);
     this.health = Math.max(0, this.health - effectiveDamage);
@@ -479,6 +606,20 @@ export class Enemy {
     ctx.restore();
   }
 
+  // Casca verde do Simbionte em volta do inimigo.
+  #renderArmor(ctx) {
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 140 + this.netId);
+    ctx.save();
+    ctx.strokeStyle = `rgba(110, 255, 170, ${0.45 + 0.25 * pulse})`;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.arc(this.x, this.y - this.radius * 0.2, this.radius + 7, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(110, 255, 170, 0.08)";
+    ctx.fill();
+    ctx.restore();
+  }
+
   // Elite: aura dourada pulsando sob o inimigo.
   #renderEliteAura(ctx) {
     const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 160 + this.netId);
@@ -500,6 +641,11 @@ export class Enemy {
     if (this.elite && !this.dead) this.#renderEliteAura(ctx);
     ctx.save();
     if (this.hitFlash > 0) ctx.globalAlpha = 0.65;
+    // Espreitador invisível: só um tremor quase transparente.
+    if (this.cloaked && !this.dead) {
+      ctx.globalAlpha = 0.14 + 0.06 * Math.sin(performance.now() / 90 + this.netId);
+      ctx.translate(Math.round(Math.sin(performance.now() / 60 + this.netId) * 1.5), 0);
+    }
     // Inimigo convertido (Protocolo Hackear): folha recolorida uma vez, sem
     // ctx.filter a cada quadro (que é lento em máquinas sem aceleração).
     const assets = this.isAlly ? allyAssets(this.assets)
@@ -507,8 +653,9 @@ export class Enemy {
     drawEnemyFrame(ctx, assets, this.animator, this.x, this.y, this.scale);
     ctx.restore();
     this.#renderStatus(ctx);
+    if (this.armorTimer > 0 && !this.dead) this.#renderArmor(ctx);
 
-    if (this.dead) return;
+    if (this.dead || this.cloaked) return;
     const barMode = settings.get("enemyHealthBars");
     const showBar = barMode === "always" || (barMode === "damaged" && (this.health < this.maxHealth || this.elite));
     const showDamage = settings.get("damageNumbers") && this.damageTextTimer > 0;
