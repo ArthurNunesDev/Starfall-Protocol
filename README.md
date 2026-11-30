@@ -229,7 +229,7 @@ O Operador 01 começa liberado; os outros saem derrotando um inimigo pela primei
 
 Antes da partida o jogador escolhe a build: cada tecla (Q Z X C V) tem três variações e vale uma por tecla. A escolha fica na tela do operador (os detalhes aparecem ao passar o mouse) e no lobby online (cada jogador escolhe a sua; o anfitrião recebe e simula). Ela fica salva no perfil, por operador, num código de cinco dígitos (`src/data/loadouts.js`), e a partida salva em "Continuar" guarda a build usada. O HUD mostra o ícone, o nome curto e a descrição da variação escolhida.
 
-O **Operador 01** é o primeiro com as três variações em todas as teclas (os outros operadores ganham as deles nas próximas fases). Todo Q tem um dash ou salto, cada um diferente:
+Todos os cinco operadores têm três variações em todas as teclas (a primeira é a habilidade original). Todo operador tem pelo menos um dash ou salto no Q, e cada um faz uma coisa diferente. **Operador 01:**
 
 | Tecla | Variação | O que faz |
 | --- | --- | --- |
@@ -248,6 +248,48 @@ O **Operador 01** é o primeiro com as três variações em todas as teclas (os 
 | V | Laser Gigante | Segura para carregar: 8 (+120% Dano) + 4 (+60% Dano) por segundo; carga alta dá o bônus vermelho/verde |
 | V | Holograma de Combate | Cópia sua por 12 s que atira, atrai os inimigos em volta e explode no fim: 6 (+80% Dano) |
 | V | Modo Overdrive | 10 s com Q Z X C recarregando 3× mais rápido, +40% de cadência, +25% de velocidade e um mini-pulso a cada habilidade |
+
+**Vanguarda:**
+
+| Tecla | Variações novas |
+| --- | --- |
+| Q | **Salto Sísmico**: salta até a mira e cai com um tremor que fere, atordoa e empurra. **Gancho de Corrente**: puxa você até o primeiro inimigo no caminho (ou até onde a corrente parou), com dano e atordoamento |
+| Z | **Domo Protetor**: cúpula que apaga projéteis e reduz em 40% o dano de quem está dentro. **Fissura Sísmica**: racha o chão em linha, atordoa e deixa uma fenda que deixa lento |
+| X | **Grito de Guerra**: provoca os inimigos em volta e dá escudo por inimigo provocado. **Correntes**: prende até 4 inimigos a você, com dano e um choque no fim |
+| C | **Placas de Titânio**: escudo, imunidade a empurrões, +15% de velocidade e −20% de dano. **Bandeira de Comando**: área que dá escudo aos aliados e deixa os inimigos lentos |
+| V | **Terremoto**: tremores por 4 s em volta e um abalo final. **Colosso**: 10 s com metade do dano recebido, arma com dano dobrado e dano a quem encostar |
+
+**Espectro:**
+
+| Tecla | Variações novas |
+| --- | --- |
+| Q | **Rolamento**: rola na direção do movimento, invulnerável, e os tiros seguintes saem críticos. **Véu de Sombra**: some por 3 s, os inimigos perdem você e o primeiro tiro ao reaparecer causa o dobro |
+| Z | **Tiro Perfurante**: tiro carregado em linha que atravessa tudo. **Cerca de Laser**: cerca de você até a mira que fere e deixa lento |
+| X | **Rajada Tripla**: 2 tiros extras por disparo por 6 s. **Olho de Águia**: +40% de alcance e de chance de crítico por 8 s |
+| C | **Ninho de Atirador**: dentro dele a arma causa +60% de dano e alcança mais. **Fumaça Prismática**: nuvem que deixa lento, fere e apaga projéteis |
+| V | **Chuva de Precisão**: 8 tiros nos inimigos com mais vida. **Bala Fantasma**: tiro gigante que atravessa o mapa e elimina quem ficar com pouca vida |
+
+**Arquiteto:**
+
+| Tecla | Variações novas |
+| --- | --- |
+| Q | **Baliza de Retorno**: marca um ponto e, no segundo toque, volta para ele com um choque. **Arrasto Magnético**: dash que arrasta junto os inimigos perto do caminho |
+| Z | **Campo de Contenção**: quem está dentro não sai e leva dano. **Descarga em Cadeia**: raio que salta entre até 6 inimigos e atordoa |
+| X | **Gerador de Escudo**: escudo por segundo para quem está perto e bloqueio de projéteis. **Overclock**: +50% de dano da arma e recargas 50% mais rápidas por 8 s |
+| C | **Torre Tesla**: choque em até 3 inimigos de tempos em tempos. **Torre Lança-Chamas**: queima tudo em volta |
+| V | **Fortaleza Automática**: 4 torretas de uma vez. **Pulso Global**: EMP gigante que atordoa tudo e zera as recargas de Q, Z, X e C |
+
+**Égide:**
+
+| Tecla | Variações novas |
+| --- | --- |
+| Q | **Corrida de Resgate**: dash que cura e dá escudo a você e aos aliados no caminho e afasta os inimigos. **Passo Protetor**: salta e deixa uma nuvem que cura |
+| Z | **Dardo Curativo**: dardo que cura o aliado atingido ou fere e deixa lento um inimigo. **Escudo Bolha**: escudo temporário para você e os aliados em volta |
+| X | **Raio de Vida**: raio que cura o aliado mais ferido (ou drena um inimigo). **Santuário**: círculo com metade do dano recebido que empurra os inimigos para fora |
+| C | **Drone Médico**: drone que cura quem estiver mais ferido a cada segundo. **Cápsulas de Cura**: 3 cápsulas que curam quem passar por cima |
+| V | **Avatar da Égide**: regeneração e −30% de dano recebido para o grupo, e a arma cura o dobro. **Julgamento Solar**: feixe de luz que queima inimigos e cura aliados |
+
+As variações dos especialistas ficam em `src/core/VariantKit.js` (o loadout escolhe se a tecla usa a habilidade original ou a variação), com textos e números em `src/data/operators.js` e ícones em `src/ui/abilityIcons.js`.
 
 Os danos dos outros operadores também passaram para o formato base + % do Dano (por exemplo, Aríete 3 (+50% Dano), Protocolo Fênix 10 (+150% Dano)), com os mesmos valores do nível 1.
 

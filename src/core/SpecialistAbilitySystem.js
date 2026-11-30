@@ -1,6 +1,7 @@
 import { toWire } from "../net/wire.js";
 import { additive, beam, bolt, brackets, easeIn, easeOut, glow, hexPath, rgba, ring, rng, seedFrom, sparks, TAU } from "./fx.js";
 import { shakeRequest } from "./abilityScale.js";
+import { VariantKit } from "./VariantKit.js";
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const segmentDistance = (point, start, end) => {
@@ -80,18 +81,39 @@ export class SpecialistAbilitySystem {
   squad = null;
   #anchorPulse = 0;
 
-  constructor(operatorId, { onEnemyDefeated = null, owner = "host" } = {}) {
+  // Variações escolhidas no loadout (teclas que não usam a habilidade padrão).
+  #kit;
+  #lastPlayer = null;
+
+  constructor(operatorId, { onEnemyDefeated = null, owner = "host", loadout = null } = {}) {
     if (!COOLDOWNS[operatorId]) throw new TypeError("Operador especialista inválido.");
     this.#operatorId = operatorId;
     this.#onEnemyDefeated = onEnemyDefeated;
     this.owner = owner;
     this.#cooldowns = { ...READY };
+    this.#kit = new VariantKit(operatorId, loadout);
+  }
+
+  get loadout() { return this.#kit.loadout; }
+
+  // Contexto que as variações usam para ferir, curar e tremer a tela.
+  #kitContext(player, enemyManager, world, mouse) {
+    return {
+      player, enemyManager, world, mouse, owner: this.owner, power: this.damageMultiplier, cooldownRate: this.cooldownRate,
+      squad: this.#squadMembers(player),
+      damage: (enemy, amount) => this.#damage(enemy, amount, enemyManager),
+      heal: (target, amount, popup = true) => this.#healPlayer(target, amount, { popup }),
+      ad: (base, ratio) => this.#ad(base, ratio),
+      shake: (strength, duration) => this.#requestShake(strength, duration),
+    };
   }
 
   update(input, player, enemyManager, deltaTime, world, mouseWorldPosition = null) {
     const dt = clamp(deltaTime, 0, 0.1);
     const wave = enemyManager?.wave ?? 1;
-    for (const key of Object.keys(this.#cooldowns)) this.#cooldowns[key] = Math.max(0, this.#cooldowns[key] - dt * this.cooldownRate);
+    const kit = this.#kit;
+    const rate = this.cooldownRate * kit.cooldownBoost;
+    for (const key of Object.keys(this.#cooldowns)) this.#cooldowns[key] = Math.max(0, this.#cooldowns[key] - dt * rate);
     for (const key of Object.keys(this.#timers)) this.#timers[key] = Math.max(0, this.#timers[key] - dt);
     if (this.#operatorId === "operator-03" && this.#spectreCharges < 2) {
       this.#spectreRechargeTimer += dt * this.cooldownRate;
@@ -122,20 +144,50 @@ export class SpecialistAbilitySystem {
     this.#applyOperatorState(player, enemyManager, dt);
     if (this.#operatorId === "operator-03") this.#recordPosition(player, dt);
 
-    if (input.consumePressed("KeyQ") && this.#cooldowns.q <= 0 && (this.#operatorId !== "operator-03" || this.#spectreCharges > 0)) this.#activateQ(player, enemyManager, world, mouseWorldPosition);
-    if (input.consumePressed("KeyZ") && this.#cooldowns.z <= 0) this.#activateZ(player, enemyManager, mouseWorldPosition);
-    if (input.consumePressed("KeyX") && this.#cooldowns.x <= 0) this.#activateX(player, enemyManager, mouseWorldPosition);
-    if (input.consumePressed("KeyC") && this.#cooldowns.c <= 0) this.#activateC(player, enemyManager);
-    if (input.consumePressed("KeyV")
-      && (this.#cooldowns.v <= 0 || (this.#operatorId === "operator-02" && this.#reservoirActive))
-      && (this.#operatorId !== "operator-03" || this.#history.length >= 51)) {
-      this.#activateUltimate(player, enemyManager, world, mouseWorldPosition);
+    const context = this.#kitContext(player, enemyManager, world, mouseWorldPosition);
+    // Tecla com variação escolhida no loadout: quem cuida é o kit.
+    const pressed = (key) => input.consumePressed("Key" + key);
+    if (pressed("Q")) {
+      if (kit.handles("Q")) kit.cast("Q", context);
+      else if (this.#cooldowns.q <= 0 && (this.#operatorId !== "operator-03" || this.#spectreCharges > 0)) this.#activateQ(player, enemyManager, world, mouseWorldPosition);
     }
+    if (pressed("Z")) {
+      if (kit.handles("Z")) kit.cast("Z", context);
+      else if (this.#cooldowns.z <= 0) this.#activateZ(player, enemyManager, mouseWorldPosition);
+    }
+    if (pressed("X")) {
+      if (kit.handles("X")) kit.cast("X", context);
+      else if (this.#cooldowns.x <= 0) this.#activateX(player, enemyManager, mouseWorldPosition);
+    }
+    if (pressed("C")) {
+      if (kit.handles("C")) kit.cast("C", context);
+      else if (this.#cooldowns.c <= 0) this.#activateC(player, enemyManager);
+    }
+    if (pressed("V")) {
+      if (kit.handles("V")) kit.cast("V", context);
+      else if ((this.#cooldowns.v <= 0 || (this.#operatorId === "operator-02" && this.#reservoirActive))
+        && (this.#operatorId !== "operator-03" || this.#history.length >= 51)) {
+        this.#activateUltimate(player, enemyManager, world, mouseWorldPosition);
+      }
+    }
+    kit.update(context, dt);
+    // Pulso Global: zera também as recargas das habilidades padrão.
+    if (kit.takeResetRequest()) for (const key of ["q", "z", "x", "c"]) this.#cooldowns[key] = 0;
+    this.#applyKitState(player);
+    this.#lastPlayer = player;
 
     if (this.#operatorId === "operator-02") this.#updateVanguard(player, enemyManager, dt);
     if (this.#operatorId === "operator-03") this.#updateSpectre(player, enemyManager, dt);
     if (this.#operatorId === "operator-04") this.#updateArchitect(player, enemyManager, dt);
     if (this.#operatorId === "operator-05") this.#updateAegis(player, enemyManager, dt);
+  }
+
+  // Efeitos das variações no operador (velocidade, invulnerabilidade, empurrão).
+  #applyKitState(player) {
+    const kit = this.#kit;
+    player.setMovementModifier?.((this.#operatorId === "operator-03" && this.#timers.focus > 0 ? 0.7 : 1) * kit.speedMultiplier);
+    if (kit.invulnerable) player.setInvulnerable?.(true);
+    if (kit.knockbackImmune) player.setKnockbackImmune?.(true);
   }
 
   #applyOperatorState(player, enemyManager, dt) {
@@ -636,7 +688,7 @@ export class SpecialistAbilitySystem {
     if (!target) return;
     const popup = this.#healPopup <= 0;
     if (popup) this.#healPopup = 0.45;
-    this.#healPlayer(target, target.maxHealth * AEGIS.needleHeal * (evolution?.heal ?? 1), { popup });
+    this.#healPlayer(target, target.maxHealth * AEGIS.needleHeal * (evolution?.heal ?? 1) * this.#kit.weaponHealMultiplier, { popup });
   }
 
   #repulsion(x, y, enemyManager) {
@@ -691,8 +743,12 @@ export class SpecialistAbilitySystem {
 
   get weaponModifiers() {
     const turrets = this.#structures.filter((item) => item.type === "turret").length;
+    const kit = this.#kit.weaponModifiers(this.#self ?? this.#lastPlayer);
     return {
-      damage: this.#operatorId === "operator-03" && this.#timers.focus > 0 ? 2 : 1,
+      damage: (this.#operatorId === "operator-03" && this.#timers.focus > 0 ? 2 : 1) * kit.damage,
+      critChance: kit.critChance,
+      range: kit.range,
+      multishot: kit.multishot,
       fireRate: this.#operatorId === "operator-04" ? Math.min(1.4, 1 + turrets * 0.1) : 1,
       paused: false,
       ultimateTier: null,
@@ -717,9 +773,12 @@ export class SpecialistAbilitySystem {
         : this.#operatorId === "operator-05"
           ? ["SOCORRO", "RESTAURAR", "ESTASE", "ADRENAL", "FÊNIX"]
           : ["TROCA", "EMP", "REDE", "TORRETA", "HACKEAR"];
+    const kit = this.#kit;
     return {
       operatorId: this.#operatorId,
-      slots: ["q", "z", "x", "c", "v"].map((key, index) => ({
+      loadout: kit.loadout,
+      slots: ["q", "z", "x", "c", "v"].map((key, index) => (kit.handles(key.toUpperCase()) ? kit.slot(key.toUpperCase()) : {
+        variant: kit.loadout[key.toUpperCase()],
         key: key.toUpperCase(), label: labels[index],
         cooldown: key === "q" && this.#operatorId === "operator-03" && this.#spectreCharges === 0 ? Math.max(0, 6 - this.#spectreRechargeTimer) : this.#cooldowns[key],
         status: key === "q" && this.#operatorId === "operator-03"
@@ -768,6 +827,7 @@ export class SpecialistAbilitySystem {
       else if (item.type === "stasis") this.#renderStasis(ctx, item, life, time);
     }
     if (this.#beacon) this.#renderBeacon(ctx, this.#beacon, time);
+    this.#kit.render(ctx, owner);
     for (const effect of this.#effects) {
       const progress = Math.min(1, effect.age / effect.duration);
       const draw = {
@@ -1386,6 +1446,7 @@ export class SpecialistAbilitySystem {
       sk: [this.shake.seq, this.shake.strength, this.shake.duration],
       dm: this.damageMultiplier,
       ad: this.attackDamage,
+      kit: this.#kit.netState,
     });
   }
 
@@ -1402,16 +1463,19 @@ export class SpecialistAbilitySystem {
     this.#effects = Array.isArray(state.effects) ? state.effects : [];
     if (Number.isFinite(state.dm)) this.damageMultiplier = state.dm;
     if (Number.isFinite(state.ad)) this.attackDamage = state.ad;
+    this.#kit.applyNetState(state.kit);
     if (Array.isArray(state.sk)) this.shake = { seq: Number(state.sk[0]) || 0, strength: Number(state.sk[1]) || 0, duration: Number(state.sk[2]) || 0 };
   }
 
   advanceNet(deltaTime) {
     this.#effects = this.#effects.filter((effect) => (effect.age += deltaTime) < effect.duration);
+    this.#kit.advanceNet(deltaTime);
   }
 
   cancelCharge() {}
   reset() {
     this.#cooldowns = { ...READY };
+    this.#kit.reset();
     this.#effects = []; this.#structures = []; this.#history = [];
     this.#historyTimer = 0; this.#markedEnemy = null; this.#markedTimer = 0;
     this.#beacon = null; this.#reservoirDamage = 0; this.#reservoirActive = false;

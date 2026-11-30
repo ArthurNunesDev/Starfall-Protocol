@@ -655,9 +655,9 @@ export class AugmentLoadout {
       // A arma atira uma fração do Dano: cresce com o nível e os bônus gerais.
       damage: (base.damage ?? 1) * stats.weaponDamage * berserk * (this.#attackDamage / BASE_ATTACK),
       fireRate: (base.fireRate ?? 1) * stats.fireRate * rush * moving * (1 + this.#frenzy) * (this.#buffed("pressa") ? 1.3 : 1),
-      multishot: stats.multishot,
+      multishot: stats.multishot + (base.multishot ?? 0),
       multishotDamage: MULTISHOT_DAMAGE,
-      range: stats.range,
+      range: stats.range * (base.range ?? 1),
       critChance: stats.crit + (this.#buffed("aguia") ? 0.4 : 0) + (base.critChance ?? 0),
       critMultiplier: stats.critMultiplier,
       execute: stats.execute,
@@ -665,7 +665,7 @@ export class AugmentLoadout {
       echo: stats.echo,
       echoCrit: stats.echoCrit,
       farBonus: stats.farBonus,
-      bonusPierce: stats.pierce,
+      bonusPierce: stats.pierce + (base.bonusPierce ?? 0),
       weaponLevel: stats.weaponLevel,
       owner: this.owner,
       // Acerto da arma: efeito do operador (Égide cura) e depois o dos aprimoramentos.

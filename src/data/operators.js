@@ -156,15 +156,151 @@ export const OPERATORS = Object.freeze([
   }),
 ]);
 
+// Variações extras dos especialistas (a primeira de cada tecla é a habilidade padrão acima).
+const EXTRA_VARIANTS = Object.freeze({
+  "operator-02": Object.freeze({
+    Q: [
+      ability("salto-sismico", "Salto Sísmico", "mobilidade", "Q", "Salta até a mira (para nas paredes) e cai com um tremor que fere, atordoa e empurra quem estiver em volta.",
+        [["Distância", "Até 240"], scaled("Dano", 4, 0.5, " (raio 120)"), ["Atordoamento", "0,6 s"], ["Recarga", "8 s"]], { short: "Salto" }),
+      ability("gancho-de-corrente", "Gancho de Corrente", "mobilidade", "Q", "Lança uma corrente até a mira. Se pegar um inimigo, você é puxado até ele, que leva dano e fica atordoado; se não pegar ninguém, você é puxado até onde ela parou.",
+        [["Alcance", "320"], scaled("Dano", 5, 0.6), ["Atordoamento", "1 s"], ["Recarga", "7 s"]], { short: "Gancho" }),
+    ],
+    Z: [
+      ability("domo-protetor", "Domo Protetor", "defensiva", "Z", "Ergue uma cúpula no lugar: projéteis inimigos que entram somem e você e os aliados dentro recebem menos dano.",
+        [["Raio", "120"], ["Duração", "4 s"], ["Dano recebido", "−40% dentro"], ["Recarga", "12 s"]], { short: "Domo" }),
+      ability("fissura-sismica", "Fissura Sísmica", "controle", "Z", "Racha o chão em linha até a mira: quem estiver na fenda leva dano e fica atordoado; a fenda fica aberta deixando os inimigos lentos.",
+        [["Alcance", "360"], scaled("Dano", 4, 0.6), ["Atordoamento", "1 s"], ["Lentidão", "50% por 3 s"], ["Recarga", "10 s"]], { short: "Fissura" }),
+    ],
+    X: [
+      ability("grito-de-guerra", "Grito de Guerra", "controle", "X", "Provoca os inimigos em volta, que passam a ir atrás de você, e ganha escudo por inimigo provocado.",
+        [["Raio", "300"], ["Provocação", "3 s"], scaled("Escudo", 2, 0.2, " por inimigo (até 8)"), ["Recarga", "16 s"]], { short: "Grito" }),
+      ability("correntes", "Correntes", "controle", "X", "Prende os inimigos mais próximos com correntes: eles não conseguem se afastar de você, levam dano e, no fim, um choque.",
+        [["Alvos", "Até 4 (raio 260)"], ["Duração", "3 s"], scaled("Dano", 2, 0.2, "/s"), scaled("Choque final", 4, 0.4), ["Recarga", "15 s"]], { short: "Correntes" }),
+    ],
+    C: [
+      ability("placas-de-titanio", "Placas de Titânio", "defensiva", "C", "Escudo na hora e, por um tempo, você fica imune a empurrões, mais rápido e recebe menos dano.",
+        [scaled("Escudo", 10, 1), ["Duração", "6 s"], ["Velocidade", "+15%"], ["Dano recebido", "−20%"], ["Recarga", "18 s"]], { short: "Placas" }),
+      ability("bandeira-de-comando", "Bandeira de Comando", "defensiva", "C", "Finca uma bandeira: você e os aliados perto dela ganham escudo a cada segundo e os inimigos perto ficam lentos.",
+        [["Raio", "220"], ["Duração", "10 s"], ["Escudo", "2 por segundo"], ["Lentidão", "30%"], ["Recarga", "20 s"]], { short: "Bandeira" }),
+    ],
+    V: [
+      ultimate("terremoto", "Terremoto", "Por 4 s, tremores sacodem tudo em volta de você, ferindo e atordoando; no fim, um abalo bem mais forte.",
+        [["Raio", "280"], scaled("Tremor", 2, 0.3, " a cada 0,4 s"), ["Atordoamento", "0,3 s por tremor"], scaled("Abalo final", 10, 1), ["Recarga", "60 s"]], { short: "Terremoto" }),
+      ultimate("colosso", "Colosso", "Por 10 s você vira um colosso: recebe metade do dano, não é empurrado, a arma causa o dobro de dano e quem encosta em você leva dano e é empurrado.",
+        [["Duração", "10 s"], ["Dano recebido", "−50%"], ["Arma", "2× dano"], scaled("Contato", 3, 0.3, "/s"), ["Recarga", "70 s"]], { short: "Colosso" }),
+    ],
+  }),
+  "operator-03": Object.freeze({
+    Q: [
+      ability("rolamento", "Rolamento", "mobilidade", "Q", "Rola na direção em que você anda (parado, para longe da mira), invulnerável no rolamento. Logo depois, os tiros são críticos e mais fortes.",
+        [["Distância", "150"], ["Invulnerável", "0,3 s"], ["Tiros depois", "Críticos e +50% de dano por 1,5 s"], ["Recarga", "4 s"]], { short: "Rolamento" }),
+      ability("veu-de-sombra", "Véu de Sombra", "mobilidade", "Q", "Some por 3 s: os inimigos perdem você e vão até onde você estava, você corre mais rápido e o primeiro tiro ao reaparecer causa o dobro de dano.",
+        [["Duração", "3 s"], ["Velocidade", "+30%"], ["Ao reaparecer", "+100% de dano por 1,5 s"], ["Recarga", "12 s"]], { short: "Véu" }),
+    ],
+    Z: [
+      ability("tiro-perfurante", "Tiro Perfurante", "ofensiva", "Z", "Dispara um tiro carregado em linha reta até longe: atravessa tudo, fere e atordoa por um instante.",
+        [["Alcance", "700"], scaled("Dano", 8, 1.2, " em todos no caminho"), ["Atordoamento", "0,3 s"], ["Recarga", "9 s"]], { short: "Perfurante" }),
+      ability("cerca-de-laser", "Cerca de Laser", "controle", "Z", "Estende uma cerca de laser de você até a mira: quem estiver nela leva dano e fica lento.",
+        [["Comprimento", "Até 320"], ["Duração", "6 s"], scaled("Dano", 3, 0.4, "/s"), ["Lentidão", "50%"], ["Recarga", "12 s"]], { short: "Cerca" }),
+    ],
+    X: [
+      ability("rajada-tripla", "Rajada Tripla", "ofensiva", "X", "Por 6 s, cada disparo da arma sai com 2 tiros extras em leque.",
+        [["Duração", "6 s"], ["Tiros extras", "+2 (75% do dano)"], ["Recarga", "18 s"]], { short: "Rajada" }),
+      ability("olho-de-aguia", "Olho de Águia", "ofensiva", "X", "Por 8 s, a arma alcança mais longe e acerta mais críticos.",
+        [["Duração", "8 s"], ["Alcance", "+40%"], ["Chance de crítico", "+40%"], ["Recarga", "18 s"]], { short: "Águia" }),
+    ],
+    C: [
+      ability("ninho-de-atirador", "Ninho de Atirador", "ofensiva", "C", "Monta um ninho no lugar: enquanto você estiver dentro dele, a arma causa mais dano e alcança mais longe.",
+        [["Raio", "70"], ["Duração", "10 s"], ["Dano da arma", "+60% dentro"], ["Alcance", "+30% dentro"], ["Recarga", "16 s"]], { short: "Ninho" }),
+      ability("fumaca-prismatica", "Fumaça Prismática", "controle", "C", "Lança uma nuvem de fumaça na mira: inimigos dentro ficam lentos e levam dano, e projéteis inimigos que entram somem.",
+        [["Raio", "140"], ["Duração", "5 s"], ["Lentidão", "40%"], scaled("Dano", 1, 0.1, "/s"), ["Recarga", "14 s"]], { short: "Fumaça" }),
+    ],
+    V: [
+      ultimate("chuva-de-precisao", "Chuva de Precisão", "Mira por 1 s e dispara 8 tiros nos inimigos com mais vida por perto.",
+        [["Alvos", "8 (alcance 650)"], ["Mira", "1 s"], scaled("Dano", 6, 0.7, " por tiro"), ["Recarga", "60 s"]], { short: "Precisão" }),
+      ultimate("bala-fantasma", "Bala Fantasma", "Um tiro gigante que atravessa o mapa na direção da mira: fere todos no caminho e elimina na hora quem ficar com pouca vida (menos chefes).",
+        [["Alcance", "1400 (largura 60)"], scaled("Dano", 20, 2.5), ["Execução", "Abaixo de 15% da vida"], ["Recarga", "70 s"]], { short: "Bala" }),
+    ],
+  }),
+  "operator-04": Object.freeze({
+    Q: [
+      ability("baliza-de-retorno", "Baliza de Retorno", "mobilidade", "Q", "O primeiro toque deixa uma baliza no lugar. O segundo, em até 10 s, teletransporta você de volta a ela e solta um choque no ponto de saída.",
+        [["Tempo para voltar", "10 s"], scaled("Choque", 3, 0.4, " (raio 90)"), ["Recarga", "9 s (depois de voltar)"]], { short: "Retorno" }),
+      ability("arrasto-magnetico", "Arrasto Magnético", "mobilidade", "Q", "Dash até a mira; inimigos perto do caminho são arrastados junto até o ponto final e levam um choque.",
+        [["Distância", "200"], ["Arrasto", "Até 70 do caminho"], scaled("Dano", 2, 0.3), ["Recarga", "7 s"]], { short: "Arrasto" }),
+    ],
+    Z: [
+      ability("campo-de-contencao", "Campo de Contenção", "controle", "Z", "Cria um campo na mira: quem está dentro não consegue sair e leva dano enquanto ele dura.",
+        [["Raio", "120"], ["Duração", "4 s"], scaled("Dano", 1, 0.2, "/s"), ["Recarga", "13 s"]], { short: "Contenção" }),
+      ability("descarga-em-cadeia", "Descarga em Cadeia", "ofensiva", "Z", "Um raio sai de você e salta entre os inimigos próximos, atordoando cada um por um instante.",
+        [["Saltos", "Até 6 (160 cada)"], scaled("Dano", 4, 0.5, " (−15% por salto)"), ["Atordoamento", "0,4 s"], ["Recarga", "8 s"]], { short: "Descarga" }),
+    ],
+    X: [
+      ability("gerador-de-escudo", "Gerador de Escudo", "defensiva", "X", "Instala um gerador: você e os aliados perto dele ganham escudo a cada segundo e os projéteis inimigos perto dele somem.",
+        [["Duração", "8 s"], ["Escudo", "3 por segundo (raio 160)"], ["Bloqueio", "Projéteis a até 90"], ["Recarga", "18 s"]], { short: "Gerador" }),
+      ability("overclock", "Overclock", "ofensiva", "X", "Por 8 s, a arma causa mais dano e as suas habilidades recarregam mais rápido.",
+        [["Duração", "8 s"], ["Dano da arma", "+50%"], ["Recargas", "50% mais rápidas"], ["Recarga", "20 s"]], { short: "Overclock" }),
+    ],
+    C: [
+      ability("torre-tesla", "Torre Tesla", "ofensiva", "C", "Monta uma bobina que dá choque em até 3 inimigos por perto de tempos em tempos.",
+        [["Duração", "14 s"], ["Alvos", "Até 3 (alcance 200)"], scaled("Choque", 2, 0.25, " a cada 0,8 s"), ["Atordoamento", "0,2 s"], ["Recarga", "12 s"]], { short: "Tesla" }),
+      ability("lanca-chamas", "Torre Lança-Chamas", "ofensiva", "C", "Monta uma torre que queima tudo em volta e deixa os inimigos pegando fogo.",
+        [["Duração", "12 s"], ["Raio", "130"], scaled("Dano", 2, 0.3, "/s + queimadura"), ["Recarga", "12 s"]], { short: "Chamas" }),
+    ],
+    V: [
+      ultimate("fortaleza-automatica", "Fortaleza Automática", "Monta 4 torretas em volta de você de uma vez.",
+        [["Torretas", "4"], ["Duração", "12 s"], scaled("Tiro", 1, 0.15, " a cada 0,4 s"), ["Recarga", "60 s"]], { short: "Fortaleza" }),
+      ultimate("pulso-global", "Pulso Global", "Um EMP gigante que atordoa e fere todos os inimigos por perto e zera as recargas de Q, Z, X e C.",
+        [["Raio", "650"], scaled("Dano", 6, 0.8), ["Atordoamento", "2,5 s"], ["Spitters sem atirar", "5 s"], ["Recarga", "70 s"]], { short: "Global" }),
+    ],
+  }),
+  "operator-05": Object.freeze({
+    Q: [
+      ability("corrida-de-resgate", "Corrida de Resgate", "mobilidade", "Q", "Dash até a mira: você e cada aliado perto do caminho recuperam vida e ganham escudo; inimigos no caminho são empurrados para os lados.",
+        [["Distância", "220"], ["Cura", "10% da vida (aliados a até 80 do caminho)"], ["Escudo", "8"], ["Recarga", "6 s"]], { short: "Resgate" }),
+      ability("passo-protetor", "Passo Protetor", "mobilidade", "Q", "Salta até a mira e deixa no ponto de partida uma nuvem de nanitos que cura quem estiver dentro.",
+        [["Distância", "180"], ["Nuvem", "4 s (raio 110)"], ["Cura", "3% da vida por segundo"], ["Recarga", "8 s"]], { short: "Passo" }),
+    ],
+    Z: [
+      ability("dardo-curativo", "Dardo Curativo", "defensiva", "Z", "Dispara um dardo até a mira: o primeiro aliado atingido recupera vida; um inimigo leva dano e fica lento. Se não acertar nenhum aliado, você recupera um pouco.",
+        [["Alcance", "520"], ["Cura do aliado", "30% da vida"], scaled("Dano", 3, 0.5), ["Lentidão", "40% por 2 s"], ["Sem aliado", "Você recupera 10%"], ["Recarga", "6 s"]], { short: "Dardo" }),
+      ability("escudo-bolha", "Escudo Bolha", "defensiva", "Z", "Você e os aliados em volta ganham uma bolha de escudo temporária.",
+        [["Raio", "260"], scaled("Escudo", 8, 0.6, " por 4 s"), ["Recarga", "14 s"]], { short: "Bolha" }),
+    ],
+    X: [
+      ability("raio-de-vida", "Raio de Vida", "defensiva", "X", "Por 4 s, um raio cura o aliado mais ferido por perto. Sem aliado ferido, o raio drena o inimigo mais próximo e cura você com metade do dano.",
+        [["Duração", "4 s"], ["Alcance", "300"], ["Cura", "5% da vida por segundo"], scaled("Dreno", 3, 0.4, "/s"), ["Recarga", "14 s"]], { short: "Raio" }),
+      ability("santuario", "Santuário", "defensiva", "X", "Desenha um círculo de luz no lugar: você e os aliados dentro recebem metade do dano e os inimigos que entram são empurrados para fora.",
+        [["Raio", "150"], ["Duração", "5 s"], ["Dano recebido", "−50% dentro"], ["Recarga", "18 s"]], { short: "Santuário" }),
+    ],
+    C: [
+      ability("drone-medico", "Drone Médico", "defensiva", "C", "Um drone acompanha você e, a cada segundo, cura quem estiver mais ferido por perto (você ou um aliado).",
+        [["Duração", "12 s"], ["Alcance", "220"], ["Cura", "4% da vida por segundo"], ["Recarga", "18 s"]], { short: "Médico" }),
+      ability("capsulas-de-cura", "Cápsulas de Cura", "defensiva", "C", "Solta 3 cápsulas em volta; quem passar por cima (você ou um aliado) recupera vida.",
+        [["Cápsulas", "3"], ["Duração", "15 s"], ["Cura", "15% da vida cada"], ["Recarga", "16 s"]], { short: "Cápsulas" }),
+    ],
+    V: [
+      ultimate("avatar-da-egide", "Avatar da Égide", "Por 10 s, você e os aliados em volta regeneram vida, recebem menos dano e a Lança-Nanitos cura o dobro.",
+        [["Duração", "10 s"], ["Raio", "300"], ["Regeneração", "4% da vida por segundo"], ["Dano recebido", "−30%"], ["Recarga", "70 s"]], { short: "Avatar" }),
+      ultimate("julgamento-solar", "Julgamento Solar", "Um feixe de luz cai na mira por 3 s: queima os inimigos dentro e cura os aliados dentro.",
+        [["Raio", "170"], ["Duração", "3 s"], scaled("Dano", 6, 0.7, "/s"), ["Cura", "8% da vida por segundo"], ["Recarga", "60 s"]], { short: "Solar" }),
+    ],
+  }),
+});
+
 export const SLOT_KEYS = Object.freeze(["Q", "Z", "X", "C", "V"]);
-// Loadout de cada operador: lista de variações por tecla. Quem ainda não tem
-// variações usa a própria habilidade como única opção.
+// Loadout de cada operador: lista de variações por tecla (a padrão primeiro).
+const loadoutCache = new Map();
 export function loadoutOf(operator) {
   if (operator?.loadout) return operator.loadout;
+  if (loadoutCache.has(operator.id)) return loadoutCache.get(operator.id);
+  const extra = EXTRA_VARIANTS[operator.id] ?? {};
   const slots = {};
-  ["Q", "Z", "X", "C"].forEach((key, index) => { slots[key] = Object.freeze([operator.abilities[index]]); });
-  slots.V = Object.freeze([operator.ultimate]);
-  return Object.freeze(slots);
+  ["Q", "Z", "X", "C"].forEach((key, index) => { slots[key] = Object.freeze([operator.abilities[index], ...(extra[key] ?? [])]); });
+  slots.V = Object.freeze([operator.ultimate, ...(extra.V ?? [])]);
+  const result = Object.freeze(slots);
+  loadoutCache.set(operator.id, result);
+  return result;
 }
 
 export const EXTRA_WEAPONS = Object.freeze([

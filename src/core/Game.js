@@ -508,7 +508,7 @@ export class Game {
       characterId: operator.id,
       player: new Player(0, 0, this.#spriteAssets, operator),
       input: new RemoteInput(),
-      abilities: operator.id === "operator-01" ? new AbilitySystem({ owner, loadout }) : new SpecialistAbilitySystem(operator.id, { owner }),
+      abilities: operator.id === "operator-01" ? new AbilitySystem({ owner, loadout }) : new SpecialistAbilitySystem(operator.id, { owner, loadout }),
       augments: new AugmentLoadout(owner, operator.id),
       progress: new Progress(),
       weapons: null,
@@ -875,7 +875,7 @@ export class Game {
     const onEnemyDefeated = (enemy) => this.#progressProfile?.recordEnemyDefeat(enemy);
     this.#abilities = operator.id === "operator-01"
       ? new AbilitySystem({ onEnemyDefeated, loadout: this.#loadout })
-      : new SpecialistAbilitySystem(operator.id, { onEnemyDefeated });
+      : new SpecialistAbilitySystem(operator.id, { onEnemyDefeated, loadout: this.#loadout });
     this.#weapons = new WeaponSystem({
       operatorId: operator.id,
       onWeaponUnlocked: (weapon) => this.#progressProfile?.unlockWeapon(weapon),

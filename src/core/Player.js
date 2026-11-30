@@ -76,6 +76,9 @@ export class Player {
   #movementModifier = 1;
   #movementLocked = false;
   #damageReduction = 1;
+  // Proteção temporária dada por habilidades (Domo, Santuário, Avatar...): multiplica o dano recebido.
+  #guardMultiplier = 1;
+  #guardTimer = 0;
   #reflectProjectiles = false;
   #knockbackImmune = false;
   #invulnerable = false;
@@ -172,6 +175,14 @@ export class Player {
   }
   setMovementModifier(value) { this.#movementModifier = Number.isFinite(value) ? Math.max(0, value) : 1; }
   setMovementLocked(value) { this.#movementLocked = value === true; }
+  // Recebe menos dano por um tempo (vale a menor proteção ativa).
+  guard(multiplier, seconds) {
+    if (!Number.isFinite(multiplier) || !(seconds > 0)) return;
+    this.#guardMultiplier = this.#guardTimer > 0 ? Math.min(this.#guardMultiplier, multiplier) : multiplier;
+    this.#guardTimer = Math.max(this.#guardTimer, seconds);
+  }
+  get guarded() { return this.#guardTimer > 0 ? this.#guardMultiplier : 1; }
+
   setDamageReduction(value) { this.#damageReduction = Number.isFinite(value) ? clamp(value, 0, 1) : 1; }
   setReflectProjectiles(value) { this.#reflectProjectiles = value === true; }
   setKnockbackImmune(value) { this.#knockbackImmune = value === true; }
@@ -299,7 +310,7 @@ export class Player {
     if (this.vehicle) return this.health > 0 && Number.isFinite(amount) && this.vehicle.takeHit(amount);
     if (!Number.isFinite(amount) || amount <= 0 || this.health <= 0 || this.#invulnerable) return false;
     const intercepted = this.#damageInterceptor ? clamp(this.#damageInterceptor(amount) || 0, 0, amount) : 0;
-    const incoming = Math.max(0, amount - intercepted) * this.damageTakenMultiplier;
+    const incoming = Math.max(0, amount - intercepted) * this.damageTakenMultiplier * (this.#guardTimer > 0 ? this.#guardMultiplier : 1);
     if (incoming <= 0) return true;
     if (this.#damageCooldown > 0) return false;
 
@@ -334,6 +345,8 @@ export class Player {
   #tickTimers(deltaTime) {
     this.#damageCooldown = Math.max(0, this.#damageCooldown - deltaTime);
     this.#emergencyShieldTimer = Math.max(0, this.#emergencyShieldTimer - deltaTime);
+    this.#guardTimer = Math.max(0, this.#guardTimer - deltaTime);
+    if (this.#guardTimer === 0) this.#guardMultiplier = 1;
     if (this.#emergencyShieldTimer === 0) this.#emergencyShield = 0;
     this.damageFlash = Math.max(0, this.damageFlash - deltaTime);
     this.reviveFlash = Math.max(0, this.reviveFlash - deltaTime);
