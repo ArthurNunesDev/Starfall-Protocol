@@ -35,8 +35,10 @@ const SEPARATION_STRENGTH = 0.35;
 // No co-op, o convidado só recebe inimigos até esta distância dele.
 const NET_RADIUS = 1500;
 // Elites (a partir da wave 3) e o Núcleo Estelar que eles soltam: recolher um
-// núcleo dá uma escolha de aprimoramento extra para quem recolheu (como um nível).
+// núcleo dá um punhado de experiência para quem recolheu (aprimoramento só vem
+// de subir de nível).
 const ELITE_FROM_WAVE = 3;
+const coreExperience = (wave) => 15 + 3 * Math.max(1, wave);
 const CORE_MAGNET = 170;
 const CORE_HEAL = 2;
 // Poções: raras (a primeira entre 35 e 60 s, depois a cada 55–95 s), no máximo
@@ -112,8 +114,6 @@ export class EnemyManager {
   #potionPickups = [];
   #potionsSpawned = 0;
   #nextPotionId = 1;
-  // Quem recolheu cada Núcleo Estelar desde a última consulta (um registro por núcleo).
-  #coreCollectors = [];
   #coresCollected = 0;
 
   constructor(assets, onEnemyDefeated = null, mapMultiplier = 1) {
@@ -340,7 +340,7 @@ export class EnemyManager {
     this.#updateCores(players, deltaTime, vacuum);
   }
 
-  // Núcleo Estelar: puxado de mais longe, cura um pouco e vale uma escolha extra.
+  // Núcleo Estelar: puxado de mais longe, cura um pouco e dá experiência a quem pegou.
   #updateCores(players, deltaTime, vacuum) {
     if (!this.#cores.length) return;
     for (const core of this.#cores) {
@@ -360,18 +360,10 @@ export class EnemyManager {
       if (!player || Math.hypot(player.x - core.x, player.y - core.y) > player.radius + 14) continue;
       core.collected = true;
       player.heal?.(CORE_HEAL);
-      this.#coreCollectors.push(player);
+      (player.progress ?? this.#progress).add(coreExperience(this.wave) * this.#mapMultiplier * (player.xpGain ?? 1));
       this.#coresCollected += 1;
     }
     this.#cores = this.#cores.filter((core) => !core.collected);
-  }
-
-  // Núcleos recolhidos desde a última consulta: o operador que pegou cada um
-  // (a escolha extra é só dele, como a experiência).
-  takeBonusPicks() {
-    const collectors = this.#coreCollectors;
-    this.#coreCollectors = [];
-    return collectors;
   }
 
   // Reanimação: um inimigo abatido volta como aliado temporário.

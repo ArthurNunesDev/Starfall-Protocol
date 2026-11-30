@@ -32,6 +32,9 @@ export class Progress {
     }
   }
 
+  // Completa a barra de experiência: sobe um nível na hora (chefe derrotado).
+  fillLevel() { this.add(Math.max(0.001, this.xpToNext - this.experience)); }
+
   // Quantos níveis foram ganhos desde a última consulta.
   takeLevelUps() {
     const count = this.#pending;

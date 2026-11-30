@@ -354,8 +354,11 @@ export class AugmentLoadout {
   #shardKills = new WeakSet();
   #infections = new Map();
   #rhythmShots = 0;
-  // Escolhas extras: "core" (Núcleo Estelar de elite) ou "boss" (chefe derrotado).
-  #bonusQueue = [];
+  // Toda escolha vem de um nível ganho: a fila guarda qual nível cada escolha
+  // representa (subir dois de uma vez mostra "NÍVEL 6" e depois "NÍVEL 7").
+  #levelQueue = [];
+  // Chefe derrotado: a próxima escolha de nível traz uma carta Prismática garantida.
+  #bossPicks = 0;
   offerBonus = false;
   // Segundos que faltam para escolher; zerou, sai uma carta aleatória.
   offerTime = AUGMENT_PICK_TIME;
@@ -446,7 +449,16 @@ export class AugmentLoadout {
 
   // ---------- Escolha ----------
 
-  addLevels(count) { this.pending += Math.max(0, count); }
+  // count níveis ganhos, terminando em "level".
+  addLevels(count, level = 0) {
+    const amount = Math.max(0, Math.floor(count));
+    this.pending += amount;
+    const top = Math.floor(Number(level) || 0);
+    for (let i = amount - 1; i >= 0; i -= 1) this.#levelQueue.push(top > 0 ? top - i : 0);
+  }
+
+  // Chefe derrotado: a escolha do próximo nível vem com carta Prismática garantida.
+  markBossPick() { this.#bossPicks += 1; }
   // ---------- Poções (efeitos de 30 s) ----------
   // silent: efeito dado por habilidade (Injeção Adrenal), sem o aviso de poção bebida.
   addBuff(id, duration = POTION_DURATION, { silent = false } = {}) {
@@ -475,14 +487,6 @@ export class AugmentLoadout {
     }
   }
 
-  // Escolha extra: Núcleo Estelar (mais chance de cartas raras) ou chefe
-  // derrotado (uma carta Prismática garantida).
-  addBonus(count, kind = "core") {
-    const amount = Math.max(0, Math.floor(count));
-    this.pending += amount;
-    for (let i = 0; i < amount; i += 1) this.#bonusQueue.push(kind === "boss" ? "boss" : "core");
-  }
-
   #available() {
     return AUGMENTS.filter((augment) => this.rank(augment.id) < augment.max && (!augment.requires || augment.requires(this)));
   }
@@ -491,7 +495,10 @@ export class AugmentLoadout {
   // aparece com frequência e é garantida se ficar 2 ofertas sem aparecer.
   rollOffer(level, random = Math.random, avoid = [], keepBonus = false) {
     if (!keepBonus) {
-      this.offerBonus = this.#bonusQueue.shift() ?? false;
+      const queued = this.#levelQueue.shift();
+      if (queued > 0) level = queued;
+      this.offerBonus = this.#bossPicks > 0 ? "boss" : false;
+      if (this.#bossPicks > 0) this.#bossPicks -= 1;
       // Rerrolar não devolve o tempo: o relógio só começa em cartas novas.
       this.offerTime = AUGMENT_PICK_TIME;
     }
@@ -1428,7 +1435,7 @@ export class AugmentLoadout {
   }
 
   get offerWire() {
-    return this.offer ? { o: this.offer, r: this.rerolls, l: this.offerLevel, b: this.offerBonus === "core" ? 1 : this.offerBonus === "boss" ? 2 : 0, t: Math.ceil(this.offerTime * 10) / 10 } : null;
+    return this.offer ? { o: this.offer, r: this.rerolls, l: this.offerLevel, b: this.offerBonus === "boss" ? 2 : 0, t: Math.ceil(this.offerTime * 10) / 10 } : null;
   }
 
   serialize(player) {

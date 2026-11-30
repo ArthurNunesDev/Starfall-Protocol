@@ -375,7 +375,7 @@ export class GuestGame {
     if (offer && Array.isArray(offer.o)) {
       loadout.offer = offer.o;
       loadout.offerLevel = offer.l ?? 1;
-      loadout.offerBonus = offer.b === 1 ? "core" : offer.b === 2 ? "boss" : false;
+      loadout.offerBonus = offer.b === 2 ? "boss" : false;
       loadout.rerolls = offer.r ?? 0;
       // O relógio anda aqui entre um estado e outro; o anfitrião é quem decide.
       if (Number.isFinite(offer.t)) {

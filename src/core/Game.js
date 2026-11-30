@@ -436,14 +436,10 @@ export class Game {
     for (const member of members) {
       const levelUps = member.progress?.takeLevelUps() ?? 0;
       if (levelUps <= 0) continue;
-      member.augments.addLevels(levelUps);
+      member.augments.addLevels(levelUps, member.progress.level);
       // Cada nível: +10 de vida máxima, que já chega cheia.
       member.augments.apply(member.player, member.abilities, member.progress.level);
       member.player.heal(LEVEL_HEALTH * levelUps);
-    }
-    // Núcleo Estelar recolhido (elite): escolha extra só para quem pegou.
-    for (const collector of this.#enemies?.takeBonusPicks() ?? []) {
-      members.find((member) => member.player === collector)?.augments.addBonus(1, "core");
     }
     const hostArmed = localAlive && !hostDriving && !this.#player.choosing;
     this.#weapons.update(this.#player, this.#enemies, deltaTime, mouseWorldPosition,
@@ -790,11 +786,13 @@ export class Game {
     if (!enemy.summoned) this.#scoreFor(killer.owner).kills += 1;
     for (const member of members) member.abilities.onEnemyDefeated(enemy, this.#enemies);
     killer.augments.onKill(enemy, killer.player, this.#enemies);
-    // Derrubar um chefe dá uma rerrolagem e uma escolha extra com carta Prismática garantida.
+    // Derrubar um chefe completa a barra de experiência de todos (sobem um nível
+    // na hora), com uma rerrolagem e carta Prismática garantida nessa escolha.
     if (enemy.type === "boss") {
       for (const member of members) {
         member.augments.grantReroll();
-        member.augments.addBonus(1, "boss");
+        member.augments.markBossPick();
+        member.progress?.fillLevel();
       }
     }
   };

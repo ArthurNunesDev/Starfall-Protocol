@@ -129,9 +129,9 @@ class AugmentPicker {
   #render({ level, cards, rerolls, owned, synergies = [], bonus = false }, rerolled) {
     const panel = element("div", "augment-panel");
     const header = element("div", "augment-header");
-    // Núcleo Estelar (solto por elites) dá uma escolha extra, com mais chance de cartas raras.
-    const eyebrow = bonus === "boss" ? "CHEFE DERROTADO · CARTA PRISMÁTICA GARANTIDA"
-      : bonus ? "VOCÊ RECOLHEU UM NÚCLEO ESTELAR · ESCOLHA EXTRA" : `NÍVEL ${level} ALCANÇADO · +10 DE VIDA MÁXIMA`;
+    // Toda escolha é de um nível; a do chefe derrotado traz uma carta Prismática garantida.
+    const eyebrow = bonus === "boss" ? `NÍVEL ${level} ALCANÇADO · CHEFE DERROTADO: CARTA PRISMÁTICA GARANTIDA`
+      : `NÍVEL ${level} ALCANÇADO · +10 DE VIDA MÁXIMA`;
     header.append(element("p", `augment-eyebrow${bonus ? " augment-eyebrow--core" : ""}`, eyebrow), element("h3", "augment-title", "ESCOLHA UM APRIMORAMENTO"));
     // Relógio da escolha: quando zera, uma das cartas sai sozinha.
     const timer = element("div", "augment-timer");
