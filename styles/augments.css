@@ -130,3 +130,24 @@ body.touch-mode .augment-hint { display: none; }
   .augment-card__unlock { grid-column: 2; font-size: .6rem; }
 }
 .augment-eyebrow--core { color: #ffd36b; text-shadow: 0 0 12px rgba(255, 211, 107, .45); }
+
+/* Escolha de arma depois de um chefe: 5 cartas (evolução + 4 armas novas). */
+.augment-panel--weapon { width: min(1200px, 100%); }
+.augment-cards--wide { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.augment-cards--wide .augment-card { min-height: 300px; padding: 16px 10px 12px; }
+.augment-cards--wide .augment-card__text { font-size: .74rem; }
+.augment-card--weapon { background: linear-gradient(170deg, rgba(255, 168, 92, .2), rgba(28, 12, 8, .55) 30%, rgba(5, 12, 24, .96) 55%); }
+.augment-card--weapon .augment-card__icon { border-style: double; border-width: 3px; }
+.augment-card__note { color: #ffd2a8; font-size: .62rem; font-weight: 700; line-height: 1.3; }
+@media (max-width: 980px) {
+  .augment-cards--wide { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-height: 520px) {
+  .augment-cards--wide { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .augment-cards--wide .augment-card { min-height: 0; padding: 8px 6px 6px; }
+  .augment-cards--wide .augment-card__text, .augment-card__note { font-size: .6rem; }
+}
+@media (max-width: 560px) and (orientation: portrait) {
+  .augment-cards--wide { grid-template-columns: 1fr; }
+  .augment-card__note { grid-column: 2; }
+}

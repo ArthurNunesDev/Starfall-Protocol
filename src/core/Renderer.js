@@ -106,10 +106,10 @@ export class Renderer {
       enemies?.render(ctx, view);
       for (const ally of allies) {
         ally.abilities?.render(ctx, ally.player);
-        ally.weapons?.render(ctx);
+        ally.weapons?.render(ctx, ally.player);
       }
       abilities?.render(ctx, player);
-      weapons?.render(ctx);
+      weapons?.render(ctx, player);
       for (const ally of allies) ally.augments?.render(ctx, ally.player);
       augments?.render(ctx, player);
       for (const ally of allies) {
@@ -130,6 +130,7 @@ export class Renderer {
     const driving = player?.inVehicle && vehicle ? vehicle : null;
     this.#renderHud({ augments, elapsedTime, enemyCount, kills, wave, waveInfo, waveAnnouncementRemaining, player, experience, map,
       weaponName: driving ? "Canhão 25 mm" : weapons?.weapon?.name,
+      weaponId: driving ? null : weapons?.weaponId ?? null,
       abilities: driving ? driving.hudFor(augments?.canRepairMachines === true) : abilities?.hudState ?? null,
       operatorId: driving ? "bradley" : player?.operatorId,
       vitals: driving ? { health: driving.hp, maxHealth: driving.maxHp, totalShield: 0, vitalsLabel: "Blindagem", vitalsColor: "#d4bb86" } : player,
@@ -216,10 +217,10 @@ export class Renderer {
     }
     for (const ally of allies) {
       ally.abilities?.render(ctx, ally.player);
-      ally.weapons?.render(ctx);
+      ally.weapons?.render(ctx, ally.player);
     }
     abilities?.render(ctx, player);
-    weapons?.render(ctx);
+    weapons?.render(ctx, player);
     for (const ally of allies) ally.augments?.render(ctx, ally.player);
     augments?.render(ctx, player);
     enemies?.renderAirLayer(ctx, view);
@@ -516,7 +517,7 @@ export class Renderer {
     }
   }
 
-  #renderHud({ augments, elapsedTime, enemyCount, kills, wave, waveInfo, waveAnnouncementRemaining, player, experience, weaponName, abilities, operatorId, vitals = player, abilityDamage = 1, attributes = null }) {
+  #renderHud({ augments, elapsedTime, enemyCount, kills, wave, waveInfo, waveAnnouncementRemaining, player, experience, weaponName, weaponId = null, abilities, operatorId, vitals = player, abilityDamage = 1, attributes = null }) {
     const ctx = this.#context;
     const info = waveInfo ?? { wave, phase: "combat", timeLeft: 0, remaining: enemyCount, quota: Math.max(1, enemyCount), bossWave: false, boss: null, maxWaves: 100 };
     ctx.save();
@@ -550,7 +551,7 @@ export class Renderer {
     }
     if (info.phase === "combat" && info.hordeMarkers?.length) this.#renderHordeAlert(info);
     if (waveAnnouncementRemaining > 0) this.#renderWaveAnnouncement(info, waveAnnouncementRemaining);
-    this.#renderAbilityHud(abilities, operatorId, vitals, weaponName, abilityDamage, attributes);
+    this.#renderAbilityHud(abilities, operatorId, vitals, weaponName, abilityDamage, attributes, weaponId);
     ctx.restore();
   }
 
@@ -1005,7 +1006,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  #renderAbilityHud(state, operatorId, player, weaponName, damageMultiplier = 1, attributes = null) {
+  #renderAbilityHud(state, operatorId, player, weaponName, damageMultiplier = 1, attributes = null, weaponId = null) {
     if (!state) return;
     const slots = normalizeSlots(state, state.operatorId ?? operatorId);
     if (!touchHud.active) {
@@ -1031,7 +1032,7 @@ export class Renderer {
     // Cursor sobre um bloco de habilidade (ou o nome da arma): mostra a descrição.
     this.#abilityHud.render(ctx, {
       width: this.#width, height: this.#height, slots, player, weaponName,
-      mouse: Input.active?.mousePosition ?? null, damageMultiplier, attributes,
+      mouse: Input.active?.mousePosition ?? null, damageMultiplier, attributes, weaponId,
     });
     if (state.focusRemaining > 0) {
       ctx.save();

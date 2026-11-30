@@ -446,14 +446,18 @@ export class Game {
       member.player.heal(LEVEL_HEALTH * levelUps);
     }
     const hostArmed = localAlive && !hostDriving && !this.#player.choosing;
+    // Aliados para o Drone de Reparo; a arma segue a escolhida depois dos chefes.
+    const allies = members.map((member) => member.player);
+    this.#weapons.setWeapon(this.#augments.weaponId);
     this.#weapons.update(this.#player, this.#enemies, deltaTime, mouseWorldPosition,
-      hostArmed ? { ...this.#augments.weaponModifiers(this.#abilities.weaponModifiers, this.#player), aimMode: settings.get("weaponAim") } : { paused: true });
+      hostArmed ? { ...this.#augments.weaponModifiers(this.#abilities.weaponModifiers, this.#player), aimMode: settings.get("weaponAim"), squad: allies } : { paused: true });
     this.#augments.update(deltaTime, this.#player, this.#enemies);
     for (const remote of this.#remotes) {
       const player = remote.player;
       const armed = player.health > 0 && !player.inVehicle && !player.choosing;
+      remote.weapons.setWeapon(remote.augments.weaponId);
       remote.weapons.update(player, this.#enemies, deltaTime, remote.input.mouseWorldPosition,
-        armed ? { ...remote.augments.weaponModifiers(remote.abilities.weaponModifiers, player), aimMode: remote.input.aimMode } : { paused: true });
+        armed ? { ...remote.augments.weaponModifiers(remote.abilities.weaponModifiers, player), aimMode: remote.input.aimMode, squad: allies } : { paused: true });
       remote.augments.update(deltaTime, player, this.#enemies);
       // Se uma habilidade moveu o aliado (teleporte, investida), o convidado precisa
       // adotar a posição do anfitrião: a "época" avisa que a posição dele ficou velha.
@@ -790,14 +794,10 @@ export class Game {
     if (!enemy.summoned) this.#scoreFor(killer.owner).kills += 1;
     for (const member of members) member.abilities.onEnemyDefeated(enemy, this.#enemies);
     killer.augments.onKill(enemy, killer.player, this.#enemies);
-    // Derrubar um chefe completa a barra de experiência de todos (sobem um nível
-    // na hora), com uma rerrolagem e carta Prismática garantida nessa escolha.
+    // Derrubar um chefe abre a escolha de arma de todos: evoluir a atual ou
+    // trocar por uma das armas novas (a evolução continua). Não dá nível.
     if (enemy.type === "boss") {
-      for (const member of members) {
-        member.augments.grantReroll();
-        member.augments.markBossPick();
-        member.progress?.fillLevel();
-      }
+      for (const member of members) member.augments.queueWeaponPick();
     }
   };
 

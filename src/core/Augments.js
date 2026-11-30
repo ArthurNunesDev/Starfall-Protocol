@@ -2,6 +2,11 @@ import { MAX_HEALTH } from "./Player.js";
 import { POTION_DURATION, potionById } from "./potions.js";
 import { bolt, brackets, glow, ring, sparks, additive, rgba, seedFrom, TAU, easeOut } from "./fx.js";
 import { MAX_WEAPON_LEVEL, nextEvolution } from "./WeaponEvolution.js";
+import { NEW_WEAPONS, WEAPONS, defaultWeaponFor, weaponById, weaponSummary } from "../data/weapons.js";
+
+// Escolha de arma depois de um chefe: 1 carta de evolução + 4 armas novas.
+const WEAPON_PREFIX = "arma:";
+const WEAPON_CARDS = 4;
 import { Pet, PET_KINDS, renderPetEffect } from "./Pets.js";
 
 // Aprimoramentos: a cada nível o operador escolhe 1 entre 3 cartas.
@@ -21,6 +26,8 @@ export const RARITIES = Object.freeze({
   prismatic: { label: "PRISMÁTICO", rgb: "205,160,255" },
   stellar: { label: "ESTELAR", rgb: "255,228,150" },
   evolution: { label: "EVOLUÇÃO DA ARMA", rgb: "105,229,245" },
+  // Escolha de arma depois de um chefe.
+  weapon: { label: "ARMA NOVA", rgb: "255,168,92" },
 });
 
 // Sinergias: contam quantos aprimoramentos diferentes de cada elemento você tem.
@@ -362,9 +369,11 @@ export class AugmentLoadout {
   // Toda escolha vem de um nível ganho: a fila guarda qual nível cada escolha
   // representa (subir dois de uma vez mostra "NÍVEL 6" e depois "NÍVEL 7").
   #levelQueue = [];
-  // Chefe derrotado: a próxima escolha de nível traz uma carta Prismática garantida.
-  #bossPicks = 0;
+  // Chefe derrotado: escolhas de arma na fila (evoluir a atual ou trocar por uma nova).
+  #weaponPicks = 0;
   offerBonus = false;
+  // Arma em uso; a evolução (nível da arma) continua quando ela é trocada.
+  weaponId = "pulse-rifle";
   // Segundos que faltam para escolher; zerou, sai uma carta aleatória.
   offerTime = AUGMENT_PICK_TIME;
   // Nível do esquadrão (+10 de vida máxima por nível) e vida ganha com a Hipertrofia.
@@ -383,6 +392,7 @@ export class AugmentLoadout {
   constructor(owner = "host", operatorId = "operator-01") {
     this.owner = owner;
     this.operatorId = operatorId;
+    this.weaponId = defaultWeaponFor(operatorId);
   }
 
   rank(id) { return this.picks.get(id) ?? 0; }
@@ -462,8 +472,28 @@ export class AugmentLoadout {
     for (let i = amount - 1; i >= 0; i -= 1) this.#levelQueue.push(top > 0 ? top - i : 0);
   }
 
-  // Chefe derrotado: a escolha do próximo nível vem com carta Prismática garantida.
-  markBossPick() { this.#bossPicks += 1; }
+  // Chefe derrotado: uma escolha de arma (não conta como nível).
+  queueWeaponPick() {
+    this.#weaponPicks += 1;
+    this.pending += 1;
+  }
+
+  // 5 cartas: evoluir a arma atual (se ainda não está no máximo) e armas novas.
+  #rollWeaponOffer(random = Math.random, avoid = []) {
+    const options = NEW_WEAPONS.filter((id) => id !== this.weaponId);
+    const fresh = options.filter((id) => !avoid.includes(WEAPON_PREFIX + id));
+    const pool = [...(fresh.length >= WEAPON_CARDS ? fresh : options)];
+    for (let i = pool.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    const cards = pool.slice(0, WEAPON_CARDS).map((id) => WEAPON_PREFIX + id);
+    // Arma no nível máximo: a carta de evolução vira mais uma arma.
+    if (this.rank("evolucao") < MAX_WEAPON_LEVEL) cards.unshift("evolucao");
+    else if (pool.length > WEAPON_CARDS) cards.push(WEAPON_PREFIX + pool[WEAPON_CARDS]);
+    this.offer = cards;
+    return this.offer;
+  }
   // ---------- Poções (efeitos de 30 s) ----------
   // silent: efeito dado por habilidade (Injeção Adrenal), sem o aviso de poção bebida.
   addBuff(id, duration = POTION_DURATION, { silent = false } = {}) {
@@ -500,13 +530,19 @@ export class AugmentLoadout {
   // aparece com frequência e é garantida se ficar 2 ofertas sem aparecer.
   rollOffer(level, random = Math.random, avoid = [], keepBonus = false) {
     if (!keepBonus) {
-      const queued = this.#levelQueue.shift();
-      if (queued > 0) level = queued;
-      this.offerBonus = this.#bossPicks > 0 ? "boss" : false;
-      if (this.#bossPicks > 0) this.#bossPicks -= 1;
       // Rerrolar não devolve o tempo: o relógio só começa em cartas novas.
       this.offerTime = AUGMENT_PICK_TIME;
-    }
+      // Escolha de arma do chefe vem antes dos níveis na fila.
+      if (this.#weaponPicks > 0) {
+        this.#weaponPicks -= 1;
+        this.offerBonus = "weapon";
+        this.offerLevel = level;
+        return this.#rollWeaponOffer(random, avoid);
+      }
+      const queued = this.#levelQueue.shift();
+      if (queued > 0) level = queued;
+      this.offerBonus = false;
+    } else if (this.offerBonus === "weapon") return this.#rollWeaponOffer(random, avoid);
     const luck = this.stats.luck + (this.offerBonus ? 0.12 : 0);
     const available = this.#available();
     const fresh = available.filter((augment) => !avoid.includes(augment.id));
@@ -516,7 +552,7 @@ export class AugmentLoadout {
     for (let slot = 0; slot < 3; slot += 1) {
       // Garantidas: Estelar a cada 20 níveis, Prismática a cada 10 e na escolha de chefe derrotado.
       const guaranteed = slot !== 0 ? null
-        : level % 20 === 0 ? "stellar" : level % 10 === 0 || this.offerBonus === "boss" ? "prismatic" : null;
+        : level % 20 === 0 ? "stellar" : level % 10 === 0 ? "prismatic" : null;
       const rarity = guaranteed ?? rollRarity(level, random, luck);
       let pool = [];
       // Sem cartas da raridade sorteada: desce para a próxima (Estelar → Prismático → …).
@@ -549,12 +585,23 @@ export class AugmentLoadout {
 
   choose(index, player) {
     const id = this.offer?.[index];
+    // Arma nova: troca a arma e mantém o nível de evolução.
+    if (typeof id === "string" && id.startsWith(WEAPON_PREFIX)) {
+      const weapon = weaponById(id.slice(WEAPON_PREFIX.length));
+      if (!weapon) return false;
+      this.weaponId = weapon.id;
+      this.offer = null;
+      this.offerBonus = false;
+      this.pending = Math.max(0, this.pending - 1);
+      return true;
+    }
     const augment = id ? findAugment(id) : null;
     if (!augment) return false;
     const rank = this.rank(id) + 1;
     this.picks.set(id, rank);
     this.#invalidate();
     this.offer = null;
+    this.offerBonus = false;
     this.pending = Math.max(0, this.pending - 1);
     if (player) {
       this.apply(player, null);
@@ -579,12 +626,22 @@ export class AugmentLoadout {
   // sinergias que a carta ajuda e o que o combo exige.
   offerCards() {
     const counts = this.traitCounts;
+    const weaponLevel = this.rank("evolucao");
     return (this.offer ?? []).map((id) => {
+      if (id.startsWith(WEAPON_PREFIX)) {
+        const weapon = weaponById(id.slice(WEAPON_PREFIX.length));
+        return {
+          id, weaponId: weapon.id, name: weapon.name, rarity: "weapon", tag: weapon.group ?? "ARMA NOVA", icon: weapon.icon,
+          text: weapon.description, totalText: weaponSummary(weapon),
+          note: weaponLevel > 0 ? `Mantém a evolução: entra no nível ${weaponLevel}.` : "Troca a arma atual.",
+          nextRank: weaponLevel, traitChips: [],
+        };
+      }
       const augment = findAugment(id);
       const next = this.rank(id) + 1;
       const card = { ...augment, nextRank: next, totalText: augment.total(next) };
       if (augment.id === "evolucao") {
-        const step = nextEvolution(this.operatorId, this.rank(id));
+        const step = nextEvolution(this.weaponId, this.rank(id));
         card.name = step?.evolve ? step.name : `${step?.baseName ?? "Arma"} +${next}`;
         card.text = step?.text ?? "";
         card.evolve = step?.evolve === true;
@@ -669,7 +726,7 @@ export class AugmentLoadout {
       weaponLevel: stats.weaponLevel,
       owner: this.owner,
       // Acerto da arma: efeito do operador (Égide cura) e depois o dos aprimoramentos.
-      onHit: (enemy, damage, crit, evolution) => { base.onHit?.(enemy, damage, crit, evolution); this.#onWeaponHit(enemy, damage, crit); },
+      onHit: (enemy, damage, crit, evolution, weaponId) => { base.onHit?.(enemy, damage, crit, evolution, weaponId); this.#onWeaponHit(enemy, damage, crit); },
       onFire: (player) => this.#onWeaponFire(player),
     };
   }
@@ -1410,6 +1467,7 @@ export class AugmentLoadout {
       e: this.effects.map((effect) => [effect.kind, Math.round(effect.x), Math.round(effect.y), Math.round(effect.x2 * 100) / 100, Math.round(effect.y2 * 100) / 100, Math.round(effect.radius), Math.round(effect.age * 100) / 100, effect.duration, effect.seed, effect.rgb]),
       pt: this.pets.map((pet) => pet.netState),
       nv: this.novaCount,
+      w: this.weaponId,
       bf: [...this.#buffs].map(([id, remaining]) => [id, Math.round(remaining * 10) / 10]),
       bc: this.buffsCollected,
     };
@@ -1423,6 +1481,7 @@ export class AugmentLoadout {
     }
     if (Number.isFinite(state.a)) this.#orbitAngle = state.a;
     if (Number.isFinite(state.nv)) this.novaCount = state.nv;
+    if (typeof state.w === "string" && WEAPONS[state.w]) this.weaponId = state.w;
     if (Array.isArray(state.bf)) this.#buffs = new Map(state.bf.filter(([id, remaining]) => potionById(id) && remaining > 0));
     if (Number.isFinite(state.bc) && state.bc !== this.buffsCollected) {
       this.buffsCollected = state.bc;
@@ -1461,11 +1520,11 @@ export class AugmentLoadout {
   }
 
   get offerWire() {
-    return this.offer ? { o: this.offer, r: this.rerolls, l: this.offerLevel, b: this.offerBonus === "boss" ? 2 : 0, t: Math.ceil(this.offerTime * 10) / 10 } : null;
+    return this.offer ? { o: this.offer, r: this.rerolls, l: this.offerLevel, b: this.offerBonus === "weapon" ? 3 : 0, t: Math.ceil(this.offerTime * 10) / 10 } : null;
   }
 
   serialize(player) {
-    return { p: [...this.picks], r: this.rerolls, d: this.pending, lives: player?.extraLives ?? 0, g: this.#grownHealth };
+    return { p: [...this.picks], r: this.rerolls, d: this.pending, lives: player?.extraLives ?? 0, g: this.#grownHealth, w: this.weaponId, wp: this.#weaponPicks + (this.offer && this.offerBonus === "weapon" ? 1 : 0) };
   }
 
   restore(data, player) {
@@ -1474,6 +1533,8 @@ export class AugmentLoadout {
     this.rerolls = Number.isFinite(data.r) ? Math.max(0, Math.min(MAX_REROLLS, data.r)) : START_REROLLS;
     this.pending = Number.isFinite(data.d) ? Math.max(0, data.d) : 0;
     this.#grownHealth = Number.isFinite(data.g) ? Math.max(0, Math.min(GROWTH_CAP, data.g)) : 0;
+    this.weaponId = typeof data.w === "string" && WEAPONS[data.w] ? data.w : defaultWeaponFor(this.operatorId);
+    this.#weaponPicks = Number.isFinite(data.wp) ? Math.max(0, Math.min(this.pending, data.wp)) : 0;
     this.#invalidate();
     this.#syncPets();
     if (player) {

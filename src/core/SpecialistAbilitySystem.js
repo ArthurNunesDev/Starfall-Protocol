@@ -755,7 +755,9 @@ export class SpecialistAbilitySystem {
       rangeDamage: this.#operatorId === "operator-03",
       beacon: this.#beacon,
       focus: this.#timers.focus > 0,
-      onHit: this.#operatorId === "operator-05" ? (enemy, damage, crit, evolution) => this.#needleHeal(evolution) : undefined,
+      // Lança-Nanitos: cada acerto cura (só com ela; outra arma não cura assim).
+      onHit: this.#operatorId === "operator-05" ? (enemy, damage, crit, evolution, weaponId) => { if (!weaponId || weaponId === "nano-lance") this.#needleHeal(evolution); } : undefined,
+      weaponHeal: this.#kit.weaponHealMultiplier,
     };
   }
 

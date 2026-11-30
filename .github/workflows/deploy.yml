@@ -122,6 +122,7 @@ jobs:
           test -f src/core/abilityScale.js
           test -f src/data/loadouts.js
           test -f src/core/VariantKit.js
+          test -f src/data/weapons.js
 
       - name: Validar sintaxe dos módulos JavaScript
         run: |

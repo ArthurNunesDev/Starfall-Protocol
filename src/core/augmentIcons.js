@@ -2,6 +2,14 @@
 // O mesmo desenho serve para o SVG das cartas e para o Path2D do HUD no Canvas.
 export const AUGMENT_ICONS = {
   bullet: "M8 21h8M9 21V9a3 3 0 0 1 6 0v12M9 14h6",
+  // Armas (escolha depois de um chefe).
+  wave: "M12 12h.1M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13",
+  grenade: "M17 14a5 5 0 1 1-10 0a5 5 0 1 1 10 0M10 9V6h4v3M14 6l4-2M10 14h4",
+  orbital: "M9 3h6v3H9zM5 4.5h4M15 4.5h4M12 6v9M10 13l2 2 2-2M17 19a5 1.8 0 1 1-10 0a5 1.8 0 1 1 10 0",
+  laser: "M3 9h5v6H3zM8 12h13M8 10h2M8 14h2M17 9l4 3-4 3",
+  blade: "M5 19l3-3M4 16l4 4M8 16C14 14 18 9 20 3C14 5 9 9 7 15z",
+  turret: "M6 21l4-6M18 21l-4-6M12 15v6M8 11h8v4H8zM16 13h5M12 11V8",
+  mine: "M12 5l7 7-7 7-7-7zM12 2v3M12 19v3M2 12h3M19 12h3M12 11v2",
   trigger: "M3 12h10M9 6l6 6-6 6M19 5v14",
   boot: "M6 19h12l2-3-6-2-2-6H8v11M2 9h4M2 13h4",
   heart: "M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z",

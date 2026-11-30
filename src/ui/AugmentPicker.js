@@ -21,8 +21,11 @@ function element(tag, className, text) {
   return node;
 }
 
-// Tela de escolha de aprimoramento: 3 cartas sobre a partida pausada.
-// Clique, toque ou teclas 1, 2 e 3 escolhem; R rerrola as cartas.
+// Tela de escolha de aprimoramento: 3 cartas sobre a partida pausada (5 na
+// escolha de arma depois de um chefe). Clique, toque ou teclas 1 a 5 escolhem;
+// R rerrola as cartas.
+const DIGITS = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5"];
+const NUMPAD = ["Numpad1", "Numpad2", "Numpad3", "Numpad4", "Numpad5"];
 class AugmentPicker {
   #root = null;
   #waiting = null;
@@ -35,9 +38,7 @@ class AugmentPicker {
   #handleKey = (event) => {
     // Com o menu de pausa aberto por cima, as teclas são dele.
     if (!this.#handlers || this.#root?.hidden || document.body.classList.contains("game-paused")) return;
-    const index = ["Digit1", "Digit2", "Digit3"].indexOf(event.code) >= 0
-      ? ["Digit1", "Digit2", "Digit3"].indexOf(event.code)
-      : ["Numpad1", "Numpad2", "Numpad3"].indexOf(event.code);
+    const index = DIGITS.includes(event.code) ? DIGITS.indexOf(event.code) : NUMPAD.indexOf(event.code);
     if (index >= 0) {
       event.preventDefault();
       this.#pick(index);
@@ -127,12 +128,14 @@ class AugmentPicker {
   }
 
   #render({ level, cards, rerolls, owned, synergies = [], bonus = false }, rerolled) {
-    const panel = element("div", "augment-panel");
+    const weaponPick = bonus === "weapon";
+    const panel = element("div", `augment-panel${weaponPick ? " augment-panel--weapon" : ""}`);
     const header = element("div", "augment-header");
-    // Toda escolha é de um nível; a do chefe derrotado traz uma carta Prismática garantida.
-    const eyebrow = bonus === "boss" ? `NÍVEL ${level} ALCANÇADO · CHEFE DERROTADO: CARTA PRISMÁTICA GARANTIDA`
+    // Escolha de nível; depois de um chefe, a escolha é da arma (sem nível).
+    const eyebrow = weaponPick ? "CHEFE DERROTADO · EVOLUA SUA ARMA OU TROQUE POR UMA NOVA"
       : `NÍVEL ${level} ALCANÇADO · +10 DE VIDA MÁXIMA`;
-    header.append(element("p", `augment-eyebrow${bonus ? " augment-eyebrow--core" : ""}`, eyebrow), element("h3", "augment-title", "ESCOLHA UM APRIMORAMENTO"));
+    this.#root.setAttribute("aria-label", weaponPick ? "Escolha sua arma" : "Escolha um aprimoramento");
+    header.append(element("p", `augment-eyebrow${weaponPick ? " augment-eyebrow--core" : ""}`, eyebrow), element("h3", "augment-title", weaponPick ? "ESCOLHA SUA ARMA" : "ESCOLHA UM APRIMORAMENTO"));
     // Relógio da escolha: quando zera, uma das cartas sai sozinha.
     const timer = element("div", "augment-timer");
     const bar = element("span", "augment-timer__bar");
@@ -142,7 +145,7 @@ class AugmentPicker {
     header.append(timer);
     this.#timer = { root: timer, bar, label };
     this.#timerShown = -1;
-    const list = element("div", "augment-cards");
+    const list = element("div", `augment-cards${cards.length > 3 ? " augment-cards--wide" : ""}`);
     cards.forEach((card, index) => {
       const rarity = RARITIES[card.rarity] ?? RARITIES.silver;
       const button = element("button", `augment-card augment-card--${card.rarity}${card.evolve ? " augment-card--evolve" : ""}${rerolled ? " is-rerolled" : ""}`);
@@ -151,7 +154,8 @@ class AugmentPicker {
       button.style.animationDelay = `${index * 70}ms`;
       const art = element("span", "augment-card__icon");
       art.append(icon(card.icon));
-      const rank = card.id === "evolucao"
+      const rank = card.rarity === "weapon" ? "TROCAR DE ARMA"
+        : card.id === "evolucao"
         ? `NÍVEL ${card.nextRank} DE ${card.max}`
         : card.max > 1
           ? (card.nextRank === 1 ? `NOVO · ATÉ ${card.max}×` : `NÍVEL ${card.nextRank} DE ${card.max}`)
@@ -168,6 +172,7 @@ class AugmentPicker {
         element("p", "augment-card__text", card.text),
       );
       if (card.combo && card.requiresText) button.append(element("span", "augment-card__requires", `✓ Combina com ${card.requiresText}`));
+      if (card.note) button.append(element("span", "augment-card__note", card.note));
       // Sinergias que esta carta ajuda a completar.
       if (card.traitChips?.length) {
         const chips = element("span", "augment-card__traits");
@@ -187,7 +192,7 @@ class AugmentPicker {
       }
       button.append(
         element("span", "augment-card__rank", rank),
-        element("span", "augment-card__total", card.nextRank > 1 && card.id !== "evolucao" ? `Total: ${card.totalText}` : card.totalText),
+        element("span", "augment-card__total", card.nextRank > 1 && card.id !== "evolucao" && card.rarity !== "weapon" ? `Total: ${card.totalText}` : card.totalText),
       );
       button.addEventListener("click", () => this.#pick(index));
       list.append(button);
@@ -198,7 +203,7 @@ class AugmentPicker {
     reroll.disabled = rerolls <= 0;
     reroll.append(element("span", "", "⟳ REROLAR"), element("b", "", String(rerolls)));
     reroll.addEventListener("click", () => this.#reroll());
-    footer.append(reroll, element("span", "augment-hint", "1 · 2 · 3 escolhem  /  R rerrola"));
+    footer.append(reroll, element("span", "augment-hint", `${cards.map((card, index) => index + 1).join(" · ")} escolhem  /  R rerrola`));
     panel.append(header, list, footer);
     if (synergies.length) {
       const strip = element("div", "augment-synergies");

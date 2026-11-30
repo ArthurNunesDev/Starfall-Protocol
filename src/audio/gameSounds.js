@@ -13,9 +13,11 @@ function snapshot({ player, enemies, weapons, allies = [], waveInfo, experience,
     health: player?.health ?? 0,
     shield: player?.totalShield ?? 0,
     shots: weapons?.shotCount ?? 0,
+    weapon: weapons?.weaponId ?? null,
     // Aliados (até 4 no co-op): tiros e vida de cada um, na ordem da lista.
     allyShots: allies.map((ally) => ally?.weapons?.shotCount ?? 0),
     allyOperators: allies.map((ally) => ally?.player?.operatorId ?? null),
+    allyWeapons: allies.map((ally) => ally?.weapons?.weaponId ?? null),
     allyHealth: allies.map((ally) => ally?.player?.health ?? 0),
     hits: enemies?.hitCount ?? 0,
     kills: kills ?? 0,
@@ -51,10 +53,11 @@ export function observeGameFrame(frame) {
   const before = previous;
   previous = current;
 
-  if (current.shots > before.shots) sfx.play(`shot-${current.operatorId}`, { pitch: 0.97 + Math.random() * 0.06 });
+  // Som do disparo: um timbre por arma (a arma pode mudar depois de um chefe).
+  if (current.shots > before.shots) sfx.play(`shot-${current.weapon ?? current.operatorId}`, { pitch: 0.97 + Math.random() * 0.06 });
   // Tiros dos aliados mais baixos (e no máximo um por quadro, para não embolar).
   const allyShot = current.allyShots.findIndex((shots, index) => before.allyShots.length === current.allyShots.length && shots > (before.allyShots[index] ?? shots));
-  if (allyShot >= 0 && current.allyOperators[allyShot]) sfx.play(`shot-${current.allyOperators[allyShot]}`, { volume: 0.45 / Math.sqrt(current.allyShots.length), pitch: 0.95 + Math.random() * 0.06 });
+  if (allyShot >= 0 && current.allyOperators[allyShot]) sfx.play(`shot-${current.allyWeapons[allyShot] ?? current.allyOperators[allyShot]}`, { volume: 0.45 / Math.sqrt(current.allyShots.length), pitch: 0.95 + Math.random() * 0.06 });
   if (current.hits > before.hits) sfx.play("hit");
   if (current.kills > before.kills) {
     if (before.boss && !current.boss) sfx.play("bossKill");

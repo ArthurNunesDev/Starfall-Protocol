@@ -6,6 +6,7 @@
 import { OPERATORS } from "../data/operators.js";
 import { ABILITY_ICONS, VARIANT_ICONS } from "./abilityIcons.js";
 import { abilityFor } from "../data/loadouts.js";
+import { weaponById, weaponHitDamage, weaponSummary } from "../data/weapons.js";
 import { BRADLEY_INFO } from "../core/Vehicle.js";
 import { sfx } from "../audio/sfx.js";
 
@@ -202,12 +203,30 @@ export function abilityTooltip(slot, { damageMultiplier = 1, attributes = null }
   };
 }
 
-export function weaponTooltip(operatorId, weaponName, { damageMultiplier = 1, attributes = null } = {}) {
+export function weaponTooltip(operatorId, weaponName, { damageMultiplier = 1, attributes = null, weaponId = null } = {}) {
   const operator = operatorFor(operatorId);
+  const vehicle = operator === BRADLEY_INFO;
+  const evolution = String(weaponName ?? "").match(/\+(\d+)/)?.[1];
+  // Arma escolhida (pode ter sido trocada depois de um chefe).
+  const chosen = !vehicle && weaponId ? weaponById(weaponId) : null;
+  if (chosen) {
+    const dano = (attributes?.damage ?? 10) / 10 * (attributes?.weaponBonus ?? 1);
+    const rows = chosen.mode === "repair"
+      ? [{ label: "Cura", value: `${Math.round(chosen.heal * 100)}% da vida` }, { label: "Intervalo", value: `${formatNumber(chosen.fireInterval)} s` }]
+      : [
+        { label: chosen.mode === "beam" ? `Dano por segundo · ${formatNumber(chosen.damage / chosen.fireInterval * 10)}% do Dano` : `Dano por acerto · ${formatNumber(weaponHitDamage(chosen) * 10)}% do Dano`,
+          value: formatNumber((chosen.mode === "beam" ? chosen.damage / chosen.fireInterval : weaponHitDamage(chosen)) * dano), damage: true },
+        { label: "Intervalo", value: `${formatNumber(chosen.fireInterval)} s` },
+      ];
+    rows.push(chosen.area ? { label: "Raio", value: formatNumber(chosen.area) } : { label: "Alcance", value: formatNumber(chosen.targetRange) });
+    return {
+      key: "", name: weaponName || chosen.name, kind: "ARMA", color: "#8ceeff", description: chosen.description,
+      rows, note: evolution ? `Evolução da arma: nível ${evolution} · ${weaponSummary(chosen)}` : weaponSummary(chosen),
+      status: "", statusColor: "",
+    };
+  }
   const weapon = operator.weapon;
   if (!weapon) return null;
-  const evolution = String(weaponName ?? "").match(/\+(\d+)/)?.[1];
-  const vehicle = operator === BRADLEY_INFO;
   // A arma atira uma fração do Dano do personagem (o canhão do Bradley cresce com a wave).
   const shot = vehicle ? weapon.damage * damageMultiplier
     : weapon.damage * ((attributes?.damage ?? 10) / 10) * (attributes?.weaponBonus ?? 1);
@@ -375,7 +394,7 @@ export class AbilityHud {
   // Desenha a barra. Retorna a altura ocupada (para outros elementos do HUD).
   // mouse: posição do cursor no canvas (ou null) · attributes: Dano e Poder do
   // personagem · damageMultiplier: bônus do Bradley (para os tooltips).
-  render(ctx, { width, height, slots, player, weaponName, mouse = null, damageMultiplier = 1, attributes = null, time = performance.now() / 1000 }) {
+  render(ctx, { width, height, slots, player, weaponName, weaponId = null, mouse = null, damageMultiplier = 1, attributes = null, time = performance.now() / 1000 }) {
     const now = time;
     const deltaTime = this.#last ? Math.min(0.1, now - this.#last) : 0;
     this.#last = now;
@@ -406,7 +425,7 @@ export class AbilityHud {
     // Cursor sobre o nome da arma: tooltip da arma.
     const weaponHover = !hovered && !compact && mouse && weaponName
       && mouse.x >= left && mouse.x <= left + vitalsWidth && mouse.y >= bottom - 30 - 36 && mouse.y <= bottom - 30 - 16;
-    const scaling = { damageMultiplier, attributes };
+    const scaling = { damageMultiplier, attributes, weaponId };
     // Atributos do personagem no canto inferior esquerdo (quando cabe).
     let attributeTip = null;
     if (!compact && attributes && left >= ATTRIBUTE_PANEL.width + 40) {

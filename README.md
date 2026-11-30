@@ -188,8 +188,8 @@ Se o servidor de salas estiver fora do ar, a tela abre a **conexão sem servidor
 
 - Todos os operadores ficam liberados no multijogador. A escolha não altera o perfil, e partidas online não registram progresso, então os desbloqueios do modo solo só acontecem jogando solo.
 - Os inimigos perseguem o operador mais próximo.
-- **Nível individual:** cada jogador tem a própria experiência e o próprio nível (a bolinha vai para quem a recolhe). Cada nível dá +10 de vida máxima e uma escolha de aprimoramento só para quem subiu. Todo aprimoramento vem de subir de nível (a carta sempre mostra o nível alcançado): o Núcleo Estelar dá experiência a quem recolheu e o chefe derrotado completa a barra de todos.
-- **Tempo para escolher:** as cartas aparecem com um relógio de **20 s**; se o tempo acabar, uma das três é escolhida ao acaso. No co-op a partida não para: quem está escolhendo fica parado, sem atirar, protegido por uma bolha (não leva dano), e os outros veem "ESCOLHENDO" em cima dele, na lista do canto e no placar. No solo o jogo continua parando enquanto você escolhe (o relógio também vale, e para no menu de pausa).
+- **Nível individual:** cada jogador tem a própria experiência e o próprio nível (a bolinha vai para quem a recolhe). Cada nível dá +10 de vida máxima e uma escolha de aprimoramento só para quem subiu. Todo aprimoramento vem de subir de nível (a carta sempre mostra o nível alcançado): o Núcleo Estelar dá experiência a quem recolheu. O chefe derrotado não dá nível: abre a escolha de arma de cada um (veja Armas).
+- **Tempo para escolher:** as cartas aparecem com um relógio de **20 s**; se o tempo acabar, uma das cartas é escolhida ao acaso. No co-op a partida não para: quem está escolhendo fica parado, sem atirar, protegido por uma bolha (não leva dano), e os outros veem "ESCOLHENDO" em cima dele, na lista do canto e no placar. No solo o jogo continua parando enquanto você escolhe (o relógio também vale, e para no menu de pausa).
 - Cada jogador tem uma vaga (J1 é o anfitrião, J2 a J5 os convidados) e uma cor: etiqueta com vaga e nível em cima do operador, a mesma cor na lista do canto esquerdo, no minimapa, na seta da borda e no placar. Você aparece sempre em ciano.
 - Quem é abatido acompanha um aliado e volta ao lado de alguém de pé no início da wave seguinte.
 - A partida termina quando todos os operadores caem; qualquer um pode recomeçar sem recarregar a página.
@@ -339,8 +339,8 @@ Os controles apertam "teclas virtuais" na mesma entrada do teclado, então funci
 
 A cada nível a partida pausa e aparecem **3 cartas de aprimoramento** para escolher (clique, toque ou teclas **1**, **2** e **3**). A ideia vem dos aumentos do modo Arena e de jogos de sobrevivência por ondas (`src/core/Augments.js`, `src/ui/AugmentPicker.js`).
 
-- **Raridades:** Prata, Ouro, Prismático, **Estelar** (a mais forte, com céu estrelado na carta) e a carta especial de **Evolução da Arma**. Cartas raras são raras de verdade: Ouro começa em 12% (até 30%), Prismático em 1% (até 9%) e Estelar só aparece depois do nível 10 (até 2,5%). Garantidas: uma Prismática a cada 10 níveis e na escolha do nível ganho com cada chefe derrotado, e uma Estelar a cada 20 níveis. Se a raridade sorteada já acabou, a carta desce para a próxima (Estelar → Prismático → Ouro → Prata).
-- **Rerrolar:** troca as 3 cartas (tecla **R**). Começa com 3 rerrolagens; cada chefe derrotado e o Trevo Quântico dão mais (até 5).
+- **Raridades:** Prata, Ouro, Prismático, **Estelar** (a mais forte, com céu estrelado na carta) e a carta especial de **Evolução da Arma**. Cartas raras são raras de verdade: Ouro começa em 12% (até 30%), Prismático em 1% (até 9%) e Estelar só aparece depois do nível 10 (até 2,5%). Garantidas: uma Prismática a cada 10 níveis e uma Estelar a cada 20 níveis. Se a raridade sorteada já acabou, a carta desce para a próxima (Estelar → Prismático → Ouro → Prata).
+- **Rerrolar:** troca as cartas (tecla **R**). Começa com 3 rerrolagens; o Trevo Quântico dá mais (até 5).
 - **Vida por nível:** cada nível dá **+10 de vida máxima**, que já chega cheia (10 no nível 1, 100 no nível 10). No co-op o nível é de cada jogador.
 - **Tempo para escolher:** 20 s, com uma barra que esvazia e fica vermelha nos últimos 5 s; depois disso uma das cartas é escolhida ao acaso.
 - **Aprimoramentos de vida:**
@@ -432,9 +432,9 @@ Cartas de pet dão um companheiro que luta ao seu lado (`src/core/Pets.js`). Esc
 
 ### Evolução da arma
 
-A carta **Evolução da Arma** melhora a arma do seu operador em até **10 níveis** (aparece com frequência e é garantida se passar duas escolhas sem aparecer). Cada operador ganha bônus diferentes, e nos níveis 5 e 10 a arma evolui: muda o nome, o visual dos disparos e o jeito de atirar (`src/core/WeaponEvolution.js`).
+A carta **Evolução da Arma** melhora a arma em uso em até **10 níveis** (aparece com frequência e é garantida se passar duas escolhas sem aparecer). Cada arma ganha bônus diferentes, e nos níveis 5 e 10 ela evolui: muda o nome, o visual dos disparos e o jeito de atirar (`src/core/WeaponEvolution.js`). O nível pertence ao operador, não à arma: trocar de arma depois de um chefe mantém o nível.
 
-| Operador | Nível 5 | Nível 10 | Outros níveis |
+| Arma inicial | Nível 5 | Nível 10 | Outros níveis |
 | --- | --- | --- | --- |
 | Fuzil de Pulso | **Fuzil de Pulso Duplo**: 2 projéteis em leque | **Canhão Estelar**: 3 projéteis e uma estrela que explode a cada 4 disparos | dano, cadência, projéteis maiores e perfurantes, alcance, ricochete |
 | Canhão de Choque | **Canhão Sísmico**: cone de 90° | **Martelo Tectônico**: também solta uma onda ao redor | dano, alcance, cadência, empurrão com atordoamento, lentidão |
@@ -442,7 +442,26 @@ A carta **Evolução da Arma** melhora a arma do seu operador em até **10 níve
 | Emissor de Arco | **Arco Bifurcado**: começa em 2 alvos | **Tempestade de Arco**: começa em 3 alvos e salta sem perder dano | dano, saltos, cadência, menos perda por salto, inimigos eletrizados |
 | Lança-Nanitos | **Lança-Nanitos Duplo**: 2 dardos lado a lado | **Enxame Restaurador**: 3 dardos em leque e a cura por acerto dobra | dano, cadência, +50% de cura por acerto, perfuração, alcance, ricochete |
 
-No co-op cada operador escolhe os próprios aprimoramentos quando sobe de nível, sem parar a partida dos outros (veja Multijogador online). Na partida salva, os aprimoramentos (inclusive pets e evolução) voltam junto.
+No co-op cada operador escolhe os próprios aprimoramentos quando sobe de nível, sem parar a partida dos outros (veja Multijogador online). Na partida salva, os aprimoramentos (inclusive pets, evolução e a arma escolhida) voltam junto.
+
+### Armas novas (escolha depois de um chefe)
+
+Cada chefe derrotado abre, para cada jogador, uma escolha de **5 cartas** (`src/data/weapons.js`): a primeira evolui a arma atual (+1 nível) e as outras 4 são armas novas sorteadas. Trocar de arma mantém o nível de evolução (com a arma no nível 10, a carta de evolução vira mais uma arma). A escolha usa o mesmo relógio de 20 s e a mesma rerrolagem das cartas de nível, e o chefe não dá nível extra. As armas seguem o Dano do operador (X% do Dano) e todos os aprimoramentos de arma (cadência, alcance, crítico, Disparo Múltiplo…). Granada de Gravidade + armas e habilidades de área é o combo pensado para juntar e limpar hordas.
+
+| Arma | Grupo | Como funciona | Nível 5 | Nível 10 |
+| --- | --- | --- | --- | --- |
+| Granada de Gravidade | Área e controle | Granada abre um poço de 1,6 s que puxa os inimigos para o centro e fere 4,5% do Dano a cada 0,4 s | **Granada de Singularidade**: 2 granadas | **Colapso Estelar**: o poço implode no fim com o triplo do dano |
+| Campo de Pulso | Área e controle | Aura em volta do operador: 4,5% do Dano a cada 0,6 s em quem estiver dentro | **Campo de Repulsão**: raio maior e empurra | **Coroa de Plasma**: deixa os inimigos queimando |
+| Chuva Orbital | Área e controle | Marca 3 áreas nos inimigos e um bombardeio cai em cada uma 0,8 s depois (18% do Dano) | **Bombardeio Orbital**: +2 marcas | **Tempestade Orbital**: +3 marcas e atordoa |
+| Onda de Choque | Área e controle | Pulso circular (13% do Dano) que empurra os inimigos para longe | **Onda Sísmica**: atordoa 0,4 s | **Ruptura**: 2 ondas seguidas |
+| Laser Contínuo | Linha e energia | Feixe ligado no alvo (ou no cursor, na mira manual): 12% do Dano por segundo | **Laser Duplo**: 2º feixe em outro inimigo | **Feixe Solar**: 3 feixes que queimam (no nível 8 já atravessa todos na linha) |
+| Arco Elétrico | Linha e energia | Raio rápido (8% do Dano a cada 0,8 s) que salta 5 vezes, perdendo força a cada salto | **Arco Voltaico**: atordoa a cada acerto | **Tempestade Voltaica**: começa em 2 alvos e eletriza |
+| Lâmina de Plasma | Linha e energia | Golpe em arco de 120° na frente, de perto (14% do Dano a cada 0,7 s) | **Lâminas Gêmeas**: golpeia na frente e atrás | **Ceifador de Plasma**: giro de 360° |
+| Torreta Portátil | Deployáveis e utilitárias | A cada 5 s monta uma torreta (até 2) que atira sozinha por 9 s: 5% do Dano a cada 0,7 s | **Torretas em Par**: até 3 torretas | **Bateria Automática**: cada torreta atira em 2 alvos |
+| Mina de Proximidade | Deployáveis e utilitárias | Solta minas enquanto você anda (até 8); explodem quando um inimigo chega perto (24% do Dano) | **Minas de Fragmentação**: estilhaços ferem mais longe | **Campo Minado**: atordoa e até 16 minas |
+| Drone de Reparo | Deployáveis e utilitárias | Drone que cura 4% da vida de quem estiver mais ferido por perto a cada 2,5 s. Não ataca | **Drone Restaurador**: cada reparo dá 3 de escudo (até 15) | **Enxame de Reparo**: cura todos por perto de uma vez |
+
+A Lança-Nanitos só cura com ela mesma: se a Égide trocar de arma, a cura por acerto vai embora (o Drone de Reparo é a alternativa de cura). No co-op o convidado vê poços, marcas, torretas, minas, feixes e o drone dos outros, e a troca de arma vale para os sons (um timbre por arma).
 
 ## Configurações
 
