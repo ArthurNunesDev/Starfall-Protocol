@@ -74,6 +74,8 @@ export class Game {
   #pendingCamera = null;
   #pendingExperience = null;
   #characterId = "operator-01";
+  // Variação escolhida em cada tecla (Q Z X C V) para o operador do anfitrião.
+  #loadout = null;
   #onGameOver;
   #profile;
   #weapons;
@@ -167,14 +169,16 @@ export class Game {
     this.#pendingAugments = savedSession.augments ?? null;
     this.#pendingScore = savedSession.score ?? null;
     this.#characterId = savedSession.characterId || "operator-01";
+    this.#loadout = savedSession.loadout ?? null;
     this.#configureCharacter(this.#characterId);
     this.#pendingCamera = savedSession.camera;
     return true;
   }
 
-  start(characterId = this.#characterId, mapId = this.#map.id, mapSizeId = this.#mapSize.id) {
+  start(characterId = this.#characterId, mapId = this.#map.id, mapSizeId = this.#mapSize.id, loadout = undefined) {
     if (this.#running) return;
     if (typeof characterId === "string" && characterId.trim()) this.#characterId = characterId;
+    if (loadout !== undefined) this.#loadout = loadout;
     this.#map = resolveMap(mapId);
     this.#mapSize = resolveMapSize(mapSizeId);
     this.#world = createWorld(this.#mapSize);
@@ -231,11 +235,11 @@ export class Game {
 
   // Inicia uma partida como anfitrião. guests: [{ index (1 a 4), characterId }].
   // network: { sendState(index, snapshot), onGameOver(summary) }.
-  startHost({ characterId, mapId, mapSizeId, guests = [], network }) {
+  startHost({ characterId, mapId, mapSizeId, loadout = null, guests = [], network }) {
     this.endSession();
     this.#network = network;
-    this.#remotes = guests.map((guest) => this.#createRemoteSlot(guest.index, guest.characterId));
-    this.start(characterId, mapId, mapSizeId);
+    this.#remotes = guests.map((guest) => this.#createRemoteSlot(guest.index, guest.characterId, guest.loadout));
+    this.start(characterId, mapId, mapSizeId, loadout);
   }
 
   #remoteAt(index) { return this.#remotes.find((remote) => remote.index === index) ?? null; }
@@ -494,7 +498,7 @@ export class Game {
     this.#camera.shake(request.strength, request.duration);
   }
 
-  #createRemoteSlot(index, characterId) {
+  #createRemoteSlot(index, characterId, loadout = null) {
     const operator = OPERATORS.find((entry) => entry.id === characterId) ?? OPERATORS[0];
     const owner = ownerOf(index);
     const slot = {
@@ -504,7 +508,7 @@ export class Game {
       characterId: operator.id,
       player: new Player(0, 0, this.#spriteAssets, operator),
       input: new RemoteInput(),
-      abilities: operator.id === "operator-01" ? new AbilitySystem({ owner }) : new SpecialistAbilitySystem(operator.id, { owner }),
+      abilities: operator.id === "operator-01" ? new AbilitySystem({ owner, loadout }) : new SpecialistAbilitySystem(operator.id, { owner }),
       augments: new AugmentLoadout(owner, operator.id),
       progress: new Progress(),
       weapons: null,
@@ -870,7 +874,7 @@ export class Game {
     this.#ultimateWasReady = null;
     const onEnemyDefeated = (enemy) => this.#progressProfile?.recordEnemyDefeat(enemy);
     this.#abilities = operator.id === "operator-01"
-      ? new AbilitySystem({ onEnemyDefeated })
+      ? new AbilitySystem({ onEnemyDefeated, loadout: this.#loadout })
       : new SpecialistAbilitySystem(operator.id, { onEnemyDefeated });
     this.#weapons = new WeaponSystem({
       operatorId: operator.id,
@@ -885,6 +889,7 @@ export class Game {
     this.#session.save({
       elapsedTime: this.#elapsedTime,
       characterId: this.#characterId,
+      loadout: this.#abilities.loadout ?? null,
       mapId: this.#map.id,
       mapSizeId: this.#mapSize.id,
       experience: this.#enemies?.experienceSnapshot ?? null,

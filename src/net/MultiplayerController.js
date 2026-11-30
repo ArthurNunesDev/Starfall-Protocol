@@ -1,12 +1,13 @@
 import { pauseMenu } from "../ui/PauseMenu.js";
 import { MULTIPLAYER_ROSTER, findRosterEntry } from "../data/roster.js";
-import { openOperatorDialog } from "../ui/OperatorSheet.js";
+import { openOperatorDialog, renderLoadoutPicker } from "../ui/OperatorSheet.js";
+import { decodeLoadout, encodeLoadout } from "../data/loadouts.js";
 import { MAPS, MAP_SIZES, resolveMap, resolveMapSize } from "../data/maps.js";
 import { PeerLink } from "./PeerLink.js";
 import { createRoomCode, normalizeRoomCode, RoomSignal, ROOM_CODE_LENGTH } from "./RoomSignal.js";
 import { MAX_GUESTS, MAX_PLAYERS, playerName } from "../data/squad.js";
 
-const PROTOCOL_VERSION = 3;
+const PROTOCOL_VERSION = 4;
 const TOAST_DURATION = 4500;
 const ROOM_SEARCH_TIMEOUT = 12000;
 const CONNECT_TIMEOUT = 20000;
@@ -60,6 +61,7 @@ export class MultiplayerController {
     this.#elements = {
       slots: query("#mp-slots"),
       roster: query("#mp-roster"),
+      loadout: query("#mp-loadout"),
       maps: query("#mp-maps"),
       sizes: query("#mp-sizes"),
       waiting: query("#mp-waiting"),
@@ -367,6 +369,8 @@ export class MultiplayerController {
         this.#setStatus(`${peer.index !== null ? playerName(peer.index) : "Um jogador"} está usando outra versão do jogo. Peça para ele recarregar a página.`, true);
       }
       peer.pick = findRosterEntry(message.op) ? message.op : null;
+      // Habilidades escolhidas pelo convidado (código de cinco dígitos).
+      peer.loadout = peer.pick ? decodeLoadout(peer.pick, message.lo) : null;
       this.#sendLobby();
       this.#renderRoom();
       return;
@@ -430,7 +434,8 @@ export class MultiplayerController {
       characterId: this.#myPick,
       mapId: this.#mapId,
       mapSizeId: this.#sizeId,
-      guests: [...this.#peers.values()].map((peer) => ({ index: peer.index, characterId: peer.pick })),
+      loadout: this.#profile?.loadoutFor(this.#myPick) ?? null,
+      guests: [...this.#peers.values()].map((peer) => ({ index: peer.index, characterId: peer.pick, loadout: peer.loadout ?? null })),
       network: {
         sendState: (index, snapshot) => this.#peers.get(index)?.link.sendState(snapshot),
         onGameOver: (summary) => {
@@ -546,7 +551,7 @@ export class MultiplayerController {
     this.#closeSignal();
     this.#showStep("ready");
     this.#setStatus("Conexão estabelecida.");
-    link.send({ t: "hello", v: PROTOCOL_VERSION, op: this.#myPick });
+    link.send({ t: "hello", v: PROTOCOL_VERSION, op: this.#myPick, lo: this.#myLoadoutCode });
     this.#renderRoom();
   }
 
@@ -653,6 +658,7 @@ export class MultiplayerController {
     this.#you = null;
     this.#lobby = [];
     this.#myPick = null;
+    this.#renderLoadout();
     this.#fullPublished = false;
     this.#restoreDeathText();
     this.#reset({ keepStatus, keepInputs });
@@ -767,10 +773,35 @@ export class MultiplayerController {
 
   #pick(id) {
     if (!findRosterEntry(id)) return;
+    const changed = this.#myPick !== id;
     this.#myPick = id;
-    if (this.#role === "guest" && this.#connected) this.#link.send({ t: "op", op: id });
-    else if (this.#role === "host") this.#sendLobby();
+    this.#sendPick();
+    if (this.#role === "host") this.#sendLobby();
+    if (changed) this.#renderLoadout();
     this.#renderRoom();
+  }
+
+  // Código das habilidades escolhidas para o operador atual (salvas no perfil).
+  get #myLoadoutCode() {
+    return this.#myPick ? encodeLoadout(this.#myPick, this.#profile?.loadoutFor(this.#myPick)) : "";
+  }
+
+  #sendPick() {
+    if (this.#role === "guest" && this.#connected) this.#link.send({ t: "op", op: this.#myPick, lo: this.#myLoadoutCode });
+  }
+
+  // Escolha das variações (Q Z X C V) do operador escolhido, abaixo da lista.
+  #renderLoadout() {
+    const host = this.#elements.loadout;
+    if (!host) return;
+    const entry = this.#myPick ? findRosterEntry(this.#myPick) : null;
+    host.hidden = !entry;
+    if (!entry) { host.replaceChildren(); return; }
+    const operator = entry.operator;
+    host.replaceChildren(renderLoadoutPicker(operator, this.#profile?.loadoutFor(operator.id), (loadout) => {
+      this.#profile?.setLoadout(operator.id, loadout);
+      this.#sendPick();
+    }));
   }
 
   #chooseZone(mapId, sizeId) {

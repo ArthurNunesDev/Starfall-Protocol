@@ -52,6 +52,7 @@ export class GameSession {
         status: "running",
         elapsedTime: session.elapsedTime,
         characterId: session.characterId || "operator-01",
+        loadout: session.loadout && typeof session.loadout === "object" ? session.loadout : null,
         mapId: session.mapId || "containment",
         mapSizeId: session.mapSizeId || "medium",
         experience: session.experience && typeof session.experience === "object" ? session.experience : null,

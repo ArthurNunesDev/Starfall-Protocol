@@ -200,3 +200,7 @@
 }
 @media (prefers-reduced-motion: reduce) { .mp-card .mp-card__sprite { animation: none !important; } }
 body.reduce-motion .mp-card .mp-card__sprite { animation: none !important; }
+
+/* Habilidades do operador escolhido (loadout), logo abaixo da lista. */
+.mp-loadout { margin-top: 14px; padding: 4px 16px 14px; background: rgba(7, 12, 26, .55); box-shadow: 0 -2px rgba(232, 247, 255, .06), 0 2px rgba(232, 247, 255, .06); }
+.mp-loadout[hidden] { display: none; }

@@ -1,6 +1,6 @@
 import { toWire } from "../net/wire.js";
 import { additive, beam, bolt, brackets, easeIn, easeOut, glow, hexPath, rgba, ring, rng, seedFrom, sparks, TAU } from "./fx.js";
-import { abilityWaveScale, shakeRequest } from "./abilityScale.js";
+import { shakeRequest } from "./abilityScale.js";
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const segmentDistance = (point, start, end) => {
@@ -24,10 +24,10 @@ const SHIELD_PER_WAVE = Object.freeze({ "operator-02": 40, "operator-03": 15, "o
 const AEGIS = Object.freeze({
   rgb: "163,240,92", light: "230,255,205", color: "#a3f05c",
   leap: 200, leapAllyRadius: 140, leapShield: 15,
-  restoreRadius: 230, restoreHeal: 0.25, restoreDamage: 6, restorePush: 80,
-  stasisRange: 360, stasisRadius: 130, stasisDuration: 5, stasisDamage: 3, stasisSlow: 0.6, stasisRegen: 0.03,
+  restoreRadius: 230, restoreHeal: 0.25, restorePush: 80,
+  stasisRange: 360, stasisRadius: 130, stasisDuration: 5, stasisSlow: 0.6, stasisRegen: 0.03,
   adrenalRadius: 260, adrenalDuration: 6, adrenalShield: 10,
-  phoenixRadius: 260, phoenixDamage: 25, phoenixPush: 120, reviveHealth: 0.5, reviveProtection: 2,
+  phoenixRadius: 260, phoenixPush: 120, reviveHealth: 0.5, reviveProtection: 2,
   needleHeal: 0.015, needleRange: 260, triage: 0.35, triageBonus: 1.5, idleDelay: 4, idleRegen: 0.015,
 });
 
@@ -73,7 +73,8 @@ export class SpecialistAbilitySystem {
   owner;
   // Tremor de tela da última habilidade forte (o Game/GuestGame aplica na câmera).
   shake = { seq: 0, strength: 0, duration: 0 };
-  #waveScale = 1;
+  // Dano do personagem (estilo LoL): as habilidades somam "base + X% do Dano".
+  attackDamage = 10;
   // Esquadrão (anfitrião): [{ player, augments }] de todos, você incluído. A Égide
   // cura, protege e acelera os aliados por aqui.
   squad = null;
@@ -90,7 +91,6 @@ export class SpecialistAbilitySystem {
   update(input, player, enemyManager, deltaTime, world, mouseWorldPosition = null) {
     const dt = clamp(deltaTime, 0, 0.1);
     const wave = enemyManager?.wave ?? 1;
-    this.#waveScale = abilityWaveScale(wave);
     for (const key of Object.keys(this.#cooldowns)) this.#cooldowns[key] = Math.max(0, this.#cooldowns[key] - dt * this.cooldownRate);
     for (const key of Object.keys(this.#timers)) this.#timers[key] = Math.max(0, this.#timers[key] - dt);
     if (this.#operatorId === "operator-03" && this.#spectreCharges < 2) {
@@ -106,7 +106,7 @@ export class SpecialistAbilitySystem {
       if (item.type === "decoy" && item.explodes && item.age >= item.duration) {
         item.explodes = false;
         for (const enemy of enemyManager?.targets ?? []) {
-          if (distance(enemy, item) <= 90 + enemy.radius && sees(enemyManager, item, enemy)) this.#damage(enemy, 8, enemyManager);
+          if (distance(enemy, item) <= 90 + enemy.radius && sees(enemyManager, item, enemy)) this.#damage(enemy, this.#ad(3, 0.5), enemyManager);
         }
         this.#effects.push({ type: "reservoir-blast", x: item.x, y: item.y, radius: 90, age: 0, duration: 0.45, rgb: "167,139,250", light: "225,215,255" });
       }
@@ -173,7 +173,7 @@ export class SpecialistAbilitySystem {
       let hits = 0;
       for (const enemy of enemyManager?.targets ?? []) {
         if (segmentDistance(enemy, start, end) <= enemy.radius + 24 && hits < 5) {
-          this.#damage(enemy, 8, enemyManager);
+          this.#damage(enemy, this.#ad(3, 0.5), enemyManager);
           enemy.applyStun?.(0.6);
           player.addShield(10);
           hits += 1;
@@ -206,7 +206,7 @@ export class SpecialistAbilitySystem {
       this.#effects.push({ type: "blink", x: player.x, y: player.y, age: 0, duration: 0.4, color: "#65ead8" });
       // Chegada: choque nos inimigos colados.
       for (const enemy of enemyManager?.targets ?? []) {
-        if (distance(enemy, player) <= 80 + enemy.radius) { this.#damage(enemy, 4, enemyManager); enemy.applyStun?.(0.5); }
+        if (distance(enemy, player) <= 80 + enemy.radius) { this.#damage(enemy, this.#ad(2, 0.2), enemyManager); enemy.applyStun?.(0.5); }
       }
       this.#effects.push({ type: "emp", x: player.x, y: player.y, radius: 80, age: 0, duration: 0.35, color: "#65ead8" });
       this.#requestShake(2, 0.12);
@@ -253,7 +253,7 @@ export class SpecialistAbilitySystem {
         if (distance(enemy, center) <= radius + enemy.radius && sees(enemyManager, center, enemy)) {
           enemy.applyStun?.(2);
           if (enemy.type === "spitter") enemy.disableRanged?.(4);
-          this.#damage(enemy, 6, enemyManager);
+          this.#damage(enemy, this.#ad(2, 0.4), enemyManager);
         }
       }
       this.#requestShake(4, 0.22);
@@ -338,7 +338,7 @@ export class SpecialistAbilitySystem {
     this.#effects.push({ type: "reservoir-blast", x: player.x, y: player.y, radius, age: 0, duration: 0.6, color: "#ffb14d" });
     // Mesmo sem nada guardado a onda machuca; cada ponto guardado vale 1,5 de dano.
     for (const enemy of enemyManager?.targets ?? []) {
-      if (distance(enemy, player) <= radius + enemy.radius && sees(enemyManager, player, enemy)) this.#damage(enemy, 20 + stored * 1.5, enemyManager);
+      if (distance(enemy, player) <= radius + enemy.radius && sees(enemyManager, player, enemy)) this.#damage(enemy, this.#ad(8, 1.2) + stored * 1.5, enemyManager);
     }
     this.#requestShake(6 + stored * 0.05, 0.4);
     this.#reservoirDamage = 0;
@@ -353,7 +353,7 @@ export class SpecialistAbilitySystem {
     const snapshot = path[0];
     for (const enemy of enemyManager?.targets ?? []) {
       const hit = path.some((point, index) => index > 0 && segmentDistance(enemy, path[index - 1], point) <= enemy.radius + 12);
-      if (hit) this.#damage(enemy, 12, enemyManager);
+      if (hit) this.#damage(enemy, this.#ad(5, 0.7), enemyManager);
     }
     this.#requestShake(6, 0.35);
     player.x = clamp(snapshot.x, player.radius, world.width - player.radius);
@@ -385,7 +385,7 @@ export class SpecialistAbilitySystem {
       }
     } else if (this.#gravityDetonationPending) {
       for (const enemy of enemyManager?.targets ?? []) {
-        if (distance(enemy, player) < 220 && sees(enemyManager, player, enemy)) this.#damage(enemy, 12, enemyManager);
+        if (distance(enemy, player) < 220 && sees(enemyManager, player, enemy)) this.#damage(enemy, this.#ad(5, 0.7), enemyManager);
       }
       this.#effects.push({ type: "reservoir-blast", x: player.x, y: player.y, radius: 220, age: 0, duration: 0.45, color: "#ffb14d" });
       this.#gravityDetonationPending = false;
@@ -398,7 +398,7 @@ export class SpecialistAbilitySystem {
       const cos = Math.cos(wall.angle); const sin = Math.sin(wall.angle);
       for (const enemy of enemyManager?.targets ?? []) {
         const dx = enemy.x - wall.x; const dy = enemy.y - wall.y;
-        if (Math.abs(dx * cos + dy * sin) <= wall.width / 2 && Math.abs(-dx * sin + dy * cos) <= enemy.radius + 12) this.#damage(enemy, 4 * dt, enemyManager);
+        if (Math.abs(dx * cos + dy * sin) <= wall.width / 2 && Math.abs(-dx * sin + dy * cos) <= enemy.radius + 12) this.#damage(enemy, this.#ad(2, 0.2) * dt, enemyManager);
       }
     }
     // Ancoragem: uma onda de choque por segundo em volta.
@@ -407,7 +407,7 @@ export class SpecialistAbilitySystem {
       if (this.#anchorPulse <= 0) {
         this.#anchorPulse = 1;
         for (const enemy of enemyManager?.targets ?? []) {
-          if (distance(enemy, player) <= 110 + enemy.radius && sees(enemyManager, player, enemy)) this.#damage(enemy, 3, enemyManager);
+          if (distance(enemy, player) <= 110 + enemy.radius && sees(enemyManager, player, enemy)) this.#damage(enemy, this.#ad(1, 0.2), enemyManager);
         }
         this.#effects.push({ type: "repulsion", x: player.x, y: player.y, radius: 110, age: 0, duration: 0.35, color: "#ffb14d" });
       }
@@ -452,7 +452,7 @@ export class SpecialistAbilitySystem {
       }
       if (target) {
         this.#effects.push({ type: "turret-shot", x: turret.x, y: turret.y, targetX: target.x, targetY: target.y, age: 0, duration: 0.15, color: "#65ead8" });
-        this.#damage(target, 2, enemyManager);
+        this.#damage(target, this.#ad(1, 0.1), enemyManager);
       }
     }
     if (this.#timers.network > 0 && turrets.length > 1) {
@@ -463,7 +463,7 @@ export class SpecialistAbilitySystem {
         if (!sees(enemyManager, a, b)) continue;
         segments.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
         for (const enemy of enemyManager?.targets ?? []) {
-          if (segmentDistance(enemy, a, b) < enemy.radius + 8) this.#damage(enemy, dt * 10, enemyManager);
+          if (segmentDistance(enemy, a, b) < enemy.radius + 8) this.#damage(enemy, this.#ad(4, 0.6) * dt, enemyManager);
         }
       }
       if (segments.length) this.#effects.push({ type: "network-arc", segments, age: 0, duration: 0.12, color: "#65ead8" });
@@ -525,7 +525,7 @@ export class SpecialistAbilitySystem {
     for (const enemy of enemyManager?.targets ?? []) {
       const d = distance(enemy, player);
       if (d > AEGIS.restoreRadius + enemy.radius || !sees(enemyManager, player, enemy)) continue;
-      this.#damage(enemy, AEGIS.restoreDamage, enemyManager);
+      this.#damage(enemy, this.#ad(2, 0.4), enemyManager);
       if (d > 0.001 && enemy.type !== "boss") {
         enemy.x += (enemy.x - player.x) / d * AEGIS.restorePush;
         enemy.y += (enemy.y - player.y) / d * AEGIS.restorePush;
@@ -587,7 +587,7 @@ export class SpecialistAbilitySystem {
     for (const enemy of enemyManager?.targets ?? []) {
       const d = distance(enemy, player);
       if (d > AEGIS.phoenixRadius + enemy.radius || !sees(enemyManager, player, enemy)) continue;
-      this.#damage(enemy, AEGIS.phoenixDamage, enemyManager);
+      this.#damage(enemy, this.#ad(10, 1.5), enemyManager);
       if (d > 0.001 && enemy.type !== "boss") {
         enemy.x += (enemy.x - player.x) / d * AEGIS.phoenixPush;
         enemy.y += (enemy.y - player.y) / d * AEGIS.phoenixPush;
@@ -613,7 +613,7 @@ export class SpecialistAbilitySystem {
       for (const enemy of enemyManager?.targets ?? []) {
         if (distance(enemy, field) > field.radius + enemy.radius) continue;
         enemy.applyChill?.(AEGIS.stasisSlow, 0.3);
-        this.#damage(enemy, AEGIS.stasisDamage * dt, enemyManager);
+        this.#damage(enemy, this.#ad(1, 0.2) * dt, enemyManager);
       }
       for (const member of this.#squadMembers(player)) {
         const target = member.player;
@@ -662,10 +662,13 @@ export class SpecialistAbilitySystem {
     return null;
   }
 
+  // Dano no estilo LoL: base + ratio × Dano do personagem.
+  #ad(base, ratio) { return base + ratio * this.attackDamage; }
+
   #damage(enemy, amount, enemyManager) {
     if (!enemy || enemy.dead || enemy.removed || enemy.isAlly || !(amount > 0)) return false;
     const alive = !enemy.dead;
-    enemy.takeDamage(amount * this.damageMultiplier * this.#waveScale, { owner: this.owner });
+    enemy.takeDamage(amount * this.damageMultiplier, { owner: this.owner });
     if (alive && enemy.dead) this.onEnemyDefeated(enemy, enemyManager);
     return true;
   }
@@ -1382,6 +1385,7 @@ export class SpecialistAbilitySystem {
       effects: this.#effects,
       sk: [this.shake.seq, this.shake.strength, this.shake.duration],
       dm: this.damageMultiplier,
+      ad: this.attackDamage,
     });
   }
 
@@ -1397,6 +1401,7 @@ export class SpecialistAbilitySystem {
     this.#structures = Array.isArray(state.structures) ? state.structures : [];
     this.#effects = Array.isArray(state.effects) ? state.effects : [];
     if (Number.isFinite(state.dm)) this.damageMultiplier = state.dm;
+    if (Number.isFinite(state.ad)) this.attackDamage = state.ad;
     if (Array.isArray(state.sk)) this.shake = { seq: Number(state.sk[0]) || 0, strength: Number(state.sk[1]) || 0, duration: Number(state.sk[2]) || 0 };
   }
 

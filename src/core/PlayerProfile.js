@@ -1,6 +1,18 @@
+import { decodeLoadout, encodeLoadout } from "../data/loadouts.js";
+
 const STORAGE_KEY = "starfall-protocol:player-profile";
 const PROFILE_VERSION = 1;
 const STARTER_CHARACTER = "operator-01";
+
+// Loadouts salvos por operador, em código de cinco dígitos ("01020").
+function normalizeLoadouts(value) {
+  const result = {};
+  if (!value || typeof value !== "object") return result;
+  for (const [operatorId, code] of Object.entries(value)) {
+    if (/^[a-z0-9-]{1,48}$/i.test(operatorId) && typeof code === "string" && /^[0-9]{5}$/.test(code)) result[operatorId] = code;
+  }
+  return result;
+}
 
 function normalizeEntries(entries) {
   if (!Array.isArray(entries)) return [];
@@ -31,6 +43,7 @@ function normalizeProfile(value) {
     selectedCharacter,
     unlockedWeapons: normalizeEntries(value?.unlockedWeapons),
     defeatedEnemies: normalizeEntries(value?.defeatedEnemies),
+    loadouts: normalizeLoadouts(value?.loadouts),
   };
 }
 
@@ -59,6 +72,17 @@ export class PlayerProfile {
     const profile = this.getProfile();
     if (!profile.unlockedCharacters.includes(characterId)) return false;
     profile.selectedCharacter = characterId;
+    return this.#save(profile);
+  }
+
+  // Variação escolhida em cada tecla do operador (padrão: a primeira de cada).
+  loadoutFor(operatorId) {
+    return decodeLoadout(operatorId, this.getProfile().loadouts[operatorId] ?? "");
+  }
+
+  setLoadout(operatorId, loadout) {
+    const profile = this.getProfile();
+    profile.loadouts[operatorId] = encodeLoadout(operatorId, loadout);
     return this.#save(profile);
   }
 

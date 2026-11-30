@@ -11,7 +11,6 @@ import { WORLD } from "./World.js";
 import { createMapStructures, renderMapStructures } from "./MapStructures.js";
 import { getScenery, loadSceneries } from "../maps/scenery.js";
 import { vehicleDamageScale } from "./Vehicle.js";
-import { abilityWaveScale } from "./abilityScale.js";
 import { SELF_COLOR } from "../data/squad.js";
 
 export class Renderer {
@@ -134,8 +133,9 @@ export class Renderer {
       abilities: driving ? driving.hudFor(augments?.canRepairMachines === true) : abilities?.hudState ?? null,
       operatorId: driving ? "bradley" : player?.operatorId,
       vitals: driving ? { health: driving.hp, maxHealth: driving.maxHp, totalShield: 0, vitalsLabel: "Blindagem", vitalsColor: "#d4bb86" } : player,
-      // Dano real das habilidades: cresce com a wave e com os aprimoramentos.
-      abilityDamage: driving ? vehicleDamageScale(wave) * (augments?.vehicleDamageMultiplier ?? 1) : (abilities?.damageMultiplier ?? 1) * abilityWaveScale(wave) });
+      // Bradley: dano cresce com a wave e os bônus. Operador: Dano e Poder dos atributos.
+      abilityDamage: driving ? vehicleDamageScale(wave) * (augments?.vehicleDamageMultiplier ?? 1) : 1,
+      attributes: driving ? null : player?.attributes ?? null });
     // Botão de toque do Bradley: perto dele com o aprimoramento, ou dirigindo.
     touchHud.vehicle = !vehicle || player?.health <= 0 ? null : player.inVehicle ? "exit"
       : canDrive && !vehicle.driver && !vehicle.destroyed && vehicle.near(player) ? "enter" : null;
@@ -516,7 +516,7 @@ export class Renderer {
     }
   }
 
-  #renderHud({ augments, elapsedTime, enemyCount, kills, wave, waveInfo, waveAnnouncementRemaining, player, experience, weaponName, abilities, operatorId, vitals = player, abilityDamage = 1 }) {
+  #renderHud({ augments, elapsedTime, enemyCount, kills, wave, waveInfo, waveAnnouncementRemaining, player, experience, weaponName, abilities, operatorId, vitals = player, abilityDamage = 1, attributes = null }) {
     const ctx = this.#context;
     const info = waveInfo ?? { wave, phase: "combat", timeLeft: 0, remaining: enemyCount, quota: Math.max(1, enemyCount), bossWave: false, boss: null, maxWaves: 100 };
     ctx.save();
@@ -550,7 +550,7 @@ export class Renderer {
     }
     if (info.phase === "combat" && info.hordeMarkers?.length) this.#renderHordeAlert(info);
     if (waveAnnouncementRemaining > 0) this.#renderWaveAnnouncement(info, waveAnnouncementRemaining);
-    this.#renderAbilityHud(abilities, operatorId, vitals, weaponName, abilityDamage);
+    this.#renderAbilityHud(abilities, operatorId, vitals, weaponName, abilityDamage, attributes);
     ctx.restore();
   }
 
@@ -1005,7 +1005,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  #renderAbilityHud(state, operatorId, player, weaponName, damageMultiplier = 1) {
+  #renderAbilityHud(state, operatorId, player, weaponName, damageMultiplier = 1, attributes = null) {
     if (!state) return;
     const slots = normalizeSlots(state, state.operatorId ?? operatorId);
     if (!touchHud.active) {
@@ -1031,7 +1031,7 @@ export class Renderer {
     // Cursor sobre um bloco de habilidade (ou o nome da arma): mostra a descrição.
     this.#abilityHud.render(ctx, {
       width: this.#width, height: this.#height, slots, player, weaponName,
-      mouse: Input.active?.mousePosition ?? null, damageMultiplier,
+      mouse: Input.active?.mousePosition ?? null, damageMultiplier, attributes,
     });
     if (state.focusRemaining > 0) {
       ctx.save();

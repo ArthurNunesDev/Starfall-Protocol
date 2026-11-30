@@ -150,7 +150,7 @@ export class MainMenu {
       try {
         // Partida nova substitui a que estava salva em "Continuar".
         this.#game.endSession();
-        this.#game.start(profile.selectedCharacter, this.#selectedMapId, this.#selectedMapSizeId);
+        this.#game.start(profile.selectedCharacter, this.#selectedMapId, this.#selectedMapSizeId, this.#profile.loadoutFor(profile.selectedCharacter));
       } catch (error) {
         this.#game.endSession();
         this.#screenManager.show("main-menu");
@@ -322,7 +322,12 @@ export class MainMenu {
     }
     if (startButton) startButton.disabled = !profile.unlockedCharacters.includes(profile.selectedCharacter);
     const selectedOperator = OPERATORS.find((operator) => operator.id === profile.selectedCharacter);
-    if (selectedOperator) this.#operatorSheet?.show(selectedOperator);
+    if (selectedOperator) {
+      this.#operatorSheet?.show(selectedOperator, {
+        loadout: this.#profile.loadoutFor(selectedOperator.id),
+        onLoadoutChange: (loadout) => this.#profile.setLoadout(selectedOperator.id, loadout),
+      });
+    }
     else this.#operatorSheet?.clear();
   }
 

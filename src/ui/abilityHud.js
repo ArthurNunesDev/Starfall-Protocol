@@ -4,7 +4,8 @@
 // Ao lado, vida, escudo e a arma. Também normaliza o estado dos dois sistemas
 // de habilidade (Operador 01 e especialistas) para um formato único.
 import { OPERATORS } from "../data/operators.js";
-import { ABILITY_ICONS } from "./abilityIcons.js";
+import { ABILITY_ICONS, VARIANT_ICONS } from "./abilityIcons.js";
+import { abilityFor } from "../data/loadouts.js";
 import { BRADLEY_INFO } from "../core/Vehicle.js";
 import { sfx } from "../audio/sfx.js";
 
@@ -27,7 +28,6 @@ const ICON_GRIDS = {
 };
 const ICONS = Object.freeze({ ...ICON_GRIDS, passiva: ICON_GRIDS.controle });
 
-const OPERATOR_ONE_LABELS = Object.freeze({ Q: "Fenda", Z: "Pulso", X: "Sobrecarga", C: "Drones", V: "Laser" });
 const BUFFER_WINDOW = 0.35;
 
 function titleCase(label) {
@@ -55,7 +55,12 @@ export function normalizeSlots(state, operatorId = state?.operatorId ?? "operato
   if (!state) return [];
   const slots = normalizeState(state, operatorId);
   const icons = ABILITY_ICONS[operatorId] ?? {};
-  for (const slot of slots) { slot.operatorId = operatorId; slot.icon = icons[slot.key] ?? null; }
+  for (const slot of slots) {
+    slot.operatorId = operatorId;
+    // Variação escolhida na tecla (o Bradley e os especialistas usam a única que têm).
+    slot.variant ??= operatorId === BRADLEY_INFO.id ? null : abilityFor(operatorId, slot.key)?.id ?? null;
+    slot.icon = VARIANT_ICONS[slot.variant] ?? icons[slot.key] ?? null;
+  }
   return slots;
 }
 
@@ -64,6 +69,7 @@ function normalizeState(state, operatorId) {
   if (Array.isArray(state.slots)) {
     return state.slots.map((slot) => ({
       key: slot.key,
+      variant: slot.variant ?? null,
       label: titleCase(slot.label),
       category: categories[slot.key],
       ready: slot.ready === true,
@@ -77,31 +83,16 @@ function normalizeState(state, operatorId) {
       active: slot.active ?? 0,
       activeMax: slot.activeMax ?? 0,
       stored: slot.stored ?? null,
+      // Laser Gigante: carga em andamento e bônus vermelho/verde.
+      charging: slot.charging === true,
+      chargeRatio: slot.chargeRatio ?? 0,
+      chargeSeconds: slot.chargeSeconds ?? 0,
+      chargePhase: slot.chargePhase ?? "normal",
+      buffTier: slot.buffTier ?? null,
       status: slot.key === "V" && state.ultimateActive ? "ARMAZ. " + Math.ceil(state.ultimateStoredDamage) : slot.status,
     }));
   }
-  const max = state.maxCooldowns ?? { rift: 5, pulse: 8, overload: 20, drone: 4, ultimate: 50 };
-  const charging = state.ultimateCharging === true;
-  const charge = Number(state.ultimateCharge) || 0;
-  const chargeMax = state.ultimateMaxCharge ?? 10;
-  return [
-    { key: "Q", ready: state.riftCharges > 0, cooldown: state.riftCharges > 0 ? 0 : state.riftRecharge, maxCooldown: max.rift,
-      charges: state.riftCharges, maxCharges: state.riftMaxCharges ?? 2, recharge: state.riftRecharge, rechargeMax: max.rift, status: state.riftCharges + "/2" },
-    { key: "Z", ready: state.pulseCooldown <= 0, cooldown: state.pulseCooldown, maxCooldown: max.pulse },
-    { key: "X", ready: state.overloadCooldown <= 0, cooldown: state.overloadCooldown, maxCooldown: max.overload,
-      active: state.overloadRemaining, activeMax: state.overloadDuration ?? 8 },
-    { key: "C", ready: state.droneCooldown <= 0 && state.droneCount < (state.droneMax ?? 3), cooldown: state.droneCooldown, maxCooldown: max.drone,
-      charges: state.droneCount, maxCharges: state.droneMax ?? 3, chargesAreActive: true, status: state.droneCount + "/3" },
-    { key: "V", ready: state.ultimateCooldown <= 0, cooldown: state.ultimateCooldown, maxCooldown: max.ultimate,
-      charging, chargeRatio: Math.min(1, charge / chargeMax), chargeSeconds: charge,
-      chargePhase: charge >= chargeMax * 0.99 ? "green" : charge >= chargeMax / 2 ? "red" : "normal",
-      active: state.ultimateBuffRemaining, activeMax: state.ultimateBuffDuration ?? 30, buffTier: state.ultimateBuffTier,
-      status: charging ? charge.toFixed(1) + "/10s" : null },
-  ].map((slot) => ({
-    label: OPERATOR_ONE_LABELS[slot.key], category: categories[slot.key], charges: null, maxCharges: null, recharge: 0, rechargeMax: 0, active: 0, activeMax: 0, stored: null,
-    ...slot,
-    cooldown: Math.max(0, Number(slot.cooldown) || 0),
-  }));
+  return [];
 }
 
 // Texto curto de estado (usado pelos botões de toque).
@@ -159,25 +150,36 @@ function wrapText(ctx, text, maxWidth) {
   return lines;
 }
 
-// Linhas de números da ficha do operador. Valores de dano que começam com um
-// número ganham o valor com o bônus dos aprimoramentos ao lado.
-function statRows(stats, damageMultiplier) {
+// Linhas de números da ficha. Dano no estilo LoL ("base + X% do Dano") vira o
+// valor atual com o Dano e o Poder de habilidade do personagem. No Bradley, os
+// danos crescem com a wave e com os bônus (damageMultiplier).
+function statRows(stats, { damageMultiplier = 1, attributes = null } = {}) {
+  const attackDamage = attributes?.damage ?? 10;
+  const power = attributes?.power ?? 1;
   return (stats ?? []).map((stat) => {
+    if (stat.scaling) {
+      const { base, ratio, suffix } = stat.scaling;
+      const total = (base + ratio * attackDamage) * power;
+      return { label: `${stat.label} · ${formatNumber(base)} + ${Math.round(ratio * 100)}%`, value: `${formatNumber(total)}${suffix}`, damage: true };
+    }
     const damage = /dano/i.test(stat.label);
     let value = String(stat.value);
     const match = value.match(/^(\d+(?:[.,]\d+)?)(.*)$/);
     if (damage && match && Math.abs(damageMultiplier - 1) > 0.01) {
-      const base = Number(match[1].replace(",", "."));
-      value = `${formatNumber(base * damageMultiplier)}${match[2]} (base ${match[1]})`;
+      const baseValue = Number(match[1].replace(",", "."));
+      value = `${formatNumber(baseValue * damageMultiplier)}${match[2]} (base ${match[1]})`;
     }
     return { label: stat.label, value, damage };
   });
 }
 
 // Dados do tooltip de uma habilidade (da ficha em src/data/operators.js).
-export function abilityTooltip(slot, damageMultiplier = 1) {
+export function abilityTooltip(slot, { damageMultiplier = 1, attributes = null } = {}) {
   const operator = operatorFor(slot.operatorId);
-  const data = slot.key === "V" ? operator.ultimate : operator.abilities.find((entry) => entry.key === slot.key);
+  const vehicle = operator === BRADLEY_INFO;
+  const data = vehicle
+    ? (slot.key === "V" ? operator.ultimate : operator.abilities.find((entry) => entry.key === slot.key))
+    : abilityFor(operator.id, slot.key, slot.variant);
   if (!data) return null;
   const category = slot.key === "V" ? "ultimate" : data.category ?? slot.category;
   let status = "PRONTA";
@@ -188,28 +190,31 @@ export function abilityTooltip(slot, damageMultiplier = 1) {
     statusColor = "#f2b45c";
   }
   if (slot.maxCharges > 1) status += `  ·  CARGAS ${slot.charges ?? 0}/${slot.maxCharges}`;
-  const rows = statRows(data.stats, damageMultiplier);
+  const rows = statRows(data.stats, { damageMultiplier, attributes: vehicle ? null : attributes });
+  const scaled = rows.some((row) => row.damage);
+  let note = "";
+  if (vehicle) note = scaled && damageMultiplier > 1.01 ? `Dano atual (wave e bônus): ×${formatNumber(damageMultiplier)}` : "";
+  else if (scaled && attributes) note = `Seu Dano: ${formatNumber(attributes.damage)} · Poder de habilidade: ${Math.round((attributes.power ?? 1) * 100)}%`;
   return {
     key: slot.key, name: data.name, kind: KIND_LABELS[category] ?? String(category).toUpperCase(),
     color: COLORS[category] ?? COLORS.ofensiva, description: data.description,
-    rows,
-    note: damageMultiplier <= 1.01 || !rows.some((row) => row.damage) ? ""
-      : operator === BRADLEY_INFO ? `Dano atual (wave e bônus): ×${formatNumber(damageMultiplier)}`
-      : `Dano atual (wave e aprimoramentos): ×${formatNumber(damageMultiplier)}`,
-    status, statusColor,
+    rows, note, status, statusColor,
   };
 }
 
-export function weaponTooltip(operatorId, weaponName, damageMultiplier = 1) {
+export function weaponTooltip(operatorId, weaponName, { damageMultiplier = 1, attributes = null } = {}) {
   const operator = operatorFor(operatorId);
   const weapon = operator.weapon;
   if (!weapon) return null;
   const evolution = String(weaponName ?? "").match(/\+(\d+)/)?.[1];
+  const vehicle = operator === BRADLEY_INFO;
+  // A arma atira uma fração do Dano do personagem (o canhão do Bradley cresce com a wave).
+  const shot = vehicle ? weapon.damage * damageMultiplier
+    : weapon.damage * ((attributes?.damage ?? 10) / 10) * (attributes?.weaponBonus ?? 1);
   return {
     key: "", name: weaponName || weapon.name, kind: "ARMA", color: "#8ceeff", description: weapon.description,
     rows: [
-      // O canhão do Bradley cresce com a wave; as armas dos operadores mostram a base.
-      { label: "Dano por disparo", value: formatNumber(weapon.damage * (operator === BRADLEY_INFO ? damageMultiplier : 1)), damage: true },
+      { label: vehicle ? "Dano por disparo" : `Dano por disparo · ${Math.round(weapon.damage * 10)}% do Dano`, value: formatNumber(shot), damage: true },
       { label: "Intervalo", value: `${formatNumber(weapon.interval)} s` },
       { label: "Alcance de mira", value: formatNumber(weapon.targetRange) },
     ],
@@ -217,6 +222,40 @@ export function weaponTooltip(operatorId, weaponName, damageMultiplier = 1) {
     status: "", statusColor: "",
   };
 }
+
+
+// Painel de atributos: medidas e uma linha por atributo (ícone 7 × 7 em pixel).
+const ATTRIBUTE_PANEL = Object.freeze({ width: 190, cell: 85, row: 21, header: 18, pad: 10 });
+const percent = (value) => `${Math.round(value * 100)}%`;
+const bonus = (value) => { const amount = Math.round((value - 1) * 100); return amount === 0 ? "—" : `${amount > 0 ? "+" : ""}${amount}%`; };
+const ATTRIBUTE_ROWS = Object.freeze([
+  { name: "Dano", color: "#ffad72", value: (a) => formatNumber(a.damage),
+    description: "Dano do personagem. Cresce 15% da base a cada nível e com os bônus de \"todo dano\". A arma atira uma fração dele e as habilidades somam base + % do Dano.",
+    rows: (a) => [{ label: "Nível", value: String(Math.round(a.level || 1)) }, { label: "Bônus da arma (aprimoramentos)", value: bonus(a.weaponBonus ?? 1) }],
+    icon: [".....##", "....###", "...###.", "#.###..", ".###...", ".##....", "#.#...."] },
+  { name: "Poder de habilidade", color: "#bca5ff", value: (a) => percent(a.power ?? 1),
+    description: "Multiplica o dano final das habilidades (Q Z X C V). Sobe com os aprimoramentos de dano de habilidade.",
+    icon: ["...#...", "..###..", "#######", ".#####.", "..###..", ".##.##.", "#.....#"] },
+  { name: "Cadência", color: "#ffd36a", value: (a) => bonus(a.fireRate ?? 1),
+    description: "Quanto mais rápido a arma atira em relação à base.",
+    icon: [".#..#..", "###.###", "###.###", "###.###", "###.###", "###.###", "###.###"] },
+  { name: "Crítico", color: "#ff6b74", value: (a) => percent(a.crit ?? 0),
+    description: "Chance de cada tiro da arma ser crítico.",
+    rows: (a) => [{ label: "Dano do crítico", value: `×${formatNumber(a.critMultiplier ?? 2)}` }],
+    icon: ["..###..", ".#...#.", "#..#..#", "#.###.#", "#..#..#", ".#...#.", "..###.."] },
+  { name: "Recarga", color: "#75dfc1", value: (a) => bonus(a.cooldown ?? 1),
+    description: "Quanto mais rápido as habilidades recarregam.",
+    icon: ["#######", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#####.", "#######"] },
+  { name: "Velocidade", color: "#8ceeff", value: (a, p) => String(Math.round((p?.baseSpeed ?? 250) * (p?.speedMultiplier ?? 1))),
+    description: "Velocidade de movimento, em unidades por segundo.",
+    icon: ["#..#...", ".#..#..", "..#..#.", "...#..#", "..#..#.", ".#..#..", "#..#..."] },
+  { name: "Redução de dano", color: "#e8c078", value: (a) => percent(Math.max(0, a.armor ?? 0)),
+    description: "Parte do dano recebido que é ignorada (armadura dos aprimoramentos e efeitos).",
+    icon: ["#######", "#.....#", "#..#..#", "#.###.#", ".#.#.#.", "..#.#..", "...#..."] },
+  { name: "Roubo de vida", color: "#ff5a7a", value: (a) => percent(a.lifesteal ?? 0),
+    description: "Parte de todo dano causado que volta como vida.",
+    icon: ["...#...", "..###..", ".#####.", "###.###", "##...##", ".##.##.", "..###.."] },
+]);
 
 function pixelBorder(ctx, x, y, w, h, color, thickness = 2) {
   ctx.fillStyle = color;
@@ -267,7 +306,7 @@ function iconGrid(slot) {
 const iconUrls = new Map();
 export function abilityIconUrl(slot) {
   if (typeof document === "undefined") return "";
-  const key = `${slot.operatorId}:${slot.key}`;
+  const key = slot.variant ?? `${slot.operatorId}:${slot.key}`;
   if (iconUrls.has(key)) return iconUrls.get(key);
   const grid = iconGrid(slot);
   const canvas = document.createElement("canvas");
@@ -334,9 +373,9 @@ export class AbilityHud {
   }
 
   // Desenha a barra. Retorna a altura ocupada (para outros elementos do HUD).
-  // mouse: posição do cursor no canvas (ou null) · damageMultiplier: bônus de
-  // dano das habilidades vindo dos aprimoramentos (para o tooltip).
-  render(ctx, { width, height, slots, player, weaponName, mouse = null, damageMultiplier = 1, time = performance.now() / 1000 }) {
+  // mouse: posição do cursor no canvas (ou null) · attributes: Dano e Poder do
+  // personagem · damageMultiplier: bônus do Bradley (para os tooltips).
+  render(ctx, { width, height, slots, player, weaponName, mouse = null, damageMultiplier = 1, attributes = null, time = performance.now() / 1000 }) {
     const now = time;
     const deltaTime = this.#last ? Math.min(0.1, now - this.#last) : 0;
     this.#last = now;
@@ -367,15 +406,22 @@ export class AbilityHud {
     // Cursor sobre o nome da arma: tooltip da arma.
     const weaponHover = !hovered && !compact && mouse && weaponName
       && mouse.x >= left && mouse.x <= left + vitalsWidth && mouse.y >= bottom - 30 - 36 && mouse.y <= bottom - 30 - 16;
-    if (hovered) this.#renderTooltip(ctx, abilityTooltip(hovered.slot, damageMultiplier), hovered.x + hovered.size / 2, hovered.y - 10, width);
-    else if (weaponHover) this.#renderTooltip(ctx, weaponTooltip(slots[0]?.operatorId, weaponName, damageMultiplier), left + 60, bottom - 30 - 34, width);
+    const scaling = { damageMultiplier, attributes };
+    // Atributos do personagem no canto inferior esquerdo (quando cabe).
+    let attributeTip = null;
+    if (!compact && attributes && left >= ATTRIBUTE_PANEL.width + 40) {
+      attributeTip = this.#renderAttributes(ctx, 16, bottom, attributes, player, hovered || weaponHover ? null : mouse);
+    }
+    if (hovered) this.#renderTooltip(ctx, abilityTooltip(hovered.slot, scaling), hovered.x + hovered.size / 2, hovered.y - 10, width);
+    else if (weaponHover) this.#renderTooltip(ctx, weaponTooltip(slots[0]?.operatorId, weaponName, scaling), left + 60, bottom - 30 - 34, width);
+    else if (attributeTip) this.#renderTooltip(ctx, attributeTip.tip, attributeTip.x, attributeTip.y, width);
     ctx.restore();
   }
 
   // Caixa de descrição: nome, tecla, tipo, texto, números e estado atual.
   #renderTooltip(ctx, tip, anchorX, anchorY, screenWidth) {
     if (!tip) return;
-    const width = 286; const pad = 12;
+    const width = 316; const pad = 12;
     ctx.save();
     ctx.textBaseline = "alphabetic";
     ctx.font = "500 12px Rajdhani, sans-serif";
@@ -452,6 +498,44 @@ export class AbilityHud {
       ctx.fillText(tip.status, x + pad, cursor + 4);
     }
     ctx.restore();
+  }
+
+  // Painel de atributos (estilo LoL): Dano, Poder, cadência, crítico, recarga,
+  // velocidade, redução de dano e roubo de vida. Cursor em cima explica cada um.
+  #renderAttributes(ctx, x, bottom, attributes, player, mouse) {
+    const { width, cell, row, header, pad } = ATTRIBUTE_PANEL;
+    const height = header + row * 4 + pad * 2 - 2;
+    const y = bottom - height;
+    ctx.save();
+    ctx.fillStyle = "rgba(4, 10, 20, .78)";
+    ctx.fillRect(x, y, width, height);
+    pixelBorder(ctx, x, y, width, height, "rgba(232, 247, 255, .2)");
+    ctx.textBaseline = "alphabetic";
+    ctx.font = "700 11px Rajdhani, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#c9d5e8";
+    ctx.fillText("Atributos", x + pad, y + pad + 9);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#8ceeff";
+    ctx.fillText(`Nível ${Math.max(1, Math.round(attributes.level || 1))}`, x + width - pad, y + pad + 9);
+    let hover = null;
+    ATTRIBUTE_ROWS.forEach((entry, index) => {
+      const cx = x + pad + (index % 2) * cell;
+      const cy = y + pad + header + Math.floor(index / 2) * row;
+      drawIcon(ctx, entry.icon, cx + 6, cy + 7, 2, { "#": entry.color });
+      ctx.textAlign = "left";
+      ctx.font = "700 13px Rajdhani, sans-serif";
+      ctx.fillStyle = "#f2f9ff";
+      ctx.fillText(entry.value(attributes, player), cx + 17, cy + 12);
+      if (mouse && mouse.x >= cx && mouse.x < cx + cell && mouse.y >= cy - 2 && mouse.y < cy + row - 2) {
+        hover = { tip: { key: "", name: entry.name, kind: "ATRIBUTO", color: entry.color, description: entry.description,
+          rows: entry.rows?.(attributes, player) ?? [], note: "", status: "", statusColor: "" }, x: cx + cell / 2, y: y - 8 };
+        ctx.fillStyle = "rgba(232, 247, 255, .08)";
+        ctx.fillRect(cx - 3, cy - 3, cell - 2, row - 1);
+      }
+    });
+    ctx.restore();
+    return hover;
   }
 
   #renderVitals(ctx, x, bottom, width, player, weaponName) {

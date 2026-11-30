@@ -217,16 +217,42 @@ Se o servidor de salas estiver fora do ar, a tela abre a **conexão sem servidor
 - **HUD de habilidades:** um bloco por tecla com o ícone próprio da habilidade (20 ícones em pixel art, um para cada habilidade de cada operador, na cor do tipo: mobilidade, ofensiva, defensiva, controle e ultimate), varredura da recarga com os segundos, cargas, barra do efeito em andamento, brilho quando fica pronta, clarão ao usar e tremor vermelho quando a tecla é apertada sem a habilidade disponível. Ao lado ficam arma, vida (com marcas por ponto até 20 de vida e, depois, a cada 10) e escudo. No celular, os botões de toque mostram os mesmos ícones e a mesma varredura de recarga.
 - **Descrição ao passar o mouse:** com o cursor sobre um bloco aparece uma caixa com a tecla, o nome, o tipo, a descrição, os números da habilidade (o dano em destaque, já com o bônus dos aprimoramentos e o valor base) e o estado atual (pronta, em uso, recarga e cargas). Sobre o nome da arma aparecem o dano por disparo, o intervalo, o alcance e o nível de evolução.
 - **Laser Gigante (ultimate do Operador 01):** segurar V carrega e soltar dispara. Um "soltou" antigo do V (de quando a tecla era apertada durante a recarga) ficava guardado e disparava a ultimate na hora, sem carregar, do segundo uso em diante; agora ele é descartado e a carga funciona toda vez.
-- **Dano das habilidades por wave (`src/core/abilityScale.js`):** o dano de todas as habilidades dos operadores cresce 12% por wave (wave 10 ≈ 2×), para acompanhar os inimigos. A descrição ao passar o mouse mostra o multiplicador atual (wave e aprimoramentos juntos).
+- **Atributos e dano no estilo LoL (`attackDamageAt` em `src/core/Augments.js`):** cada operador tem o atributo **Dano**: 10 no nível 1, +15% da base a cada nível (nível 5 = 16, nível 10 = 23,5) e multiplicado pelos bônus de "todo dano" e pela poção de fúria. A arma atira uma fração dele (Fuzil de Pulso 10%, Canhão de Choque 30%, Rifle Gauss 40%, Emissor de Arco 10%, Lança-Nanitos 12%) e as habilidades somam **base + X% do Dano** (ex.: Onda de Pulso = 3 + 50% do Dano), vezes o **Poder de habilidade** dos aprimoramentos. A ficha mostra a fórmula ("3 (+50% Dano)") e a descrição no HUD mostra o valor atual. O antigo bônus fixo de +12% por wave saiu.
+- **Painel de atributos:** no canto inferior esquerdo da partida, como no LoL: Dano, Poder de habilidade, cadência, crítico, recarga, velocidade, redução de dano e roubo de vida. O cursor em cima explica cada um. No co-op, os atributos de cada um vêm do anfitrião.
 - **Desempenho:** a cor de cada operador é aplicada uma vez numa cópia da folha de sprites, em vez de um filtro a cada quadro (que derrubava o jogo para ~10 FPS com Vanguarda, Espectro e Arquiteto em máquinas sem aceleração).
 
 ## Operadores
 
 O Operador 01 começa liberado; os outros saem derrotando um inimigo pela primeira vez no solo (Spitter → Vanguarda, Crawler → Espectro, Bloater → Arquiteto, **chefe → Égide**). No online todos ficam liberados.
 
-Melhorias nas habilidades (números na ficha de cada operador e na descrição do HUD):
+### Habilidades com variações (loadout)
 
-- **Operador 01:** Salto de Fenda solta uma explosão no ponto de chegada; Onda de Pulso também atordoa (0,4 s); Sobrecarga dá +20% de velocidade enquanto dura; drone e núcleo batem mais forte.
+Antes da partida o jogador escolhe a build: cada tecla (Q Z X C V) tem três variações e vale uma por tecla. A escolha fica na tela do operador (os detalhes aparecem ao passar o mouse) e no lobby online (cada jogador escolhe a sua; o anfitrião recebe e simula). Ela fica salva no perfil, por operador, num código de cinco dígitos (`src/data/loadouts.js`), e a partida salva em "Continuar" guarda a build usada. O HUD mostra o ícone, o nome curto e a descrição da variação escolhida.
+
+O **Operador 01** é o primeiro com as três variações em todas as teclas (os outros operadores ganham as deles nas próximas fases). Todo Q tem um dash ou salto, cada um diferente:
+
+| Tecla | Variação | O que faz |
+| --- | --- | --- |
+| Q | Salto de Fenda | Teletransporte até a mira atravessando paredes, rastro de 2 (+30% Dano)/s e estalo de 2 (+20% Dano) na chegada; 2 cargas |
+| Q | Investida de Pulso | Dash de 230 até a mira (para nas paredes), invulnerável por 0,25 s; 4 (+40% Dano) e atordoa quem atravessa; cada inimigo atingido devolve 0,5 s da recarga (5 s) |
+| Q | Recuo Tático | Salta 170 para longe da mira e deixa uma carga que explode em 0,4 s: 5 (+50% Dano), atordoa 0,8 s; tiros críticos por 2,5 s |
+| Z | Onda de Pulso | Explosão em volta: 3 (+50% Dano), atordoa 0,4 s e empurra |
+| Z | Disparo de Choque | Onda em linha até a mira (420): 4 (+70% Dano), empurra longe e deixa 40% mais lento |
+| Z | Pulso Magnético | Puxa os inimigos em volta (raio 240), 2 (+30% Dano) e marca: +25% de dano recebido por 4 s |
+| X | Sobrecarga | Arma 2× mais rápida e +20% de velocidade por 8 s |
+| X | Barreira de Fase | Escudo de 8 (+80% Dano) por 5 s; quando acaba ou quebra, explode: 3 (+40% Dano) e empurra |
+| X | Munição Explosiva | Por 7 s, cada acerto da arma explode em volta do alvo: 1 (+15% Dano) |
+| C | Drone Sentinela | Até 3 drones por 10 s, 1,5 (+25% Dano) por tiro |
+| C | Enxame Kamikaze | 5 micro-drones caçam os inimigos mais próximos e explodem: 3 (+35% Dano) cada |
+| C | Drone Guardião | Por 12 s, destrói projéteis perto de você, dá escudo a cada 2 s e dá choque no inimigo mais próximo |
+| V | Laser Gigante | Segura para carregar: 8 (+120% Dano) + 4 (+60% Dano) por segundo; carga alta dá o bônus vermelho/verde |
+| V | Holograma de Combate | Cópia sua por 12 s que atira, atrai os inimigos em volta e explode no fim: 6 (+80% Dano) |
+| V | Modo Overdrive | 10 s com Q Z X C recarregando 3× mais rápido, +40% de cadência, +25% de velocidade e um mini-pulso a cada habilidade |
+
+Os danos dos outros operadores também passaram para o formato base + % do Dano (por exemplo, Aríete 3 (+50% Dano), Protocolo Fênix 10 (+150% Dano)), com os mesmos valores do nível 1.
+
+Melhorias anteriores nas habilidades:
+
 - **Vanguarda:** Aríete atordoa 0,6 s; a Muralha fere quem encosta; a Gravidade termina numa detonação; a Ancoragem solta pulsos que ferem em volta a cada segundo; o Reservatório explode com mais força.
 - **Espectro:** a Marca também deixa o alvo mais lento; Foco absoluto desacelera mais; o farol cobre uma área maior; o Retrocesso causa mais dano; o chamariz explode quando acaba.
 - **Arquiteto:** a Troca fere e atordoa quem está no ponto de chegada; PEM e rede de arcos mais fortes; torreta dura 18 s; a Invasão segura o chefe por 4 s.

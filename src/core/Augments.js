@@ -283,6 +283,11 @@ export function findAugment(id) { return BY_ID.get(id) ?? null; }
 
 const START_REROLLS = 3;
 export const LEVEL_HEALTH = 10;
+// Atributo Dano (estilo LoL): 10 no nível 1 e +15% da base por nível. A arma
+// atira uma fração dele e as habilidades somam "base + X% do Dano".
+export const BASE_ATTACK = 10;
+export const ATTACK_PER_LEVEL = 0.15;
+export function attackDamageAt(level) { return BASE_ATTACK * (1 + ATTACK_PER_LEVEL * (Math.max(1, Math.floor(level) || 1) - 1)); }
 const GROWTH_CAP = 80;
 const MAX_REROLLS = 5;
 const ORBIT_RADIUS = 76;
@@ -613,11 +618,31 @@ export class AugmentLoadout {
     player.magnetMultiplier = stats.magnet * (this.#buffed("gravidade") ? 4 : 1);
     player.orbHeal = stats.orbHeal;
     player.onHurt = (amount, shieldBroken) => this.#onHurt(amount, shieldBroken);
+    // Dano do personagem: nível × bônus gerais (aprimoramentos "todo dano" e poção de fúria).
+    this.#attackDamage = attackDamageAt(this.#level) * stats.allDamage * this.#buffDamage;
     if (abilities) {
       abilities.cooldownRate = stats.cooldownRate * (this.#buffed("foco") ? 2 : 1);
-      abilities.damageMultiplier = stats.abilityDamage * stats.allDamage * this.#buffDamage;
+      // Poder de habilidade (multiplica o dano final das habilidades) e o Dano.
+      abilities.damageMultiplier = stats.abilityDamage;
+      abilities.attackDamage = this.#attackDamage;
     }
+    const missing = player.maxHealth > 0 ? 1 - Math.max(0, player.health) / player.maxHealth : 0;
+    player.attributes = {
+      level: this.#level,
+      damage: this.#attackDamage,
+      weaponBonus: stats.weaponDamage * (1 + stats.berserk * Math.max(0, Math.min(1, missing))),
+      power: stats.abilityDamage,
+      fireRate: stats.fireRate * (this.#adrenalineTimer > 0 ? 1.2 : 1) * (1 + this.#frenzy) * (this.#buffed("pressa") ? 1.3 : 1),
+      crit: stats.crit + (this.#buffed("aguia") ? 0.4 : 0),
+      critMultiplier: stats.critMultiplier,
+      cooldown: abilities?.cooldownRate ?? stats.cooldownRate,
+      armor: 1 - player.damageTakenMultiplier,
+      lifesteal: stats.lifestealPct,
+    };
   }
+
+  #attackDamage = BASE_ATTACK;
+  get attackDamage() { return this.#attackDamage; }
 
   weaponModifiers(base, player) {
     const stats = this.stats;
@@ -627,12 +652,13 @@ export class AugmentLoadout {
     const moving = player.moving && stats.moveFireRate > 0 ? 1 + stats.moveFireRate : 1;
     return {
       ...base,
-      damage: (base.damage ?? 1) * stats.weaponDamage * berserk * stats.allDamage * this.#buffDamage,
+      // A arma atira uma fração do Dano: cresce com o nível e os bônus gerais.
+      damage: (base.damage ?? 1) * stats.weaponDamage * berserk * (this.#attackDamage / BASE_ATTACK),
       fireRate: (base.fireRate ?? 1) * stats.fireRate * rush * moving * (1 + this.#frenzy) * (this.#buffed("pressa") ? 1.3 : 1),
       multishot: stats.multishot,
       multishotDamage: MULTISHOT_DAMAGE,
       range: stats.range,
-      critChance: stats.crit + (this.#buffed("aguia") ? 0.4 : 0),
+      critChance: stats.crit + (this.#buffed("aguia") ? 0.4 : 0) + (base.critChance ?? 0),
       critMultiplier: stats.critMultiplier,
       execute: stats.execute,
       giant: stats.giant,

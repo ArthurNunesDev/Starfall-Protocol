@@ -120,6 +120,7 @@ jobs:
           test -f assets/sprites/maps/wreck/atlas.json
           test -f src/maps/wreck/layout.js
           test -f src/core/abilityScale.js
+          test -f src/data/loadouts.js
 
       - name: Validar sintaxe dos módulos JavaScript
         run: |

@@ -128,10 +128,13 @@ export class EnemyManager {
   #blockers = [];
   setBlockers(list) { this.#blockers = Array.isArray(list) ? list : []; }
   // Fumaça do Bradley: projéteis inimigos dentro do círculo somem.
+  // Apaga projéteis inimigos num raio; devolve quantos sumiram.
   clearProjectilesIn(x, y, radius) {
+    let cleared = 0;
     for (const projectile of this.#projectiles) {
-      if (!projectile.reflected && Math.hypot(projectile.x - x, projectile.y - y) <= radius) projectile.life = 0;
+      if (!projectile.reflected && projectile.life > 0 && Math.hypot(projectile.x - x, projectile.y - y) <= radius) { projectile.life = 0; cleared += 1; }
     }
+    return cleared;
   }
   get obstacles() { return this.#obstacles; }
 

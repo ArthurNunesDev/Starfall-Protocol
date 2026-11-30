@@ -52,7 +52,21 @@ function normalizeAngle(angle) {
   return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
 
+// Atributos do personagem (Dano, Poder, cadência...) em lista compacta para a rede.
+const ATTRIBUTE_KEYS = ["level", "damage", "weaponBonus", "power", "fireRate", "crit", "critMultiplier", "cooldown", "armor", "lifesteal"];
+function encodeAttributes(attributes) {
+  if (!attributes) return undefined;
+  return ATTRIBUTE_KEYS.map((key) => Math.round((Number(attributes[key]) || 0) * 1000) / 1000);
+}
+function decodeAttributes(list) {
+  const attributes = {};
+  ATTRIBUTE_KEYS.forEach((key, index) => { attributes[key] = Number(list[index]) || 0; });
+  return attributes;
+}
+
 export class Player {
+  // Atributos do personagem (preenchidos pelos aprimoramentos a cada quadro).
+  attributes = null;
   x;
   y;
   #spriteAssets = null;
@@ -223,6 +237,8 @@ export class Player {
 
   get bodyAngle() { return this.#bodyAngle; }
   get speed() { return Math.hypot(this.#measuredVx, this.#measuredVy); }
+  // Velocidade de movimento base do operador (sem bônus).
+  get baseSpeed() { return this.#speed; }
   // Deslocamento da câmera na direção do movimento (até ~64 px).
   get cameraLead() {
     const lead = 0.22;
@@ -404,6 +420,7 @@ export class Player {
       ms: this.#movementModifier, lk: this.#movementLocked,
       mh: this.maxHealth, sp: Math.round(this.speedMultiplier * 100) / 100, rf: round(this.reviveFlash),
       ch: this.choosing ? 1 : 0,
+      at: encodeAttributes(this.attributes),
     };
   }
 
@@ -417,10 +434,13 @@ export class Player {
     }
     if (Number.isFinite(state.mh) && state.mh > 0) this.maxHealth = state.mh;
     if (Number.isFinite(state.sp) && state.sp > 0) this.speedMultiplier = state.sp;
+    if (Array.isArray(state.at)) this.attributes = decodeAttributes(state.at);
     this.reviveFlash = Math.max(this.reviveFlash, Number(state.rf) || 0);
     this.health = clamp(Number(state.h) || 0, 0, this.maxHealth);
     this.shield = Math.max(0, Number(state.s) || 0);
     this.#emergencyShield = Math.max(0, Number(state.es) || 0);
+    // O anfitrião controla quando o escudo temporário acaba; aqui ele só segue o estado.
+    this.#emergencyShieldTimer = this.#emergencyShield > 0 ? 1 : 0;
     this.damageFlash = Math.max(this.damageFlash, Number(state.df) || 0);
     this.#movementModifier = Number.isFinite(state.ms) ? state.ms : 1;
     this.#movementLocked = state.lk === true;
