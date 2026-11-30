@@ -123,6 +123,7 @@ jobs:
           test -f src/data/loadouts.js
           test -f src/core/VariantKit.js
           test -f src/data/weapons.js
+          test -f src/core/keybinds.js
 
       - name: Validar sintaxe dos módulos JavaScript
         run: |

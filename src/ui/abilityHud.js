@@ -7,6 +7,7 @@ import { OPERATORS } from "../data/operators.js";
 import { ABILITY_ICONS, VARIANT_ICONS } from "./abilityIcons.js";
 import { abilityFor } from "../data/loadouts.js";
 import { weaponById, weaponHitDamage, weaponSummary } from "../data/weapons.js";
+import { slotKeyLabel } from "../core/keybinds.js";
 import { BRADLEY_INFO } from "../core/Vehicle.js";
 import { sfx } from "../audio/sfx.js";
 
@@ -463,13 +464,15 @@ export class AbilityHud {
     // Título: tecla, nome e tipo.
     let titleX = x + pad;
     if (tip.key) {
-      ctx.fillStyle = color;
-      ctx.fillRect(titleX, cursor - 12, 16, 16);
-      ctx.fillStyle = "#06101c";
+      const keyText = slotKeyLabel(tip.key);
       ctx.font = "700 11px Rajdhani, sans-serif";
+      const keyWidth = Math.max(16, Math.ceil(ctx.measureText(keyText).width) + 6);
+      ctx.fillStyle = color;
+      ctx.fillRect(titleX, cursor - 12, keyWidth, 16);
+      ctx.fillStyle = "#06101c";
       ctx.textAlign = "center";
-      ctx.fillText(tip.key, titleX + 8, cursor);
-      titleX += 22;
+      ctx.fillText(keyText, titleX + keyWidth / 2, cursor);
+      titleX += keyWidth + 6;
     }
     ctx.textAlign = "left";
     ctx.fillStyle = "#f2f9ff";
@@ -698,14 +701,16 @@ export class AbilityHud {
       ctx.fillRect(x, y, size, size);
     }
 
-    // Tecla, num "botão" no canto.
+    // Tecla (a escolhida em Configurações → Teclas), num "botão" no canto.
     const keySize = compact ? 14 : 16;
-    ctx.fillStyle = "#0d1626"; ctx.fillRect(x - 5, y - 5, keySize, keySize);
-    pixelBorder(ctx, x - 5, y - 5, keySize, keySize, ready ? "#e8f7ff" : "#6d7c98", 1);
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    const keyText = slotKeyLabel(slot.key);
     ctx.font = `700 ${compact ? 10 : 11}px Rajdhani, sans-serif`;
+    const keyWidth = Math.max(keySize, Math.ceil(ctx.measureText(keyText).width) + 6);
+    ctx.fillStyle = "#0d1626"; ctx.fillRect(x - 5, y - 5, keyWidth, keySize);
+    pixelBorder(ctx, x - 5, y - 5, keyWidth, keySize, ready ? "#e8f7ff" : "#6d7c98", 1);
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillStyle = ready ? "#ffffff" : "#9aa8c0";
-    ctx.fillText(slot.key, x - 5 + keySize / 2, y - 5 + keySize / 2 + 1);
+    ctx.fillText(keyText, x - 5 + keyWidth / 2, y - 5 + keySize / 2 + 1);
     ctx.restore();
 
     // Nome embaixo.

@@ -11,6 +11,7 @@
 //   C reparo de campo · V salva de TOW. Passar por cima de inimigos atropela.
 //
 // O anfitrião simula tudo; o convidado só desenha o estado recebido.
+import { slotKeyLabel } from "./keybinds.js";
 import { additive, glow, ring, sparks, easeOut, TAU } from "./fx.js";
 import { indexOfOwner, ownerOf } from "../data/squad.js";
 
@@ -669,7 +670,7 @@ export class Vehicle {
       ctx.font = "700 11px Rajdhani, sans-serif";
       if (canDrive) {
         ctx.fillStyle = inReach ? (Math.floor(time * 3) % 2 ? "#9af3ff" : "#e8fbff") : "#9fb6c8";
-        ctx.fillText(inReach ? "[F] DIRIGIR M3A3 BRADLEY" : "M3A3 BRADLEY", this.x, y - 10);
+        ctx.fillText(inReach ? `[${slotKeyLabel("F")}] DIRIGIR M3A3 BRADLEY` : "M3A3 BRADLEY", this.x, y - 10);
       } else {
         ctx.fillStyle = "#ffcf7a";
         ctx.fillText("M3A3 BRADLEY · REQUER MOTORISTA DE TANQUE", this.x, y - 10);

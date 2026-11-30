@@ -1,9 +1,17 @@
+import { actionForCode } from "./keybinds.js";
+
 const MOVEMENT_KEYS = new Set([
   "KeyW", "KeyA", "KeyS", "KeyD",
   "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight",
 ]);
-// F: entrar e sair do Bradley.
+// F: entrar e sair do Bradley. São as ações; a tecla física de cada uma pode
+// ser trocada em Configurações → Teclas (keybinds.js faz a tradução).
 const ABILITY_KEYS = new Set(["KeyQ", "KeyZ", "KeyX", "KeyC", "KeyV", "KeyF"]);
+
+// Tecla física → código usado pelo jogo (movimento fixo; ações conforme as teclas escolhidas).
+function translate(code) {
+  return actionForCode(code) ?? (MOVEMENT_KEYS.has(code) ? code : null);
+}
 
 export class Input {
   // Entrada ligada à partida atual; os controles de toque escrevem nela.
@@ -17,20 +25,52 @@ export class Input {
   #canvas = null;
   #mousePosition = null;
 
+  // Tecla física apertada → ação, para soltar a ação certa mesmo se a tecla mudar.
+  #held = new Map();
+
+  #press(physical) {
+    const code = translate(physical);
+    if (!code) return false;
+    this.#held.set(physical, code);
+    if (!this.#pressedKeys.has(code)) this.#justPressed.add(code);
+    this.#pressedKeys.add(code);
+    return true;
+  }
+
+  #release(physical) {
+    const code = this.#held.get(physical) ?? translate(physical);
+    this.#held.delete(physical);
+    if (!code) return false;
+    // Outra tecla física ainda segura a mesma ação (trocada no meio do aperto).
+    if ([...this.#held.values()].includes(code)) return true;
+    if (this.#pressedKeys.delete(code)) this.#justReleased.add(code);
+    return true;
+  }
+
   #handleKeyDown = (event) => {
-    if (!MOVEMENT_KEYS.has(event.code) && !ABILITY_KEYS.has(event.code)) return;
-    event.preventDefault();
-    if (!this.#pressedKeys.has(event.code)) this.#justPressed.add(event.code);
-    this.#pressedKeys.add(event.code);
+    if (this.#press(event.code)) event.preventDefault();
   };
 
-  #handleKeyUp = (event) => {
-    if (this.#pressedKeys.delete(event.code)) this.#justReleased.add(event.code);
+  #handleKeyUp = (event) => { this.#release(event.code); };
+
+  // Botões extras do mouse (meio, direito, laterais) também podem ser ações.
+  #handleMouseDown = (event) => {
+    if (event.button === 0) return;
+    if (this.#press(`Mouse${event.button}`)) event.preventDefault();
   };
+
+  #handleMouseUp = (event) => {
+    if (event.button === 0) return;
+    if (this.#release(`Mouse${event.button}`)) event.preventDefault();
+  };
+
+  // Botões laterais não voltam a página do navegador no meio da partida.
+  #blockAuxNavigation = (event) => { if (event.button === 3 || event.button === 4) event.preventDefault(); };
 
   #clearPressedKeys = () => {
     for (const code of this.#pressedKeys) this.#justReleased.add(code);
     this.#pressedKeys.clear();
+    this.#held.clear();
     this.#mousePosition = null;
   };
 
@@ -70,6 +110,9 @@ export class Input {
     // Botão direito na área do jogo não abre o menu do navegador.
     this.#contextTarget = canvas.closest(".game-screen") ?? canvas;
     this.#contextTarget.addEventListener("contextmenu", this.#blockContextMenu);
+    this.#contextTarget.addEventListener("mousedown", this.#handleMouseDown);
+    window.addEventListener("mouseup", this.#handleMouseUp);
+    window.addEventListener("auxclick", this.#blockAuxNavigation);
     this.#attached = true;
     Input.active = this;
   }
@@ -82,6 +125,9 @@ export class Input {
     this.#canvas?.removeEventListener("pointermove", this.#handlePointerMove);
     this.#canvas?.removeEventListener("pointerleave", this.#handlePointerLeave);
     this.#contextTarget?.removeEventListener("contextmenu", this.#blockContextMenu);
+    this.#contextTarget?.removeEventListener("mousedown", this.#handleMouseDown);
+    window.removeEventListener("mouseup", this.#handleMouseUp);
+    window.removeEventListener("auxclick", this.#blockAuxNavigation);
     this.#contextTarget = null;
     this.#clearPressedKeys();
     this.#justPressed.clear();

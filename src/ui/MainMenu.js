@@ -202,11 +202,12 @@ export class MainMenu {
       return;
     }
 
-    // Esc ou P na partida: abre ou fecha a pausa.
+    // Esc ou P na partida: abre ou fecha a pausa (nas configurações da pausa, volta para ela).
     if (this.#screenManager.currentScreen === "game-screen" && !event.repeat
       && (event.key === "Escape" || event.code === "KeyP")) {
       event.preventDefault();
-      if (pauseMenu.isOpen) this.#resumeGame();
+      if (pauseMenu.settingsOpen) pauseMenu.closeSettings();
+      else if (pauseMenu.isOpen) this.#resumeGame();
       else this.#pauseGame();
       return;
     }

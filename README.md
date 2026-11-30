@@ -465,14 +465,15 @@ A Lança-Nanitos só cura com ela mesma: se a Égide trocar de arma, a cura por 
 
 ## Configurações
 
-A tela **Configurações** do menu inicial guarda as preferências no navegador (`localStorage`, chave `starfall-protocol:settings`), então elas continuam valendo depois de recarregar a página:
+A tela **Configurações** do menu inicial guarda as preferências no navegador (`localStorage`, chave `starfall-protocol:settings`), então elas continuam valendo depois de recarregar a página. Durante a partida, o menu de pausa tem o botão **Configurações**, que abre a mesma lista ali dentro (funciona em tela cheia; Esc volta para a pausa, e tela cheia e apagar progresso ficam só no menu):
 
 - **Interface:** reduzir movimento, tela cheia e **tremor de tela** (ligado por padrão; desligado, a câmera não treme em golpes, explosões e habilidades).
 - **Vídeo:** qualidade gráfica (a baixa desliga luzes, sombras, holofotes, poeira e vinheta dos mapas em pixel art) e contador de FPS.
 - **Combate e HUD:** números de dano, quando exibir a vida dos inimigos (ao sofrer dano, sempre ou nunca), minimapa, seta do aliado e etiquetas "VOCÊ"/"ALIADO" no co-op.
-- **Dados:** restaurar os padrões e apagar o progresso solo (pede um segundo clique para confirmar).
+- **Teclas:** cada habilidade (Q, Z, X, C, V) e o "dirigir o Bradley" (F) pode ir para qualquer tecla ou para os botões do meio, direito e laterais do mouse: clique na ação e aperte a tecla nova (Esc cancela). Se a tecla já era de outra ação, as duas trocam. Movimento (WASD e setas), Esc, P e Tab ficam fixos. O HUD, a ficha do operador, o rodapé da partida e o aviso do tanque mostram a tecla escolhida, com o nome real da tecla no layout do teclado (Chrome e Edge). O jogo continua tratando as ações pelos códigos padrão: só o `Input` traduz a tecla física (`src/core/keybinds.js`), então toque, co-op e habilidades não mudam.
+- **Dados:** restaurar os padrões (inclusive as teclas) e apagar o progresso solo (pede um segundo clique para confirmar).
 
-O código fica em `src/core/Settings.js` (valores, validação e salvamento) e `src/ui/SettingsScreen.js` (liga a tela aos valores).
+O código fica em `src/core/Settings.js` (valores, validação e salvamento), `src/core/keybinds.js` (teclas), `src/ui/SettingsScreen.js` (liga a tela aos valores) e `src/ui/PauseMenu.js` (configurações dentro da pausa).
 
 ## Mapas
 

@@ -235,3 +235,19 @@
 .setting-range input[type="range"]::-moz-range-thumb { width: 14px; height: 20px; border: 0; border-radius: 0; background: #ffb15c; }
 .setting-range input[type="range"]:focus-visible { outline: 2px solid #9af2ff; outline-offset: 4px; }
 .setting-range output { min-width: 3.2em; color: #e8f7ff; font-size: .95rem; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+
+/* Teclas: cada ação mostra a tecla como uma tecla de teclado; clicar espera a nova. */
+.settings-group-note { margin: -2px 0 10px; color: #8298aa; font-size: .78rem; line-height: 1.45; }
+.keybind-button {
+  min-width: 72px; padding: 8px 12px 10px; border: 1px solid rgba(165, 220, 235, .5); border-bottom-width: 4px;
+  background: linear-gradient(180deg, rgba(30, 54, 76, .95), rgba(12, 24, 40, .95)); color: #eefaff;
+  font-family: "Rajdhani", sans-serif; font-size: 1rem; font-weight: 700; letter-spacing: .06em; cursor: pointer;
+  transition: border-color .12s ease, transform .08s ease;
+}
+.keybind-button:hover, .keybind-button:focus-visible { border-color: rgba(164, 245, 255, .9); outline: none; }
+.keybind-button:active { transform: translateY(2px); border-bottom-width: 2px; }
+.keybind-button.is-custom { border-color: rgba(105, 229, 245, .85); color: #8ff2ff; }
+.keybind-button.is-listening { border-color: #ffc36b; color: #ffd89a; background: rgba(60, 38, 10, .9); animation: keybind-wait 1s ease-in-out infinite; }
+.keybind-status { min-height: 1.3em; margin: 8px 0 0; color: #9fdbe6; font-size: .76rem; }
+@keyframes keybind-wait { 50% { border-color: rgba(255, 195, 107, .35); } }
+body.reduce-motion .keybind-button.is-listening { animation: none; }

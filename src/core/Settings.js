@@ -21,7 +21,25 @@ export const DEFAULT_SETTINGS = Object.freeze({
   masterVolume: 80,
   musicVolume: 60,
   effectsVolume: 70,
+  // Teclas das ações: ação (código padrão) → tecla física (veja keybinds.js).
+  keybinds: Object.freeze({ KeyQ: "KeyQ", KeyZ: "KeyZ", KeyX: "KeyX", KeyC: "KeyC", KeyV: "KeyV", KeyF: "KeyF" }),
 });
+
+// Teclas salvas: só códigos simples e sem tecla repetida (a repetida volta ao padrão).
+function sanitizeKeybinds(raw) {
+  const result = { ...DEFAULT_SETTINGS.keybinds };
+  if (!raw || typeof raw !== "object") return Object.freeze(result);
+  for (const action of Object.keys(result)) {
+    const code = raw[action];
+    if (typeof code === "string" && /^[A-Za-z0-9]{2,24}$/.test(code)) result[action] = code;
+  }
+  const used = new Set();
+  for (const action of Object.keys(result)) {
+    if (used.has(result[action])) result[action] = DEFAULT_SETTINGS.keybinds[action];
+    used.add(result[action]);
+  }
+  return Object.freeze(result);
+}
 
 const RANGES = Object.freeze({
   masterVolume: [0, 100],
@@ -41,6 +59,7 @@ function sanitize(raw) {
     const value = raw?.[key];
     if (typeof fallback === "boolean" && typeof value === "boolean") result[key] = value;
     if (CHOICES[key]?.includes(value)) result[key] = value;
+    if (key === "keybinds") result.keybinds = sanitizeKeybinds(value);
     const range = RANGES[key];
     if (range && Number.isFinite(Number(value)) && value !== null && value !== "") {
       result[key] = Math.round(Math.max(range[0], Math.min(range[1], Number(value))));

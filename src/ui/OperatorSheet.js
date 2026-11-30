@@ -1,3 +1,4 @@
+import { slotKeyLabel } from "../core/keybinds.js";
 import { SLOT_KEYS, normalizeLoadout, operatorWithLoadout, variantsFor } from "../data/loadouts.js";
 
 const CATEGORY_LABELS = Object.freeze({
@@ -33,6 +34,11 @@ function renderSection(title, ...children) {
   return section;
 }
 
+// Tecla escolhida pelo jogador para o slot (Configurações → Teclas).
+function keyText(key) {
+  return /^[QZXCV]$/.test(key) ? slotKeyLabel(key) : key;
+}
+
 function renderCard(ability) {
   const card = createElement("article", `operator-ability operator-ability--${ability.category}`);
   const header = createElement("header", "operator-ability__header");
@@ -40,7 +46,7 @@ function renderCard(ability) {
     createElement("h4", "operator-ability__name", ability.name),
     createElement("span", "operator-ability__category", CATEGORY_LABELS[ability.category] ?? "Habilidade"),
   );
-  if (ability.key) header.append(createElement("kbd", "operator-ability__key", ability.key));
+  if (ability.key) header.append(createElement("kbd", "operator-ability__key", keyText(ability.key)));
   card.append(header, createElement("p", "operator-ability__description", ability.description), renderStats(ability.stats));
   return card;
 }
@@ -52,7 +58,7 @@ function renderUltimate(ultimate) {
   const header = createElement("header", "operator-ability__header");
   header.append(
     createElement("h4", "operator-ability__name", ultimate.name),
-    createElement("kbd", "operator-ability__key", ultimate.key ?? "V"),
+    createElement("kbd", "operator-ability__key", keyText(ultimate.key ?? "V")),
   );
   card.append(header, createElement("p", "operator-ability__description", ultimate.description));
   if (Array.isArray(ultimate.phases) && ultimate.phases.length) {
@@ -163,7 +169,7 @@ export function renderLoadoutPicker(operator, loadout = null, onChange = null, {
     const row = createElement("div", `loadout__row${key === "V" ? " loadout__row--ultimate" : ""}`);
     row.setAttribute("role", "radiogroup");
     row.setAttribute("aria-label", `Tecla ${key}`);
-    row.append(createElement("kbd", "loadout__key", key));
+    row.append(createElement("kbd", "loadout__key", keyText(key)));
     const options = createElement("div", "loadout__options");
     options.style.setProperty("--count", String(variants.length));
     for (const variant of variants) {

@@ -5,7 +5,7 @@
   backdrop-filter: blur(3px);
   overflow-y: auto;
 }
-.pause-overlay[hidden] { display: none; }
+.pause-overlay[hidden], .pause-panel[hidden], .pause-settings[hidden] { display: none; }
 .pause-panel {
   position: relative; display: grid; gap: 18px; width: min(420px, 100%); padding: 24px 24px 20px;
   border: 1px solid rgba(105, 229, 245, .4); background: rgba(4, 10, 20, .94);
@@ -60,4 +60,34 @@ body.reduce-motion .pause-panel { animation: none; }
   .pause-button { padding: 8px 12px; }
   .pause-button__label { font-size: 1.05rem; }
   .pause-note { display: none; }
+}
+
+/* Configurações dentro da pausa: a lista do menu, rolando dentro da arena. */
+.pause-settings {
+  position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr); width: min(720px, 100%); max-height: 100%; min-height: 0;
+  border: 1px solid rgba(105, 229, 245, .4); background: rgba(4, 10, 20, .96);
+  box-shadow: 0 0 40px rgba(105, 229, 245, .1);
+  animation: pause-in .18s ease-out both;
+}
+.pause-overlay.is-settings { grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+.pause-settings__header {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; padding: 14px 20px;
+  border-bottom: 1px solid rgba(105, 229, 245, .18);
+}
+.pause-settings__back {
+  display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid rgba(105, 229, 245, .45);
+  background: rgba(12, 36, 52, .8); color: #dff8ff; cursor: pointer; font: inherit; font-size: .72rem; font-weight: 700; letter-spacing: .1em;
+}
+.pause-settings__back:hover, .pause-settings__back:focus-visible { border-color: rgba(164, 245, 255, .9); outline: none; }
+.pause-settings__title { margin: 0; color: #f0f8ff; font-family: "Barlow Condensed", sans-serif; font-size: 1.6rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.pause-settings__hint { color: #7f93a6; font-size: .66rem; }
+.pause-settings__body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 20px 20px; }
+.pause-settings [data-settings-menu-only] { display: none; }
+.pause-settings .setting-row { min-height: 64px; }
+body.reduce-motion .pause-settings { animation: none; }
+@media (max-width: 640px), (max-height: 520px) {
+  .pause-settings__header { grid-template-columns: auto 1fr; padding: 10px 14px; }
+  .pause-settings__hint { display: none; }
+  .pause-settings__title { font-size: 1.2rem; }
+  .pause-settings__body { padding: 10px 14px 14px; }
 }

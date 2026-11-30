@@ -1,5 +1,7 @@
-// Menu de pausa da partida: continuar, reiniciar (com confirmação) e voltar
-// ao menu. Fica por cima da arena, dentro da área do jogo (funciona em tela cheia).
+// Menu de pausa da partida: continuar, configurações, reiniciar (com confirmação)
+// e voltar ao menu. Fica por cima da arena, dentro da área do jogo (funciona em
+// tela cheia). As configurações abrem ali mesmo: o conteúdo da tela de
+// configurações é emprestado para a pausa e devolvido ao fechar.
 // Quem decide o que cada botão faz é o MainMenu (solo) ou o multijogador.
 
 const CONFIRM_TIME = 3000;
@@ -22,11 +24,45 @@ class PauseMenu {
   #confirmTimer = 0;
   #restartButton = null;
   #lastFocus = null;
+  #panel = null;
+  #settingsView = null;
+  #settingsBody = null;
+  // De onde veio o conteúdo das configurações (para devolver no lugar).
+  #borrowed = null;
 
   // { resume, restart, menu }
   bind(handlers) { this.#handlers = handlers ?? {}; }
 
   get isOpen() { return Boolean(this.#overlay && !this.#overlay.hidden); }
+
+  get settingsOpen() { return Boolean(this.#borrowed); }
+
+  // Abre as configurações dentro da pausa.
+  openSettings() {
+    if (!this.isOpen || this.#borrowed) return;
+    const groups = document.querySelector("#settings-screen .settings-groups");
+    if (!groups) return;
+    this.#borrowed = { groups, parent: groups.parentNode, next: groups.nextSibling };
+    this.#settingsBody.append(groups);
+    this.#panel.hidden = true;
+    this.#settingsView.hidden = false;
+    this.#overlay.classList.add("is-settings");
+    this.#settingsBody.scrollTop = 0;
+    this.#settingsView.querySelector("[data-pause-action='settings-back']").focus({ preventScroll: true });
+  }
+
+  // Volta para a pausa e devolve as configurações à tela delas.
+  closeSettings({ focus = true } = {}) {
+    if (!this.#borrowed) return;
+    document.dispatchEvent(new CustomEvent("starfall:settings-closed"));
+    const { groups, parent, next } = this.#borrowed;
+    parent.insertBefore(groups, next && next.parentNode === parent ? next : null);
+    this.#borrowed = null;
+    this.#settingsView.hidden = true;
+    this.#overlay.classList.remove("is-settings");
+    this.#panel.hidden = false;
+    if (focus) this.#overlay.querySelector("[data-pause-action='settings']")?.focus({ preventScroll: true });
+  }
 
   // stats: { wave, kills, elapsed, level } · online: partida cooperativa · note: aviso extra
   open({ stats = null, online = false, note = "" } = {}) {
@@ -56,6 +92,7 @@ class PauseMenu {
 
   close() {
     if (!this.#overlay || this.#overlay.hidden) return;
+    this.closeSettings({ focus: false });
     this.#overlay.hidden = true;
     this.#resetConfirm();
     document.body.classList.remove("game-paused");
@@ -102,17 +139,39 @@ class PauseMenu {
       return node;
     };
     const resume = button("resume", "Continuar", "Esc ou P", "pause-button--primary");
+    const settingsButton = button("settings", "Configurações", "Som, vídeo, mira, HUD e teclas");
     this.#restartButton = button("restart", "Reiniciar", "Começa a partida de novo, do zero");
     const menu = button("menu", "Voltar ao menu", "A partida fica salva em Continuar");
-    actions.append(resume, this.#restartButton, menu);
+    actions.append(resume, settingsButton, this.#restartButton, menu);
 
     const note = element("p", "pause-note");
     note.dataset.pauseNote = "";
     panel.append(header, stats, actions, note);
-    overlay.append(panel);
+
+    // Configurações dentro da pausa (mesma lista da tela do menu).
+    const settingsView = element("div", "pause-settings");
+    settingsView.hidden = true;
+    settingsView.setAttribute("aria-labelledby", "pause-settings-title");
+    const settingsHeader = element("div", "pause-settings__header");
+    const back = element("button", "pause-settings__back");
+    back.type = "button";
+    back.dataset.pauseAction = "settings-back";
+    back.append(element("span", "", "←"), element("span", "", "Voltar à pausa"));
+    back.firstChild.setAttribute("aria-hidden", "true");
+    const settingsTitle = element("h2", "pause-settings__title", "Configurações");
+    settingsTitle.id = "pause-settings-title";
+    settingsHeader.append(back, settingsTitle, element("small", "pause-settings__hint", "Esc volta à pausa · tudo fica salvo"));
+    const settingsBody = element("div", "pause-settings__body");
+    settingsView.append(settingsHeader, settingsBody);
+    this.#panel = panel;
+    this.#settingsView = settingsView;
+    this.#settingsBody = settingsBody;
+    overlay.append(panel, settingsView);
     overlay.addEventListener("click", (event) => {
       const action = event.target.closest("[data-pause-action]")?.dataset.pauseAction;
       if (action === "resume") this.#handlers.resume?.();
+      else if (action === "settings") this.openSettings();
+      else if (action === "settings-back") this.closeSettings();
       else if (action === "menu") this.#handlers.menu?.();
       else if (action === "restart") {
         // Reiniciar apaga o progresso: pede um segundo clique para confirmar.
