@@ -446,19 +446,19 @@ export class Game {
       member.player.heal(LEVEL_HEALTH * levelUps);
     }
     const hostArmed = localAlive && !hostDriving && !this.#player.choosing;
-    // Aliados para o Drone de Reparo; a arma segue a escolhida depois dos chefes.
+    // Aliados para o Drone de Reparo (aprimoramento); a arma segue a escolhida depois dos chefes.
     const allies = members.map((member) => member.player);
     this.#weapons.setWeapon(this.#augments.weaponId);
     this.#weapons.update(this.#player, this.#enemies, deltaTime, mouseWorldPosition,
-      hostArmed ? { ...this.#augments.weaponModifiers(this.#abilities.weaponModifiers, this.#player), aimMode: settings.get("weaponAim"), squad: allies } : { paused: true });
-    this.#augments.update(deltaTime, this.#player, this.#enemies);
+      hostArmed ? { ...this.#augments.weaponModifiers(this.#abilities.weaponModifiers, this.#player), aimMode: settings.get("weaponAim") } : { paused: true });
+    this.#augments.update(deltaTime, this.#player, this.#enemies, allies);
     for (const remote of this.#remotes) {
       const player = remote.player;
       const armed = player.health > 0 && !player.inVehicle && !player.choosing;
       remote.weapons.setWeapon(remote.augments.weaponId);
       remote.weapons.update(player, this.#enemies, deltaTime, remote.input.mouseWorldPosition,
-        armed ? { ...remote.augments.weaponModifiers(remote.abilities.weaponModifiers, player), aimMode: remote.input.aimMode, squad: allies } : { paused: true });
-      remote.augments.update(deltaTime, player, this.#enemies);
+        armed ? { ...remote.augments.weaponModifiers(remote.abilities.weaponModifiers, player), aimMode: remote.input.aimMode } : { paused: true });
+      remote.augments.update(deltaTime, player, this.#enemies, allies);
       // Se uma habilidade moveu o aliado (teleporte, investida), o convidado precisa
       // adotar a posição do anfitrião: a "época" avisa que a posição dele ficou velha.
       if (Math.hypot(player.x - remote.anchorX, player.y - remote.anchorY) > 0.5) remote.epoch += 1;

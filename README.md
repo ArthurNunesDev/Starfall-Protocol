@@ -379,8 +379,8 @@ A cada nível a partida pausa e aparecem **3 cartas de aprimoramento** para esco
 
 | Raridade | Aprimoramentos |
 | --- | --- |
-| Prata | Calibre Pesado, Gatilho Sensível, Botas Propulsoras, Placas Reforçadas, Ímã de Dados, Resfriador Criogênico, Mira Telemétrica, Nanorreparo, Análise de Campo, Amplificador, Olho de Águia, Adrenalina, Coletor Vital, Trevo Quântico, Treinador de Campo*, Ímã Total* |
-| Ouro | Ponto Fraco, Sifão Vital, **Vampirismo** (roubo de vida), Disparo Eco, Blindagem Titânica, Executor, Caçador de Gigantes, Combustão, Bobina de Tesla, Gerador de Escudo, Munição Perfurante, Munição Incendiária, Munição Criogênica, Arco Condutor, Carapaça de Espinhos, **Disparo Múltiplo**, **Campo Radiante**, **Frenesi**, **Gatilho de Arco**, **Gatilho de Estilhaços**, **Gatilho de Marca**, **Gatilho de Ritmo**, **Nanovírus**, Tempestade Elétrica*, Chão em Chamas*, Eco Crítico*, Carapaça Reativa* e os pets Drone Sentinela, Faro, Drone Médico, Espírito Gélido e Enxame de Nanobots |
+| Prata | Calibre Pesado, Gatilho Sensível, Botas Propulsoras, Placas Reforçadas, Ímã de Dados, Resfriador Criogênico, Mira Telemétrica, Nanorreparo, Análise de Campo, Amplificador, Olho de Águia, Adrenalina, Coletor Vital, Trevo Quântico, Treinador de Campo*, Ímã Total* e os dispositivos Campo de Pulso e Mina de Proximidade |
+| Ouro | Ponto Fraco, Sifão Vital, **Vampirismo** (roubo de vida), Disparo Eco, Blindagem Titânica, Executor, Caçador de Gigantes, Combustão, Bobina de Tesla, Gerador de Escudo, Munição Perfurante, Munição Incendiária, Munição Criogênica, Arco Condutor, Carapaça de Espinhos, **Disparo Múltiplo**, **Campo Radiante**, **Frenesi**, **Gatilho de Arco**, **Gatilho de Estilhaços**, **Gatilho de Marca**, **Gatilho de Ritmo**, **Nanovírus**, Tempestade Elétrica*, Chão em Chamas*, Eco Crítico*, Carapaça Reativa*, os pets Drone Sentinela, Faro, Drone Médico, Espírito Gélido e Enxame de Nanobots e os dispositivos Granada de Gravidade, Chuva Orbital, Onda de Choque, Laser Contínuo, Arco Elétrico, Lâmina de Plasma, Torreta Portátil e Drone de Reparo |
 | Prismático | Anjo da Guarda, Lâminas Orbitais, Sobrecarga Infinita, Fúria Berserker, Núcleo Colossal, Chuva de Meteoros, **Pacto de Sangue** (roubo de vida + escudo), Nevasca, **Supernova**, **Chuva Estelar**, **Singularidade**, **Coração Estelar**, **Exército Reanimado**, **Pandemia***, Alfa da Matilha*, Lâminas Sanguinárias*, Chuva Torrencial* e os pets Dragãozinho de Plasma e Golias |
 | Estelar | **Arsenal Estelar**, **Avatar Imortal**, **Cataclismo**, **Eclipse** |
 
@@ -415,6 +415,23 @@ Aprimoramentos feitos para enfrentar as hordas:
 | Avatar Imortal | Estelar | +10 de vida máxima, −25% de dano recebido e regenera 1 de vida a cada 2 s |
 | Cataclismo | Estelar | A cada 10 s, 14 meteoros caem sobre os inimigos em toda a tela |
 | Eclipse | Estelar | Habilidades recarregam 60% mais rápido e causam +60% de dano |
+
+### Dispositivos de combate
+
+Aprimoramentos com a tag **DISPOSITIVO** (`src/core/Gadgets.js`): agem sozinhos ao lado da arma, cada um no seu tempo, com até 3 níveis. O dano segue o Poder de habilidade (Amplificador, Eclipse) e cresce com a wave, como os outros aprimoramentos de área. No co-op o anfitrião simula e todo mundo vê poços, marcas, torretas, minas, feixes, cortes e o drone.
+
+| Dispositivo | Raridade | Efeito | Nível 3 |
+| --- | --- | --- | --- |
+| Campo de Pulso | Prata | A cada 1,5 s, um pulso elétrico em volta fere e afasta os inimigos (raio 120, +15 por nível) | 5 de dano por pulso, raio 150 |
+| Mina de Proximidade | Prata | Andando, solta minas (até 4, +2 por nível) que explodem quando um inimigo chega perto | Estilhaços ferem mais longe |
+| Granada de Gravidade | Ouro | A cada 6 s, uma granada no maior grupo abre um poço que puxa para o centro e fere | O poço implode no fim |
+| Chuva Orbital | Ouro | A cada 5 s, marca 3 áreas nos inimigos (+1 por nível) e o bombardeio cai 0,8 s depois | 5 bombardeios |
+| Onda de Choque | Ouro | A cada 5 s (−0,5 s por nível), onda em volta que fere e empurra para longe | Atordoa por 0,4 s |
+| Laser Contínuo | Ouro | Feixe ligado no inimigo mais próximo: 3 de dano por segundo (+2 por nível) | Atravessa todos na linha |
+| Arco Elétrico | Ouro | A cada 2,5 s, um raio salta por 4 inimigos (+1 por nível) | Atordoa a cada salto |
+| Lâmina de Plasma | Ouro | A cada 2,2 s, corte em arco de 140° nos inimigos perto | Corta na frente e atrás |
+| Torreta Portátil | Ouro | A cada 10 s, monta uma torreta que atira sozinha por 8 s (até 2 no nível 2) | Cada torreta atira em 2 alvos |
+| Drone de Reparo | Ouro | Drone que cura 3% da vida (+1% por nível) de quem estiver mais ferido por perto a cada 4 s | Também dá 4 de escudo |
 
 ### Pets
 

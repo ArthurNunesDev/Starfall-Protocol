@@ -8,6 +8,7 @@ import { NEW_WEAPONS, WEAPONS, defaultWeaponFor, weaponById, weaponSummary } fro
 const WEAPON_PREFIX = "arma:";
 const WEAPON_CARDS = 4;
 import { Pet, PET_KINDS, renderPetEffect } from "./Pets.js";
+import { Gadgets, GADGET_RULES } from "./Gadgets.js";
 
 // Aprimoramentos: a cada nível o operador escolhe 1 entre 3 cartas.
 // Inspirado nos aumentos do modo Arena e em jogos de sobrevivência por ondas:
@@ -79,9 +80,12 @@ const BASE_STATS = Object.freeze({
   multishot: 0, aura: 0, frenzy: 0, supernova: 0, starfall: 0, singularity: 0, waveHeal: false, cataclysm: 0,
   critArc: 0, killShards: 0, firstMark: 0, rhythm: 0,
   virus: 0, virusJumps: 0, virusDuration: 4, virusBoost: 1, virusSpores: false, virusVulnerable: 0, raise: 0,
+  // Dispositivos de combate (nível de cada um; veja Gadgets.js).
+  gGrenade: 0, gPulse: 0, gOrbital: 0, gNova: 0, gLaser: 0, gArc: 0, gBlade: 0, gTurret: 0, gMines: 0, gDrone: 0,
 });
 
 const dec = (value) => value.toFixed(2).replace(/0$/, "").replace(".", ",");
+const num = (value) => String(Math.round(value * 10) / 10).replace(".", ",");
 const isPet = (augment) => Boolean(augment.pet);
 const petCount = (loadout) => AUGMENTS.filter((augment) => isPet(augment) && loadout.rank(augment.id) > 0).length;
 const hasPet = (loadout) => petCount(loadout) > 0;
@@ -129,6 +133,13 @@ export const AUGMENTS = Object.freeze([
   { id: "motorista", name: "Motorista de Tanque", rarity: "silver", tag: "VEÍCULO", traits: [], icon: "tank", max: 1,
     text: "Libera o M3A3 Bradley estacionado no mapa: chegue perto e aperte F para dirigir (F de novo para sair).",
     total: () => "Pode dirigir o Bradley (F)", stats: () => {} },
+  // Dispositivos de combate (agem sozinhos ao lado da arma).
+  { id: "campo-pulso", name: "Campo de Pulso", rarity: "silver", tag: "DISPOSITIVO", traits: ["eletrico"], icon: "pulsefield", max: 3,
+    text: "A cada 1,5 s, um pulso elétrico em volta de você fere e afasta os inimigos colados (raio 120).",
+    total: (r) => `${num(GADGET_RULES.pulse.damage(r))} de dano por pulso, raio ${GADGET_RULES.pulse.radius(r)}`, stats: (s, r) => { s.gPulse = r; } },
+  { id: "mina-proximidade", name: "Mina de Proximidade", rarity: "silver", tag: "DISPOSITIVO", traits: ["fogo"], icon: "mine", max: 3,
+    text: "Andando, você solta minas que explodem quando um inimigo chega perto (até 4). No nível 3, soltam estilhaços.",
+    total: (r) => `Até ${GADGET_RULES.mines.max(r)} minas${r >= 3 ? " com estilhaços" : ""}`, stats: (s, r) => { s.gMines = r; } },
   { id: "imatotal", name: "Ímã Total", rarity: "silver", tag: "COMBO", traits: [], icon: "vortex", max: 1, combo: true,
     requires: (l) => l.rank("ima") > 0, requiresText: "Ímã de Dados",
     text: "A cada 12 s, todas as bolinhas de XP do mapa vêm até você.", total: () => "Puxa tudo a cada 12 s", stats: (s) => { s.magnetPulse = 12; } },
@@ -180,6 +191,30 @@ export const AUGMENTS = Object.freeze([
   { id: "carapaca", name: "Carapaça Reativa", rarity: "gold", tag: "COMBO", traits: ["bastiao"], icon: "reactive", max: 1, combo: true,
     requires: (l) => l.rank("gerador") > 0, requiresText: "Gerador de Escudo",
     text: "Quando o escudo quebra, solta uma onda que causa 8 de dano e empurra (a cada 4 s).", total: () => "Onda reativa", stats: (s) => { s.shockwave = 8; } },
+  { id: "granada-gravidade", name: "Granada de Gravidade", rarity: "gold", tag: "DISPOSITIVO", traits: [], icon: "grenade", max: 3,
+    text: "A cada 6 s, lança uma granada no maior grupo por perto: abre um poço que puxa os inimigos para o centro e fere quem fica dentro. No nível 3, implode no fim.",
+    total: (r) => `Poço de raio ${GADGET_RULES.grenade.radius(r)}${r >= 3 ? " que implode" : ""}`, stats: (s, r) => { s.gGrenade = r; } },
+  { id: "chuva-orbital", name: "Chuva Orbital", rarity: "gold", tag: "DISPOSITIVO", traits: ["fogo"], icon: "orbital", max: 3,
+    text: "A cada 5 s, marca 3 áreas em cima dos inimigos e um bombardeio cai em cada uma logo depois.",
+    total: (r) => `${GADGET_RULES.orbital.marks(r)} bombardeios a cada 5 s`, stats: (s, r) => { s.gOrbital = r; } },
+  { id: "onda-choque", name: "Onda de Choque", rarity: "gold", tag: "DISPOSITIVO", traits: ["bastiao"], icon: "wave", max: 3,
+    text: "A cada 5 s, uma onda em volta de você fere e empurra os inimigos para longe (raio 150). No nível 3, atordoa.",
+    total: (r) => `Onda a cada ${num(GADGET_RULES.nova.interval(r))} s${r >= 3 ? " que atordoa" : ""}`, stats: (s, r) => { s.gNova = r; } },
+  { id: "laser-continuo", name: "Laser Contínuo", rarity: "gold", tag: "DISPOSITIVO", traits: ["eletrico"], icon: "laser", max: 3,
+    text: "Um feixe de laser fica ligado no inimigo mais próximo (3 de dano por segundo). No nível 3, atravessa todos na linha.",
+    total: (r) => `${num(GADGET_RULES.laser.dps(r))} de dano por segundo${r >= 3 ? ", atravessa" : ""}`, stats: (s, r) => { s.gLaser = r; } },
+  { id: "arco-eletrico", name: "Arco Elétrico", rarity: "gold", tag: "DISPOSITIVO", traits: ["eletrico"], icon: "arclash", max: 3,
+    text: "A cada 2,5 s, um raio sai do inimigo mais próximo e salta por 4 inimigos. No nível 3, atordoa.",
+    total: (r) => `Salta por ${GADGET_RULES.arc.jumps(r)} inimigos`, stats: (s, r) => { s.gArc = r; } },
+  { id: "lamina-plasma", name: "Lâmina de Plasma", rarity: "gold", tag: "DISPOSITIVO", traits: ["agilidade"], icon: "blade", max: 3,
+    text: "A cada 2,2 s, uma lâmina de plasma corta em arco os inimigos perto de você. No nível 3, corta na frente e atrás.",
+    total: (r) => `${GADGET_RULES.blade.damage(r)} de dano por corte${r >= 3 ? ", frente e trás" : ""}`, stats: (s, r) => { s.gBlade = r; } },
+  { id: "torreta-portatil", name: "Torreta Portátil", rarity: "gold", tag: "DISPOSITIVO", traits: [], icon: "turret", max: 3,
+    text: "A cada 10 s, monta uma torreta perto dos inimigos que atira sozinha por 8 s. No nível 2, até 2 torretas; no 3, cada uma atira em 2 alvos.",
+    total: (r) => `${GADGET_RULES.turret.max(r)} torreta${r > 1 ? "s" : ""}${r >= 3 ? " com tiro duplo" : ""}`, stats: (s, r) => { s.gTurret = r; } },
+  { id: "drone-reparo", name: "Drone de Reparo", rarity: "gold", tag: "DISPOSITIVO", traits: ["bastiao"], icon: "repairdrone", max: 3,
+    text: "Um drone voa com você e, a cada 4 s, cura 3% da vida de quem estiver mais ferido por perto (você ou um aliado). No nível 3, também dá escudo.",
+    total: (r) => `Cura ${Math.round(GADGET_RULES.drone.heal(r) * 100)}% a cada 4 s${r >= 3 ? " + escudo" : ""}`, stats: (s, r) => { s.gDrone = r; } },
   { id: "pet-drone", name: "Drone Sentinela", rarity: "gold", tag: "PET", traits: ["matilha"], icon: "drone", max: 3, pet: "drone",
     text: "Um drone voa com você e atira laser no inimigo mais próximo. No nível 3, atira em 2.", total: (r) => `Drone nível ${r}`, stats: () => {} },
   { id: "pet-cao", name: "Faro, o Cão Robô", rarity: "gold", tag: "PET", traits: ["matilha"], icon: "hound", max: 3, pet: "hound",
@@ -388,6 +423,9 @@ export class AugmentLoadout {
   #lastWave = 0;
   #enemyManager = null;
   #player = null;
+
+  // Dispositivos de combate (granada, campo de pulso, laser, torreta...).
+  gadgets = new Gadgets();
 
   constructor(owner = "host", operatorId = "operator-01") {
     this.owner = owner;
@@ -911,7 +949,16 @@ export class AugmentLoadout {
 
   // ---------- Efeitos automáticos (anfitrião) ----------
 
-  update(deltaTime, player, enemyManager) {
+  // Nível de cada dispositivo de combate (para agir e para desenhar).
+  get gadgetRanks() {
+    const stats = this.stats;
+    return {
+      grenade: stats.gGrenade, pulse: stats.gPulse, orbital: stats.gOrbital, nova: stats.gNova, laser: stats.gLaser,
+      arc: stats.gArc, blade: stats.gBlade, turret: stats.gTurret, mines: stats.gMines, drone: stats.gDrone,
+    };
+  }
+
+  update(deltaTime, player, enemyManager, squad = null) {
     this.#player = player;
     this.#enemyManager = enemyManager;
     this.#age(deltaTime);
@@ -935,6 +982,11 @@ export class AugmentLoadout {
     this.#updateMeteors(deltaTime, targets);
     this.#updateWells(deltaTime, targets, scale);
     this.#updatePets(deltaTime, player, targets, visible, wave);
+    this.gadgets.owner = this.owner;
+    this.gadgets.update(deltaTime, {
+      player, targets, obstacles, ranks: this.gadgetRanks, scale, elec: stats.elecDamage,
+      hurt: (enemy, amount) => this.#hurt(enemy, amount), squad,
+    });
     if (player.health <= 0) return;
 
     if (stats.regen > 0) this.#heal(stats.regen * deltaTime);
@@ -1299,6 +1351,7 @@ export class AugmentLoadout {
 
   render(ctx, player) {
     if (!player) return;
+    this.gadgets.render(ctx, player, this.gadgetRanks);
     const stats = this.stats;
     const time = performance.now() / 1000;
     ctx.save();
@@ -1466,6 +1519,7 @@ export class AugmentLoadout {
       a: Math.round(this.#orbitAngle * 100) / 100,
       e: this.effects.map((effect) => [effect.kind, Math.round(effect.x), Math.round(effect.y), Math.round(effect.x2 * 100) / 100, Math.round(effect.y2 * 100) / 100, Math.round(effect.radius), Math.round(effect.age * 100) / 100, effect.duration, effect.seed, effect.rgb]),
       pt: this.pets.map((pet) => pet.netState),
+      gd: this.gadgets.netState,
       nv: this.novaCount,
       w: this.weaponId,
       bf: [...this.#buffs].map(([id, remaining]) => [id, Math.round(remaining * 10) / 10]),
@@ -1481,6 +1535,7 @@ export class AugmentLoadout {
     }
     if (Number.isFinite(state.a)) this.#orbitAngle = state.a;
     if (Number.isFinite(state.nv)) this.novaCount = state.nv;
+    if (state.gd) this.gadgets.applyNetState(state.gd);
     if (typeof state.w === "string" && WEAPONS[state.w]) this.weaponId = state.w;
     if (Array.isArray(state.bf)) this.#buffs = new Map(state.bf.filter(([id, remaining]) => potionById(id) && remaining > 0));
     if (Number.isFinite(state.bc) && state.bc !== this.buffsCollected) {
@@ -1507,6 +1562,7 @@ export class AugmentLoadout {
     this.#ageBuffs(deltaTime);
     this.#orbitAngle = (this.#orbitAngle + ORBIT_SPEED * deltaTime) % TAU;
     for (const pet of this.pets) pet.advanceNet(deltaTime);
+    this.gadgets.advanceNet(deltaTime);
   }
 
   // Oferta para o convidado escolher (vai junto do snapshot).
