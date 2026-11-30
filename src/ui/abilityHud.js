@@ -212,14 +212,14 @@ export function weaponTooltip(operatorId, weaponName, { damageMultiplier = 1, at
   const chosen = !vehicle && weaponId ? weaponById(weaponId) : null;
   if (chosen) {
     const dano = (attributes?.damage ?? 10) / 10 * (attributes?.weaponBonus ?? 1);
-    const rows = chosen.mode === "repair"
-      ? [{ label: "Cura", value: `${Math.round(chosen.heal * 100)}% da vida` }, { label: "Intervalo", value: `${formatNumber(chosen.fireInterval)} s` }]
-      : [
-        { label: chosen.mode === "beam" ? `Dano por segundo · ${formatNumber(chosen.damage / chosen.fireInterval * 10)}% do Dano` : `Dano por acerto · ${formatNumber(weaponHitDamage(chosen) * 10)}% do Dano`,
-          value: formatNumber((chosen.mode === "beam" ? chosen.damage / chosen.fireInterval : weaponHitDamage(chosen)) * dano), damage: true },
-        { label: "Intervalo", value: `${formatNumber(chosen.fireInterval)} s` },
-      ];
-    rows.push(chosen.area ? { label: "Raio", value: formatNumber(chosen.area) } : { label: "Alcance", value: formatNumber(chosen.targetRange) });
+    const perSecond = chosen.mode === "flame";
+    const rows = [
+      { label: perSecond ? `Dano por segundo · ${formatNumber(chosen.damage / chosen.fireInterval * 10)}% do Dano` : `Dano por acerto · ${formatNumber(weaponHitDamage(chosen) * 10)}% do Dano`,
+        value: formatNumber((perSecond ? chosen.damage / chosen.fireInterval : weaponHitDamage(chosen)) * dano), damage: true },
+      { label: "Intervalo", value: `${formatNumber(chosen.mode === "minigun" ? chosen.minInterval : chosen.fireInterval)} s` },
+      { label: "Alcance", value: formatNumber(chosen.targetRange) },
+    ];
+    if (chosen.area) rows.push({ label: "Explosão", value: formatNumber(chosen.area) });
     return {
       key: "", name: weaponName || chosen.name, kind: "ARMA", color: "#8ceeff", description: chosen.description,
       rows, note: evolution ? `Evolução da arma: nível ${evolution} · ${weaponSummary(chosen)}` : weaponSummary(chosen),

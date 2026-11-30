@@ -1,9 +1,10 @@
 // Armas: as cinco originais (uma por operador) e as dez novas, que saem na
 // escolha de arma depois de derrotar um chefe. "damage" é a fração do atributo
-// Dano por acerto (1 = 10% do Dano). A evolução fica em src/core/WeaponEvolution.js.
+// Dano por acerto (1 = 10% do Dano). A evolução fica em src/core/WeaponEvolution.js
+// e o desenho de cada arma na mão do operador em src/core/weaponSprites.js.
 //
-// Modos: projectile, piercing, cone, chain (originais) e grenade, aura, orbital,
-// nova, beam, slash, turret, mines, repair (novas).
+// Modos: projectile, piercing, cone, chain (originais) e spread, minigun, rocket,
+// sniper, flame, disc, dual, cryo, bolt, harpoon (novas).
 
 export const WEAPONS = Object.freeze({
   // ----- Originais -----
@@ -18,31 +19,37 @@ export const WEAPONS = Object.freeze({
   "nano-lance": { id: "nano-lance", name: "Lança-Nanitos", icon: "drop", mode: "projectile", damage: 1.2, fireInterval: 0.9, targetRange: 300, projectileRange: 330, projectileSpeed: 720, projectileRadius: 3, pierce: 1,
     description: "Dardos de nanitos de cadência média. Cada acerto cura um pouco quem estiver mais ferido por perto (você ou um aliado)." },
 
-  // ----- Novas: área e controle -----
-  "gravity-grenade": { id: "gravity-grenade", name: "Granada de Gravidade", icon: "grenade", mode: "grenade", group: "Área e controle", damage: 1.5, fireInterval: 2.6, targetRange: 320, area: 110, wellTime: 1.6, pull: 240,
-    description: "Lança uma granada que abre um poço: puxa os inimigos para o centro e fere quem fica dentro. Combina com armas e habilidades de área." },
-  "pulse-field": { id: "pulse-field", name: "Campo de Pulso", icon: "aura", mode: "aura", group: "Área e controle", damage: 0.45, fireInterval: 0.6, targetRange: 120, area: 120,
-    description: "Aura em volta do operador que fere sem parar todos os inimigos perto de você." },
-  "orbital-rain": { id: "orbital-rain", name: "Chuva Orbital", icon: "orbital", mode: "orbital", group: "Área e controle", damage: 1.8, fireInterval: 2.4, targetRange: 380, area: 70, count: 3, delay: 0.8,
-    description: "Marca áreas em cima dos inimigos e, logo depois, um bombardeio cai em cada marca." },
-  "shockwave": { id: "shockwave", name: "Onda de Choque", icon: "wave", mode: "nova", group: "Área e controle", damage: 1.3, fireInterval: 1.6, targetRange: 150, area: 150, knock: 70,
-    description: "Pulso circular em volta do operador que fere e empurra os inimigos para longe." },
-
-  // ----- Novas: linha e energia -----
-  "continuous-laser": { id: "continuous-laser", name: "Laser Contínuo", icon: "laser", mode: "beam", group: "Linha e energia", damage: 0.12, fireInterval: 0.1, targetRange: 320, width: 8,
-    description: "Feixe que fica ligado no alvo (ou segue o cursor na mira manual) e fere sem parar." },
-  "electric-arc": { id: "electric-arc", name: "Arco Elétrico", icon: "bolt", mode: "chain", group: "Linha e energia", damage: 0.8, fireInterval: 0.8, targetRange: 260, jumps: 5, jumpRange: 140,
-    description: "Raio rápido que salta entre os inimigos próximos, perdendo um pouco de força a cada salto." },
-  "plasma-blade": { id: "plasma-blade", name: "Lâmina de Plasma", icon: "blade", mode: "slash", group: "Linha e energia", damage: 1.4, fireInterval: 0.7, targetRange: 95, arc: 120, knock: 30,
-    description: "Golpe em arco curto na frente do operador: forte, rápido e de perto." },
-
-  // ----- Novas: deployáveis e utilitárias -----
-  "portable-turret": { id: "portable-turret", name: "Torreta Portátil", icon: "turret", mode: "turret", group: "Deployáveis e utilitárias", damage: 0.5, fireInterval: 5, targetRange: 300, count: 2, life: 9, turretInterval: 0.7,
-    description: "Monta uma torreta temporária no lugar de tempos em tempos; ela atira sozinha no inimigo mais próximo." },
-  "proximity-mine": { id: "proximity-mine", name: "Mina de Proximidade", icon: "mine", mode: "mines", group: "Deployáveis e utilitárias", damage: 2.4, fireInterval: 0.8, targetRange: 40, area: 85, count: 8, life: 20,
-    description: "Deixa minas pelo caminho enquanto você anda; elas explodem quando um inimigo chega perto." },
-  "repair-drone": { id: "repair-drone", name: "Drone de Reparo", icon: "drone", mode: "repair", group: "Deployáveis e utilitárias", damage: 0, fireInterval: 2.5, targetRange: 220, heal: 0.04,
-    description: "Drone que cura um pouco, de tempos em tempos, quem estiver mais ferido por perto (você ou um aliado). Não ataca." },
+  // ----- Novas (escolha depois de um chefe) -----
+  "plasma-shotgun": { id: "plasma-shotgun", name: "Escopeta de Plasma", icon: "bullet", mode: "spread", group: "Curta distância",
+    damage: 0.35, fireInterval: 1.2, targetRange: 210, projectileRange: 250, projectileSpeed: 640, projectileRadius: 4.5, pellets: 6, arc: 42, knock: 12, pierce: 1,
+    description: "Rajada de 6 bolas de plasma em leque. Quanto mais perto, mais bolas acertam, e cada uma empurra o inimigo." },
+  "rotary-minigun": { id: "rotary-minigun", name: "Metralhadora Rotativa", icon: "bullet", mode: "minigun", group: "Cadência",
+    damage: 0.15, fireInterval: 0.32, minInterval: 0.1, spinUp: 1.4, targetRange: 300, projectileRange: 330, projectileSpeed: 860, projectileRadius: 2.5, pierce: 1, procEvery: 3,
+    description: "Os canos giram cada vez mais rápido enquanto você atira: começa devagar e chega a 10 tiros por segundo." },
+  "rocket-launcher": { id: "rocket-launcher", name: "Lança-Foguetes", icon: "bullet", mode: "rocket", group: "Explosiva",
+    damage: 2, fireInterval: 2.2, targetRange: 360, projectileRange: 420, projectileSpeed: 300, maxSpeed: 720, projectileRadius: 6, area: 75, splash: 0.6,
+    description: "Foguete que acelera e segue o alvo de leve; explode na hora do impacto e fere quem estiver em volta." },
+  "sniper-rifle": { id: "sniper-rifle", name: "Rifle de Precisão", icon: "scope", mode: "sniper", group: "Longa distância",
+    damage: 4, fireInterval: 2, targetRange: 560, pierce: 2,
+    description: "Mira laser no inimigo mais forte à vista e dispara um tiro instantâneo que atravessa até 2 inimigos." },
+  "flamethrower": { id: "flamethrower", name: "Lança-Chamas", icon: "bullet", mode: "flame", group: "Curta distância",
+    damage: 0.13, fireInterval: 0.12, targetRange: 150, arc: 40, burn: 0.25, procEvery: 5,
+    description: "Jato de fogo contínuo em cone: fere todos à frente e deixa os inimigos queimando." },
+  "disc-launcher": { id: "disc-launcher", name: "Lançador de Discos", icon: "bullet", mode: "disc", group: "Ricochete",
+    damage: 0.9, fireInterval: 1.4, targetRange: 300, projectileRange: 330, projectileSpeed: 520, projectileRadius: 9, bounces: 3,
+    description: "Serra giratória que ricocheteia entre 3 inimigos e volta para a sua mão, cortando de novo no caminho." },
+  "twin-pistols": { id: "twin-pistols", name: "Pistolas Gêmeas", icon: "bullet", mode: "dual", group: "Cadência",
+    damage: 0.4, fireInterval: 0.3, targetRange: 280, projectileRange: 310, projectileSpeed: 780, projectileRadius: 3, pierce: 1,
+    description: "Uma pistola em cada mão, atirando alternado: a segunda mira em outro inimigo quando há mais de um por perto." },
+  "cryo-cannon": { id: "cryo-cannon", name: "Canhão Criogênico", icon: "bullet", mode: "cryo", group: "Controle",
+    damage: 1.3, fireInterval: 1.5, targetRange: 320, projectileRange: 360, projectileSpeed: 380, projectileRadius: 8, shards: 5, shardDamage: 0.3, chill: 0.4,
+    description: "Esfera de gelo lenta que deixa o alvo 40% mais lento e se estilhaça em 5 lascas que acertam quem está perto." },
+  "pulse-crossbow": { id: "pulse-crossbow", name: "Besta de Pulso", icon: "bullet", mode: "bolt", group: "Explosiva",
+    damage: 0.6, fireInterval: 1.4, targetRange: 330, projectileRange: 360, projectileSpeed: 940, projectileRadius: 3, area: 62, blastDamage: 1, fuse: 0.9,
+    description: "Virote que crava no inimigo (ou no chão) e explode logo depois, ferindo todos em volta." },
+  "mag-harpoon": { id: "mag-harpoon", name: "Arpão Magnético", icon: "bullet", mode: "harpoon", group: "Controle",
+    damage: 1.5, fireInterval: 1.6, targetRange: 320, projectileRange: 330, projectileSpeed: 720, projectileRadius: 6, pierce: 3, pull: 110,
+    description: "Arpão que atravessa até 3 inimigos e, ao recolher a corrente, arrasta todos para perto de você (chefes resistem)." },
 });
 
 // Arma inicial de cada operador.
@@ -62,18 +69,18 @@ export function weaponSummary(weapon) {
   if (!weapon) return "";
   const percent = (value) => `${decimal(value * 10)}% do Dano`;
   switch (weapon.mode) {
-    case "repair": return `Cura ${Math.round(weapon.heal * 100)}% da vida a cada ${decimal(weapon.fireInterval)} s`;
-    case "beam": return `${percent(weapon.damage / weapon.fireInterval)} por segundo`;
-    case "grenade": return `Poço de ${decimal(weapon.wellTime)} s: ${percent(weaponHitDamage(weapon))} a cada 0,4 s`;
-    case "turret": return `Torreta: ${percent(weapon.damage)} a cada ${decimal(weapon.turretInterval)} s, por ${decimal(weapon.life)} s`;
-    case "mines": return `${percent(weapon.damage)} por explosão · até ${weapon.count} minas`;
-    case "orbital": return `${weapon.count} bombardeios de ${percent(weapon.damage)} a cada ${decimal(weapon.fireInterval)} s`;
-    case "aura": return `${percent(weapon.damage)} a cada ${decimal(weapon.fireInterval)} s em volta de você`;
+    case "spread": return `${weapon.pellets} × ${percent(weapon.damage)} a cada ${decimal(weapon.fireInterval)} s`;
+    case "minigun": return `${percent(weapon.damage)} por tiro, até ${decimal(1 / weapon.minInterval)} tiros/s`;
+    case "rocket": return `${percent(weapon.damage)} + explosão de ${percent(weapon.damage * weapon.splash)} a cada ${decimal(weapon.fireInterval)} s`;
+    case "flame": return `${percent(weapon.damage / weapon.fireInterval)} por segundo + queimadura`;
+    case "disc": return `${percent(weapon.damage)} por corte, ${weapon.bounces} ricochetes, a cada ${decimal(weapon.fireInterval)} s`;
+    case "cryo": return `${percent(weapon.damage)} + ${weapon.shards} lascas de ${percent(weapon.shardDamage)} a cada ${decimal(weapon.fireInterval)} s`;
+    case "bolt": return `${percent(weapon.damage)} + explosão de ${percent(weapon.blastDamage)} a cada ${decimal(weapon.fireInterval)} s`;
     default: return `${percent(weapon.damage)} a cada ${decimal(weapon.fireInterval)} s`;
   }
 }
 
-// Dano de cada acerto (o poço da granada fere 30% a cada pulso).
+// Dano de cada acerto.
 export function weaponHitDamage(weapon) {
-  return weapon.mode === "grenade" ? weapon.damage * 0.3 : weapon.damage;
+  return weapon.damage;
 }

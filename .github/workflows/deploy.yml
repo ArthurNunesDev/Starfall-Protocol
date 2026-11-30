@@ -124,6 +124,7 @@ jobs:
           test -f src/core/VariantKit.js
           test -f src/data/weapons.js
           test -f src/core/keybinds.js
+          test -f src/core/weaponSprites.js
 
       - name: Validar sintaxe dos módulos JavaScript
         run: |

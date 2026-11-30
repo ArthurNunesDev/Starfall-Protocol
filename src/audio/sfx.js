@@ -52,23 +52,29 @@ const RECIPES = {
     tone("triangle", 700 * p, 0.05, 0.025 * v, { endFreq: 1100 });
   },
 
-  // Armas novas (escolha depois de um chefe).
-  "shot-gravity-grenade": (v, p) => {
-    tone("triangle", 320 * p, 0.12, 0.05 * v, { endFreq: 140 });
-    tone("noise", 400, 0.06, 0.025 * v, { filter: "lowpass", filterFrequency: 900 });
+  // Armas novas (escolha depois de um chefe): um timbre por arma.
+  "shot-plasma-shotgun": (v, p) => {
+    tone("noise", 900 * p, 0.12, 0.08 * v, { endFreq: 200, filter: "lowpass", filterFrequency: 1800 });
+    tone("square", 220 * p, 0.1, 0.04 * v, { endFreq: 90 });
   },
-  "shot-pulse-field": (v, p) => tone("sine", 180 * p, 0.14, 0.035 * v, { endFreq: 260, vibrato: 30 }),
-  "shot-orbital-rain": (v, p) => arpeggio("pulse25", [1760 * p, 1318 * p, 1760 * p], 0.045, 0.035 * v),
-  "shot-shockwave": (v, p) => {
-    tone("noise", 260 * p, 0.18, 0.07 * v, { endFreq: 80, filter: "lowpass", filterFrequency: 900 });
-    tone("pulse50", 110 * p, 0.14, 0.05 * v, { endFreq: 55 });
+  "shot-rotary-minigun": (v, p) => tone("noise", 1600 * p, 0.035, 0.035 * v, { filter: "bandpass", filterFrequency: 2200 }),
+  "shot-rocket-launcher": (v, p) => {
+    tone("noise", 500 * p, 0.25, 0.06 * v, { endFreq: 1400, filter: "lowpass", filterFrequency: 1200 });
+    tone("triangle", 140 * p, 0.2, 0.05 * v, { endFreq: 70 });
   },
-  "shot-continuous-laser": (v, p) => tone("saw", 880 * p, 0.09, 0.018 * v, { endFreq: 940 * p, filter: "lowpass", filterFrequency: 2400 }),
-  "shot-electric-arc": (v, p) => tone("metal", 1100 * p, 0.06, 0.045 * v, { endFreq: 2800, filter: "bandpass", filterFrequency: 3000 }),
-  "shot-plasma-blade": (v, p) => tone("noise", 1800 * p, 0.09, 0.05 * v, { endFreq: 500, filter: "bandpass", filterFrequency: 2200 }),
-  "shot-portable-turret": (v, p) => { tone("pulse50", 160 * p, 0.06, 0.05 * v); tone("pulse50", 240 * p, 0.06, 0.05 * v, { delay: 0.07 }); },
-  "shot-proximity-mine": (v, p) => tone("pulse25", 1200 * p, 0.03, 0.03 * v),
-  "shot-repair-drone": (v, p) => arpeggio("sine", [880 * p, 1175 * p], 0.06, 0.035 * v),
+  "shot-sniper-rifle": (v, p) => {
+    tone("noise", 2400 * p, 0.08, 0.09 * v, { endFreq: 600, filter: "highpass", filterFrequency: 900 });
+    tone("square", 90 * p, 0.22, 0.05 * v, { endFreq: 45 });
+  },
+  "shot-flamethrower": (v, p) => tone("noise", 700 * p, 0.14, 0.025 * v, { filter: "lowpass", filterFrequency: 900 }),
+  "shot-disc-launcher": (v, p) => tone("metal", 1400 * p, 0.12, 0.04 * v, { endFreq: 2600, filter: "bandpass", filterFrequency: 2400 }),
+  "shot-twin-pistols": (v, p) => tone("pulse25", 900 * p, 0.05, 0.04 * v, { endFreq: 300 }),
+  "shot-cryo-cannon": (v, p) => arpeggio("triangle", [1568 * p, 1175 * p, 784 * p], 0.04, 0.035 * v),
+  "shot-pulse-crossbow": (v, p) => tone("pulse50", 520 * p, 0.07, 0.04 * v, { endFreq: 1100 }),
+  "shot-mag-harpoon": (v, p) => {
+    tone("saw", 180 * p, 0.12, 0.035 * v, { endFreq: 420, filter: "lowpass", filterFrequency: 1400 });
+    tone("metal", 900 * p, 0.05, 0.03 * v, { delay: 0.04 });
+  },
 
   // Combate
   hit: (v) => tone("noise", 1200, 0.018, 0.035 * v, { filter: "highpass", filterFrequency: 2500, release: 0.015 }),
@@ -181,8 +187,8 @@ const MIN_GAP = {
   hover: 0.04, tick: 0.05, hit: 0.035, kill: 0.045, xp: 0.03, shieldHit: 0.06, hurt: 0.1,
   "shot-operator-01": 0.045, "shot-operator-02": 0.06, "shot-operator-03": 0.06, "shot-operator-04": 0.05, "shot-operator-05": 0.05,
   "shot-pulse-rifle": 0.045, "shot-shock-cannon": 0.06, "shot-gauss-rifle": 0.06, "shot-arc-emitter": 0.05, "shot-nano-lance": 0.05,
-  "shot-gravity-grenade": 0.1, "shot-pulse-field": 0.25, "shot-orbital-rain": 0.15, "shot-shockwave": 0.12, "shot-continuous-laser": 0.18,
-  "shot-electric-arc": 0.06, "shot-plasma-blade": 0.08, "shot-portable-turret": 0.3, "shot-proximity-mine": 0.15, "shot-repair-drone": 0.3,
+  "shot-plasma-shotgun": 0.1, "shot-rotary-minigun": 0.05, "shot-rocket-launcher": 0.15, "shot-sniper-rifle": 0.1, "shot-flamethrower": 0.16,
+  "shot-disc-launcher": 0.1, "shot-twin-pistols": 0.05, "shot-cryo-cannon": 0.12, "shot-pulse-crossbow": 0.1, "shot-mag-harpoon": 0.15,
   ready: 0.08, deny: 0.08, horde: 0.8, supernova: 0.3, potionSpawn: 1, potion: 0.3,
   tankShot: 0.1, tow: 0.06, tankBoom: 0.07, tankHit: 0.12, tankEnter: 0.5,
 };

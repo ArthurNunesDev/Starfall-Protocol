@@ -1,4 +1,5 @@
 import { directionFromAngle, drawSoldierFrame, SpriteAnimator } from "./SoldierSprite.js";
+import { drawWeaponSprite, hasWeaponSprite } from "./weaponSprites.js";
 import { settings } from "./Settings.js";
 
 const SPEED = 250;
@@ -538,6 +539,14 @@ export class Player {
     const weaponBody = chargedGreen ? "#145b35" : "#5a1729";
     const weaponCore = chargedGreen ? "#39ff88" : "#ff294f";
     const weaponTip = chargedGreen ? "#d7ffe7" : "#ffd5dc";
+    // Armas novas (escolha depois de um chefe): cada uma com o seu desenho.
+    if (hasWeaponSprite(weaponVisualState?.weaponId)) {
+      drawWeaponSprite(ctx, weaponVisualState.weaponId, {
+        ...weaponVisualState, glow: chargedWeapon ? weaponGlow : null, flip: Math.cos(this.#facingAngle) < 0,
+      });
+      ctx.restore();
+      return;
+    }
     ctx.shadowColor = chargedWeapon ? weaponGlow : "rgba(68, 220, 255, 0.7)";
     ctx.shadowBlur = chargedWeapon ? 22 : 8;
     ctx.fillStyle = chargedWeapon ? weaponBody : "#263f55";

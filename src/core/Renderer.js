@@ -114,12 +114,12 @@ export class Renderer {
       augments?.render(ctx, player);
       for (const ally of allies) {
         if (ally.player.health <= 0 || ally.player.inVehicle) continue;
-        ally.player.render(ctx, ally.abilities?.weaponVisualState ?? null);
+        ally.player.render(ctx, { ...(ally.abilities?.weaponVisualState ?? {}), ...(ally.weapons?.visual ?? {}) });
         this.#renderAllyTag(ctx, ally);
       }
       // No co-op, um operador abatido some do mapa até reviver.
       if ((!squad || player.health > 0) && !player.inVehicle) {
-        player.render(ctx, abilities?.weaponVisualState ?? null);
+        player.render(ctx, { ...(abilities?.weaponVisualState ?? {}), ...(weapons?.visual ?? {}) });
         if (squad) this.#renderSelfTag(ctx, player);
       }
       this.#renderVehicleTop(ctx, vehicle, player, allies, squad, canDrive);
@@ -188,13 +188,13 @@ export class Renderer {
     for (const ally of allies) {
       if (ally.player.health <= 0 || ally.player.inVehicle) continue;
       drawables.push({ y: ally.player.y + 14, draw: () => {
-        ally.player.render(ctx, ally.abilities?.weaponVisualState ?? null);
+        ally.player.render(ctx, { ...(ally.abilities?.weaponVisualState ?? {}), ...(ally.weapons?.visual ?? {}) });
         this.#renderAllyTag(ctx, ally);
       } });
     }
     if ((!squad || player.health > 0) && !player.inVehicle) {
       drawables.push({ y: player.y + 14, draw: () => {
-        player.render(ctx, abilities?.weaponVisualState ?? null);
+        player.render(ctx, { ...(abilities?.weaponVisualState ?? {}), ...(weapons?.visual ?? {}) });
         if (squad) this.#renderSelfTag(ctx, player);
       } });
     }

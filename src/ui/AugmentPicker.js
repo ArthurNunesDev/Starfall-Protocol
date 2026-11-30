@@ -1,3 +1,4 @@
+import { weaponIconCanvas } from "../core/weaponSprites.js";
 import { AUGMENT_ICONS } from "../core/augmentIcons.js";
 import { RARITIES } from "../core/Augments.js";
 import { sfx } from "../audio/sfx.js";
@@ -152,8 +153,10 @@ class AugmentPicker {
       button.type = "button";
       button.style.setProperty("--rarity", rarity.rgb);
       button.style.animationDelay = `${index * 70}ms`;
-      const art = element("span", "augment-card__icon");
-      art.append(icon(card.icon));
+      // Arma nova: o desenho da própria arma no lugar do ícone.
+      const weaponArt = card.weaponId ? weaponIconCanvas(card.weaponId) : null;
+      const art = element("span", `augment-card__icon${weaponArt ? " augment-card__icon--weapon" : ""}`);
+      art.append(weaponArt ?? icon(card.icon));
       const rank = card.rarity === "weapon" ? "TROCAR DE ARMA"
         : card.id === "evolucao"
         ? `NÍVEL ${card.nextRank} DE ${card.max}`

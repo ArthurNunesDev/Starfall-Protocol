@@ -446,22 +446,24 @@ No co-op cada operador escolhe os próprios aprimoramentos quando sobe de nível
 
 ### Armas novas (escolha depois de um chefe)
 
-Cada chefe derrotado abre, para cada jogador, uma escolha de **5 cartas** (`src/data/weapons.js`): a primeira evolui a arma atual (+1 nível) e as outras 4 são armas novas sorteadas. Trocar de arma mantém o nível de evolução (com a arma no nível 10, a carta de evolução vira mais uma arma). A escolha usa o mesmo relógio de 20 s e a mesma rerrolagem das cartas de nível, e o chefe não dá nível extra. As armas seguem o Dano do operador (X% do Dano) e todos os aprimoramentos de arma (cadência, alcance, crítico, Disparo Múltiplo…). Granada de Gravidade + armas e habilidades de área é o combo pensado para juntar e limpar hordas.
+Cada chefe derrotado abre, para cada jogador, uma escolha de **5 cartas** (`src/data/weapons.js`): a primeira evolui a arma atual (+1 nível) e as outras 4 são armas novas sorteadas, só armas. Trocar de arma mantém o nível de evolução (com a arma no nível 10, a carta de evolução vira mais uma arma). A escolha usa o mesmo relógio de 20 s e a mesma rerrolagem das cartas de nível, e o chefe não dá nível extra. As armas seguem o Dano do operador (X% do Dano) e todos os aprimoramentos de arma (cadência, alcance, crítico, Disparo Múltiplo…).
 
-| Arma | Grupo | Como funciona | Nível 5 | Nível 10 |
+Cada arma nova tem o próprio desenho em pixel art na mão do operador e na carta (`src/core/weaponSprites.js`), o próprio projétil, efeito e som:
+
+| Arma | Como atira | Desenho | Nível 5 | Nível 10 |
 | --- | --- | --- | --- | --- |
-| Granada de Gravidade | Área e controle | Granada abre um poço de 1,6 s que puxa os inimigos para o centro e fere 4,5% do Dano a cada 0,4 s | **Granada de Singularidade**: 2 granadas | **Colapso Estelar**: o poço implode no fim com o triplo do dano |
-| Campo de Pulso | Área e controle | Aura em volta do operador: 4,5% do Dano a cada 0,6 s em quem estiver dentro | **Campo de Repulsão**: raio maior e empurra | **Coroa de Plasma**: deixa os inimigos queimando |
-| Chuva Orbital | Área e controle | Marca 3 áreas nos inimigos e um bombardeio cai em cada uma 0,8 s depois (18% do Dano) | **Bombardeio Orbital**: +2 marcas | **Tempestade Orbital**: +3 marcas e atordoa |
-| Onda de Choque | Área e controle | Pulso circular (13% do Dano) que empurra os inimigos para longe | **Onda Sísmica**: atordoa 0,4 s | **Ruptura**: 2 ondas seguidas |
-| Laser Contínuo | Linha e energia | Feixe ligado no alvo (ou no cursor, na mira manual): 12% do Dano por segundo | **Laser Duplo**: 2º feixe em outro inimigo | **Feixe Solar**: 3 feixes que queimam (no nível 8 já atravessa todos na linha) |
-| Arco Elétrico | Linha e energia | Raio rápido (8% do Dano a cada 0,8 s) que salta 5 vezes, perdendo força a cada salto | **Arco Voltaico**: atordoa a cada acerto | **Tempestade Voltaica**: começa em 2 alvos e eletriza |
-| Lâmina de Plasma | Linha e energia | Golpe em arco de 120° na frente, de perto (14% do Dano a cada 0,7 s) | **Lâminas Gêmeas**: golpeia na frente e atrás | **Ceifador de Plasma**: giro de 360° |
-| Torreta Portátil | Deployáveis e utilitárias | A cada 5 s monta uma torreta (até 2) que atira sozinha por 9 s: 5% do Dano a cada 0,7 s | **Torretas em Par**: até 3 torretas | **Bateria Automática**: cada torreta atira em 2 alvos |
-| Mina de Proximidade | Deployáveis e utilitárias | Solta minas enquanto você anda (até 8); explodem quando um inimigo chega perto (24% do Dano) | **Minas de Fragmentação**: estilhaços ferem mais longe | **Campo Minado**: atordoa e até 16 minas |
-| Drone de Reparo | Deployáveis e utilitárias | Drone que cura 4% da vida de quem estiver mais ferido por perto a cada 2,5 s. Não ataca | **Drone Restaurador**: cada reparo dá 3 de escudo (até 15) | **Enxame de Reparo**: cura todos por perto de uma vez |
+| Escopeta de Plasma | Leque de 6 bolas de plasma que empurram; de perto acertam mais | Cano duplo com bobinas rosa e bomba | **Escopeta Trovão**: +2 bolas que atravessam | **Aniquiladora**: cada bola explode ao acertar |
+| Metralhadora Rotativa | Os canos aceleram enquanto atira, até 10 tiros/s | 6 canos que giram de verdade e esquentam | **Ceifadora Dupla**: 2 balas por tiro | **Tempestade de Aço**: gira no máximo na hora e ricocheteia |
+| Lança-Foguetes | Foguete que acelera, segue o alvo de leve e explode em área | Tubo verde-oliva com mira e faixa de aviso | **Lança-Foguetes Duplo**: 2 foguetes | **Enxame de Mísseis**: 4 foguetes em alvos diferentes |
+| Rifle de Precisão | Mira laser no inimigo mais forte e tiro instantâneo que atravessa 2 | Cano longo, luneta com reflexo vermelho e bipé | **Rifle Antimaterial**: críticos 3× | **Olho do Falcão**: atravessa todos e marca (+30% de dano) |
+| Lança-Chamas | Jato contínuo em cone que queima | Tanque de combustível, mangueira e chama-piloto | **Chama Azul**: fogo azul mais forte | **Inferno**: deixa poças de fogo |
+| Lançador de Discos | Serra que ricocheteia em 3 inimigos e volta cortando | Lançador com a serra carregada girando em cima | **Discos Gêmeos**: 2 discos | **Tempestade de Lâminas**: 3 discos maiores |
+| Pistolas Gêmeas | Tiros alternados; a segunda pistola mira em outro inimigo | Duas pistolas douradas, uma em cada mão | **Pistolas Fantasmas**: as duas atiram juntas | **Duelista Estelar**: roda de 8 balas a cada 8 tiros |
+| Canhão Criogênico | Esfera de gelo lenta que deixa lento e se estilhaça em 5 lascas | Bobinas de gelo e a esfera se formando na boca | **Canhão Glacial**: congela o alvo | **Zero Absoluto**: atravessa e as lascas congelam |
+| Besta de Pulso | Virote que crava no inimigo (ou no chão) e explode depois | Besta com braços de energia e a corda que volta | **Besta de Repetição**: 3 virotes | **Besta Supernova**: explosões extras em volta |
+| Arpão Magnético | Atravessa 3 inimigos e arrasta todos ao recolher a corrente | Ímã em U vermelho, carretel e o arpão na arma | **Arpão Duplo**: 2 arpões | **Ímã Colossal**: pulso magnético ao recolher |
 
-A Lança-Nanitos só cura com ela mesma: se a Égide trocar de arma, a cura por acerto vai embora (o Drone de Reparo é a alternativa de cura). No co-op o convidado vê poços, marcas, torretas, minas, feixes e o drone dos outros, e a troca de arma vale para os sons (um timbre por arma).
+A Lança-Nanitos só cura com ela mesma: se a Égide trocar de arma, a cura por acerto vai embora. No co-op todo mundo vê a arma dos outros (desenho na mão, projéteis, explosões, mira laser e a corrente do arpão), e a troca de arma vale para os sons.
 
 ## Configurações
 

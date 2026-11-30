@@ -138,6 +138,9 @@ body.touch-mode .augment-hint { display: none; }
 .augment-cards--wide .augment-card__text { font-size: .74rem; }
 .augment-card--weapon { background: linear-gradient(170deg, rgba(255, 168, 92, .2), rgba(28, 12, 8, .55) 30%, rgba(5, 12, 24, .96) 55%); }
 .augment-card--weapon .augment-card__icon { border-style: double; border-width: 3px; }
+/* O desenho da arma ocupa um quadro mais largo que os ícones comuns. */
+.augment-card__icon--weapon { width: 132px; height: 72px; padding: 0; background: radial-gradient(circle at 50% 55%, rgba(255, 168, 92, .16), rgba(5, 12, 24, .6) 70%); }
+.augment-card__icon--weapon canvas { display: block; image-rendering: pixelated; }
 .augment-card__note { color: #ffd2a8; font-size: .62rem; font-weight: 700; line-height: 1.3; }
 @media (max-width: 980px) {
   .augment-cards--wide { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -150,4 +153,8 @@ body.touch-mode .augment-hint { display: none; }
 @media (max-width: 560px) and (orientation: portrait) {
   .augment-cards--wide { grid-template-columns: 1fr; }
   .augment-card__note { grid-column: 2; }
+}
+@media (max-height: 520px), (max-width: 560px) and (orientation: portrait) {
+  .augment-card__icon--weapon { width: 92px; height: 50px; }
+  .augment-card__icon--weapon canvas { width: 92px !important; height: 50px !important; }
 }
